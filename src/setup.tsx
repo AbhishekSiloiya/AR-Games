@@ -72,7 +72,7 @@ export function PlayerSetup({ game, title, n, view, onView, onReady, onBack }: {
     raf=requestAnimationFrame(tick); return ()=>cancelAnimationFrame(raf);
   }, [game,n]);
   const pilot=true;
-  const viewLabel=game==='shapeup'?'You + pose coach':game==='freeze'?'You + dance partner':['slice','keepy'].includes(game)?'See yourself':'Game + live tracking';
+  const viewLabel=game==='shapeup'?'You + pose coach':['slice','keepy'].includes(game)?'See yourself':'Game + live tracking';
   return <div className="player-setup">
     <header className="setup-heading"><div><p className="setup-eyebrow">GET READY · {title}</p><h1>Stand naturally. Let’s play.</h1></div><button className="ghost" onClick={onBack}>← Back</button></header>
     <div className="setup-workspace">
@@ -81,7 +81,7 @@ export function PlayerSetup({ game, title, n, view, onView, onReady, onBack }: {
         <h2>Just step into view</h2>
         <p>{config.upper?'Show your shoulders and hands. Stand naturally.':'Show your hands and feet. Relax your arms and face the camera.'}</p>
         <div className="joint-checks">{config.joints.filter(j=>j===11||(j>=15&&j%2===1)).map(j=><span key={j} className={status.checks[config.joints.indexOf(j)]&&(j===0||status.checks[config.joints.indexOf(j+1)])?'ready':''}>{status.checks[config.joints.indexOf(j)]&&(j===0||status.checks[config.joints.indexOf(j+1)])?'✓':'○'} {j===27?'Feet':`${jointName(j)}${j===0?'':'s'}`}</span>)}</div>
-        {pilot && <fieldset className="setup-view"><legend>During the game</legend><button aria-pressed={view==='live'} onClick={()=>onView('live')}>{viewLabel}</button>{!['freeze','shapeup'].includes(game)&&<button aria-pressed={view==='classic'} onClick={()=>onView('classic')}>{game==='slice'?'Orchard court + hand trails':'Classic view'}</button>}</fieldset>}
+        {game==='freeze'?<p className="player-style-note">Your hands steer the lights. Dance to power the disco.{n===2?' Stay on your own side — your coins light up one shared party.':''}</p>:pilot&&<fieldset className="setup-view"><legend>During the game</legend><button aria-pressed={view==='live'} onClick={()=>onView('live')}>{viewLabel}</button>{game!=='shapeup'&&<button aria-pressed={view==='classic'} onClick={()=>onView('classic')}>{game==='slice'?'Orchard court + hand trails':'Classic view'}</button>}</fieldset>}
         {game==='jacks'&&<p className="player-style-note">Raise either hand to shoot. Lower it to reload.</p>}
         <button className="primary" disabled={!status.usable} onClick={startGame}>Start game</button>
         <p className="dim">Starts automatically once you’re in view. No special pose needed.</p>

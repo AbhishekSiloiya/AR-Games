@@ -7,3 +7,6 @@ assert.equal(resolveDanceTrack(null),'synth','new players get original club mix'
 const opening=Array.from({length:16},(_,i)=>clubStep(i,.9));assert.equal(opening.filter(q=>q.kick).length,4);assert.equal(opening.filter(q=>q.clap).length,2);assert.ok(opening.some(q=>q.bass!==null));assert.ok(opening.some(q=>q.chord));assert.ok(opening.some(q=>q.lead!==null));
 assert.notDeepEqual(Array.from({length:16},(_,i)=>clubStep(i+16*7,.9)),opening,'four-bar fills and eight-bar melodic arrangement vary');
 console.log('Club groove: phase-locked scene, earned independent cheers, default preference and layered arrangement pass.');
+
+assert.equal(resolveDanceTrack('ascend'),'ascend');assert.equal(resolveDanceTrack('lab'),'lab');assert.equal(resolveDanceTrack('vessel'),'vessel');
+assert.ok(Array.from({length:16},(_,i)=>clubStep(i,1)).filter(x=>x.hat).length>Array.from({length:16},(_,i)=>clubStep(i,.64)).filter(x=>x.hat).length,'later rounds add percussion instead of volume');

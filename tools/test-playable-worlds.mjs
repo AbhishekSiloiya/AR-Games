@@ -1,4 +1,4 @@
-import {jabPunch} from './jab-contact.mjs';
+import {installTrackingStub} from './freeze-fixture.mjs';
 const { chromium } = await import(process.env.AR_PLAYWRIGHT_MODULE || 'playwright');
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,6 +8,7 @@ const context=await browser.newContext({viewport:{width:1440,height:900},permiss
 const page=await context.newPage();
 page.setDefaultTimeout(15000);
 const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text()!=='INFO: Created TensorFlow Lite XNNPACK delegate for CPU.') errors.push(m.text());});
+await installTrackingStub(page);
 try {
 await page.addInitScript(()=>{Element.prototype.requestFullscreen=()=>Promise.resolve();const Native=window.Worker;window.__testWorkers=[];window.Worker=class extends Native {constructor(...args){super(...args);window.__testWorkers.push(this);}};});
 // Static deployments have no optional /report collector; stub only that endpoint.
@@ -47,13 +48,11 @@ await page.evaluate(async()=>{
  const sw=Math.abs(bb[11][0]-bb[12][0])*aspect, fx=(bb[11][0]+bb[12][0])/2*aspect, fy=(bb[11][1]+bb[12][1])/2;
  pose.players[i].frame={x:fx,y:fy,sw,aspect};
  pose.players[i].rig=bb.map(q=>[(q[0]*aspect-fx)/sw,(fy-q[1])/sw,q[2],0,0]);
- if(window.__testMode==='aim'&&window.__jacks?.bodies[i]){const r=pose.players[i].rig,pilot=window.__jacks.bodies[i],target=window.__jacks.invaders.find(v=>v.on&&v.zone===(window.__pair?i:0));if(target){const h=target.x<pilot.at.x?0:1,shoulder=pilot.model.findByName('UpperArm.'+(h?'R':'L')).getPosition(),dx=target.x-shoulder.x,dy=target.y-shoulder.y,len=Math.hypot(dx,dy),side=h?1:-1;r[11+h]=[side*.5,0,1];r[13+h]=[side*.5+dx/len,dy/len,1];r[15+h]=[side*.5+dx/len*2,dy/len*2,1];}}
-
+ if(window.__testMode==='aim'&&window.__jacks){const rig=pose.players[i].rig,at=window.__jacks.bodies[i].at,target=window.__jacks.invaders.find(v=>v.on&&v.zone===0);if(target){const sx=rig[12][0],sy=rig[12][1],dx=target.x-at.x-sx*at.scale,dy=(target.y-at.y-sy*.8*at.scale)/.8,len=Math.hypot(dx,dy);rig[16]=[sx+dx/len*1.9,sy+dy/len*1.9,1,0,0];}}
 
  for(let h=0;h<2;h++){const r=pose.players[i].rig[15+h];Object.assign(pose.players[i].hands[h],{x:r[0]/pose.tuning.reachX[window.__pair?1:0],y:(r[1]-pose.tuning.centerY)/pose.tuning.reachY,seen:r[2]>.5&&!!document.querySelector('.stage'),t:performance.now()});}
-if(window.__jabHands)for(let h=0;h<2;h++){const q=window.__jabHands[i*2+h];if(q)Object.assign(pose.players[i].hands[h],q,{seen:true,t:performance.now()});}
 pose.players[i].present=window.__testMode!=='lost'&&(!window.__pair||i===0||window.__secondReady);
- if(window.__testMode!=='stale')pose.trackingSeen[i]=performance.now();
+ if(window.__testMode!=='stale'){const now=performance.now();pose.trackingSeen[i]=now;pose.poseSamples[i]={sequence:pose.poseSamples[i].sequence+1,capturedAt:now,receivedAt:now};}
  }
  }catch(e){window.__testError=e.message;}},30);
 });
@@ -63,7 +62,6 @@ async function enter(name,entity){
  await mode('noHands');console.log('VISUAL',name);
  await page.getByRole('button',{name:new RegExp(name)}).first().click();
  if(name==='Jack Attack'&&await page.evaluate(()=>!!window.__versus))await page.getByRole('button',{name:'⚔️ Versus',exact:true}).click();
- if(['Goalie','Jab'].includes(name)){await page.getByRole('button',{name:'Game settings',exact:true}).click();await page.getByRole('checkbox',{name:/Practice first/}).setChecked(false);await page.getByRole('button',{name:'Close game settings',exact:true}).click();}
  await page.getByRole('button',{name:'Play',exact:true}).click();
  await mode(name==='Jack Attack'?'noFeet':'neutral');await page.getByRole('button',{name:'Start game',exact:true}).click();
  if(entity.startsWith('.'))await page.locator(entity).first().waitFor();else await page.waitForFunction(name=>!!window.__pc?.root.findByName(name),entity,{timeout:30000});
@@ -88,21 +86,24 @@ for(const name of ['Freeze','Jack Attack','Goalie','Jab','Shape Up','Slice']){
  await enter(name,'.stage');await page.waitForTimeout(800);await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-actual.png'});
  assert.equal(await page.locator('.stage img').evaluateAll(es=>es.filter(e=>!e.hidden).every(e=>e.complete&&e.naturalWidth>0)),true,'actual game sprites loaded');
  if(name==='Freeze'){
-  assert.match(await page.locator('.freeze-studio-partner').textContent(),/RIZZQUAKE/);await page.waitForFunction(()=>window.__freeze?.studio);assert.match(await page.evaluate(async()=> (await import('/src/audio.ts')).music.diagnostics.theme),/dance/);
-  await mode('dance');await page.waitForFunction(()=>!window.__freeze.dancing,null,{timeout:15000});await mode('neutral');const held=await page.evaluate(()=>window.__freeze.party.visualTime);await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>window.__freeze.party.visualTime),held);await page.screenshot({path:out+'/Freeze-stop.png'});await page.waitForFunction(()=>window.__freeze.studio.seats[0].locked,null,{timeout:15000});assert.equal(await page.locator('.freeze-studio-seat').first().getAttribute('data-locked'),'true');await page.screenshot({path:out+'/Freeze-earned-cheer.png'});
+  assert.equal(await page.locator('.freeze-play').count(),1);assert.match(await page.evaluate(async()=> (await import('/src/audio.ts')).music.diagnostics.theme),/dance/);
+  await mode('dance');await page.waitForFunction(()=>window.__freeze.phase==='freeze',null,{timeout:15000});await mode('neutral');const held=await page.evaluate(()=>window.__freeze.party.angle);await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>window.__freeze.party.angle),held);await page.screenshot({path:out+'/Freeze-stop.png'});await page.waitForFunction(()=>window.__freeze.scores[0]>=2,null,{timeout:15000});assert.match(await page.locator('.freeze-play__bonus').first().textContent(),/NAILED|COIN|HOLD/);await page.screenshot({path:out+'/Freeze-earned-coins.png'});
  }
  if(name==='Jack Attack'){
-  await page.waitForFunction(()=>window.__jacks?.bodies[0].model);const arm=await page.evaluate(()=>window.__jacks.bodies[0].state().bones);await mode('armUp');await page.waitForTimeout(120);assert.notDeepEqual(await page.evaluate(()=>window.__jacks.bodies[0].state().bones),arm,'tracked arms articulate the skinned character');await mode('neutral');
+  await page.waitForFunction(()=>document.querySelector('.galaxy-backdrop').dataset.loaded==='true');
+  const puppet=page.locator('.galaxy-pilot-rig .mascot-puppet').first();const arm=await puppet.getAttribute('data-right-arm');await mode('armUp');await page.waitForTimeout(120);assert.notEqual(await puppet.getAttribute('data-right-arm'),arm,'tracked arms move immediately, not just an image swap');await mode('neutral');
   for(let k=0;k<18;k++){await mode('neutral');await page.waitForTimeout(230);await mode('aim');await page.waitForTimeout(280);}
   assert.ok(await page.evaluate(()=>window.__jacks.me[0].hits>0));assert.ok(await page.evaluate(()=>window.__jacks.crews[0].score>0));await page.screenshot({path:out+'/Jack-Attack-earned-hits.png'});
  }
- if(name==='Jab'){for(let k=0;k<4;k++)await jabPunch(page);assert.equal(await page.evaluate(()=>window.__jab.states[0].completed),1);await page.screenshot({path:out+'/Jab-combination.png'});await page.evaluate(()=>window.__jabHands=[]);}
+ if(name==='Jab'){
+  for(let k=0;k<4;k++){await page.evaluate(()=>{const pl=window.__romp.players[0],pos=window.__pc.root.findByName('equipment-boxing-0').getLocalPosition();pl.hands[0].vx=12;const pad=window.__jab.pads[0];Object.assign(pad,{x:pos.x,y:pos.y,life:4,pop:0,hand:0,cross:false});});await page.waitForTimeout(180);}
+  assert.ok(await page.evaluate(()=>window.__jab.g.combo[0]>=4));await page.screenshot({path:out+'/Jab-combination.png'});
+ }
  if(name==='Goalie'){
-  await page.waitForFunction(()=>['windup','flight'].includes(window.__goalie.states[0].phase));
-  const before=await page.evaluate(()=>window.__goalie.states[0].score);
-  await page.evaluate(()=>{const s=window.__goalie.states[0];window.__jabHands=[{x:s.tx/5.1,y:(s.ty-.1)/2.8,vx:0,vy:0},{x:1,y:-1,vx:0,vy:0}];});
-  await page.waitForFunction(before=>window.__goalie.states[0].score>before,before);await page.screenshot({path:out+'/Goalie-real-save.png'});
-  const score=await page.evaluate(()=>window.__goalie.states[0].score);await page.evaluate(()=>{window.__jabHands=[{x:-1,y:-1,vx:0,vy:0},{x:1,y:-1,vx:0,vy:0}];});await page.waitForFunction(()=>window.__goalie.states[0].phase==='miss');assert.equal(await page.evaluate(()=>window.__goalie.states[0].score),score,'off-target gloves never earn a save');await page.evaluate(()=>window.__jabHands=[]);
+  await page.evaluate(()=>{const a=window.__goalie;a.g.spawnIn=[999,999];a.shots.forEach(s=>s.state='off');a.balls.forEach(b=>b.body.setEnabled(false));const pos=window.__pc.root.findByName('equipment-keeper-0').getLocalPosition();Object.assign(a.shots[0],{state:'in',tx:pos.x,ty:pos.y,left:.1,dur:1,age:0,gold:false,contactUntil:-1});const b=a.balls[0].body;b.setEnabled(true);b.setTranslation({x:pos.x,y:pos.y,z:-1.1},true);b.setLinvel({x:0,y:0,z:8},true);window.__saveBefore=a.g.scores[0];});
+  await page.waitForFunction(()=>window.__goalie.g.scores[0]>window.__saveBefore);await page.screenshot({path:out+'/Goalie-real-save.png'});
+  const score=await page.evaluate(()=>window.__goalie.g.scores[0]);
+  await page.evaluate(()=>{const a=window.__goalie;Object.assign(a.shots[1],{state:'in',tx:0,ty:2,left:.1,dur:1,age:0,gold:false,contactUntil:-1});const b=a.balls[1].body;b.setEnabled(true);b.setTranslation({x:0,y:2,z:-2},true);b.setLinvel({x:0,y:0,z:-4},true);});await page.waitForFunction(()=>window.__goalie.shots[1].state==='saved');assert.equal(await page.evaluate(()=>window.__goalie.g.scores[0]),score,'passive rebound never earns a save');
  }
  if(name==='Shape Up'){
   await page.evaluate(()=>window.__matchShape=true);await page.waitForFunction(()=>Number(document.querySelector('.shapeup-world').dataset.cells)>0,null,{timeout:15000});await page.screenshot({path:out+'/Shape-Up-earned-cell.png'});await page.evaluate(()=>window.__matchShape=false);
@@ -117,7 +118,7 @@ for(const name of ['Jack Attack','Goalie','Jab','Shape Up','Freeze','Slice']){
  await enter(name,'.stage');assert.equal(await page.evaluate(()=>window.__romp.players.every(p=>p.present)),true);await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-two-tablet.png'});
  if(name==='Jack Attack'){
   await page.waitForFunction(()=>window.__jacks.invaders.filter(v=>v.on).length>=2);
-  assert.equal(await page.evaluate(()=>window.__jacks.crews.length),2);assert.equal(await page.evaluate(()=>window.__jacks.bodies.length),2);await page.screenshot({path:out+'/Jack-rival-sectors.png'});
+  await page.evaluate(()=>{const a=window.__jacks.invaders.filter(v=>v.on);Object.assign(a[0],{zone:0,boss:true,hp:7});Object.assign(a[1],{zone:1,boss:true,hp:3});});await page.waitForFunction(()=>document.querySelector('.galaxy-boss[data-player="1"]').dataset.hp==='3');assert.equal(await page.locator('.galaxy-boss[data-player="0"]').getAttribute('data-hp'),'7');await page.screenshot({path:out+'/Jack-rival-bosses.png'});
  }
  if(name==='Shape Up'){
   await page.setViewportSize({width:640,height:800});const portals=await page.locator('.shapeup-world').evaluateAll(es=>es.map(e=>({x:e.getBoundingClientRect().x,w:e.getBoundingClientRect().width})));assert.ok(portals[1].x>portals[0].x+portals[0].w,'mobile two-player towers stay in their own seats');await page.screenshot({path:out+'/Shape-Up-two-small.png'});await page.setViewportSize({width:1024,height:768});
@@ -125,5 +126,5 @@ for(const name of ['Jack Attack','Goalie','Jab','Shape Up','Freeze','Slice']){
  await home();
 }
 await page.reload();await page.getByRole('button',{name:'Start',exact:true}).click();await page.getByRole('button',{name:'Choose player 1: J',exact:true}).waitFor();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('romp.v1')).avatars.J),'fuzzbyte');
-assert.deepEqual(errors,[]);console.log(JSON.stringify({result:'PASS',checks:['compact hub','six identity choices','name/duplicate/save/reload','responsive hub/picker','all six actual scenes and sprites','Freeze music/visual stop and earned cheer','Jack arm shots and actual kills','independent rival sectors','Goalie continuous glove save and off-target rejection','Jab earned combination','Shape earned portal cell','Slice actual cuts','all six two-player tablet layouts','mobile independent pose portals','round cleanup'],errors},null,2));
+assert.deepEqual(errors,[]);console.log(JSON.stringify({result:'PASS',checks:['compact hub','six identity choices','name/duplicate/save/reload','responsive hub/picker','all six actual scenes and sprites','Freeze music/visual stop and earned personal coins','Jack arm shots and actual kills','independent rival bosses','Goalie physical glove save and no passive score','Jab earned combination','Shape earned portal cell','Slice actual cuts','all six two-player tablet layouts','mobile independent pose portals','round cleanup'],errors},null,2));
 }catch(error){await page.screenshot({path:out+'/failure.png'});console.error(JSON.stringify({error:String(error),errors,state:await page.evaluate(()=>window.render_game_to_text?.())},null,2));throw error;}finally{await browser.close();}

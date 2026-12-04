@@ -1,7 +1,8 @@
 // Profiles, sessions, activity points, streaks — localStorage on the tablet, nothing leaves it.
 // stage/stars/xp arrived with the progression layer; sessions saved before it simply lack them.
 // `variant` tells rounds of one game apart when their scores cannot be compared: a mode ('classic'), a team round ('team'), or both ('classic+team').
-export type Session = { t: number; game: string; who: string; score: number; points: number; stage?: number; stars?: number; xp?: number; variant?: string };
+import type { FreezeFacts } from './freeze-session.ts';
+export type Session = { t: number; game: string; who: string; score: number; points: number; stage?: number; stars?: number; xp?: number; variant?: string; freeze?: FreezeFacts };
 export type Db = { profiles: string[]; sessions: Session[]; avatars?: Record<string,string> };
 
 const KEY = 'romp.v1';

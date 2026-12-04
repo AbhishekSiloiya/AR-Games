@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+const api=await import('./dance-tempo.ts').catch(()=>null);
+assert.ok(api,'Freeze needs an owned musical clock for changing tempo without rebasing elapsed time');
+assert.deepEqual([0,1,2,3,4].map(api.danceBuild).map(x=>x.bpm),[128,134,140,146,152]);
+assert.equal(api.danceBuild(-1).bpm,128);assert.equal(api.danceBuild(9).bpm,152);assert.equal(api.danceBuild(NaN).bpm,128);
+const c=api.danceClock(10,128);
+assert.deepEqual(c.take(9),[]);const first=c.take(10);assert.equal(first[0].at,10);assert.equal(first[0].step,0);
+const queued=c.nextAt,expectedStep=c.step;c.tempo(152);const next=c.take(queued);assert.equal(next[0].at,queued,'tempo changes preserve the next unscheduled note');assert.equal(next[0].step,expectedStep);
+assert.ok(Math.abs(c.nextAt-queued-next.length*60/152/4)<1e-8);
+const skipped=c.take(100);assert.ok(skipped.length<=3,'a display stall cannot schedule a catch-up burst');assert.ok(skipped.every(n=>n.at>=100));
+c.reset(102);const restart=c.take(102);assert.equal(restart[0].step,0,'dance return begins on a downbeat');assert.equal(restart[0].at,102);
+const held=c.nextAt;assert.deepEqual(c.take(101),[]);assert.equal(c.nextAt,held,'paused audio time does not advance music');
+console.log('PASS five-round build, incremental tempo, no catch-up notes, downbeat return and audio-clock pause.');

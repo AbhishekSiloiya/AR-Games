@@ -1,3 +1,4 @@
+import {installTrackingStub} from './freeze-fixture.mjs';
 const { chromium } = await import(process.env.AR_PLAYWRIGHT_MODULE || 'playwright');
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +8,7 @@ const context=await browser.newContext({viewport:{width:1440,height:900},permiss
 const page=await context.newPage();
 page.setDefaultTimeout(15000);
 const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text()!=='INFO: Created TensorFlow Lite XNNPACK delegate for CPU.') errors.push(m.text());});
+await installTrackingStub(page);
 try {
 await page.addInitScript(()=>{Element.prototype.requestFullscreen=()=>Promise.resolve();const Native=window.Worker;window.__testWorkers=[];window.Worker=class extends Native {constructor(...args){super(...args);window.__testWorkers.push(this);}};});
 // Static deployments have no optional /report collector; stub only that endpoint.
@@ -45,7 +47,7 @@ await page.evaluate(async()=>{
  pose.players[i].rig=bb.map(q=>[(q[0]*aspect-fx)/sw,(fy-q[1])/sw,q[2],0,0]);
  for(let h=0;h<2;h++){const r=pose.players[i].rig[15+h];Object.assign(pose.players[i].hands[h],{x:r[0]/pose.tuning.reachX[window.__pair?1:0],y:(r[1]-pose.tuning.centerY)/pose.tuning.reachY,seen:r[2]>.5&&!!document.querySelector('.stage'),t:performance.now()});}
 pose.players[i].present=window.__testMode!=='lost'&&(!window.__pair||i===0||window.__secondReady);
- if(window.__testMode!=='stale')pose.trackingSeen[i]=performance.now();
+ if(window.__testMode!=='stale'){const now=performance.now();pose.trackingSeen[i]=now;pose.poseSamples[i]={sequence:pose.poseSamples[i].sequence+1,capturedAt:now,receivedAt:now};}
  }
  }catch(e){window.__testError=e.message;}},30);
 });
@@ -65,8 +67,8 @@ async function home(){await page.keyboard.press('Escape');await page.getByRole('
 
 
 
-await enter('Freeze','.moon-freeze');await mode('neutral');
-await page.waitForFunction(()=>window.__freeze.time>0);const angle=await page.locator('.freeze-party__world').evaluate(e=>e.style.transform);await page.waitForTimeout(350);assert.equal(await page.locator('.freeze-party__world').evaluate(e=>e.style.transform),angle,'reduced motion keeps optional club art still');assert.equal(await page.evaluate(()=>window.__freeze.party.reduced),true);
-await page.evaluate(()=>{window.__testMode='noHead';});await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>window.__pc.root.findByName('disco-fashion-chrome').enabled),false,'missing head hides wearable');await mode('neutral');await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>window.__pc.root.findByName('disco-fashion-chrome').enabled),true);await home();
-await page.getByRole('button',{name:/Effects/}).click();await enter('Slice','.moon-slice');await page.evaluate(()=>{const pc=window.__slice.pieces.find(x=>x.kind==='fruit');const pl=window.__romp.players[0],r=pl.rig[15],u=Math.min(9,16/pl.frame.aspect);pl.hands[0].vx=12;Object.assign(pc,{state:'whole',zone:0,x:(pl.frame.x-pl.frame.aspect/2+r[0]*pl.frame.sw)*u,y:(.5-pl.frame.y+r[1]*pl.frame.sw)*u,vx:0,vy:0});});await page.waitForFunction(()=>window.__slice.state.cut[0]>0);assert.equal(await page.locator('.moon-slice__impact:not([hidden])').count(),0,'reduced effects do not suppress scoring');await home();assert.deepEqual(errors,[]);console.log('PASS: reduced-motion party, head tracking loss/recovery and low-effects Slice scoring.');
+await enter('Freeze','.freeze-play');await mode('neutral');
+await page.waitForFunction(()=>window.__freeze.dancing);const angle=await page.evaluate(()=>window.__freeze.party.angle);await page.waitForTimeout(350);assert.equal(await page.evaluate(()=>window.__freeze.party.angle),angle,'reduced motion holds optional disco rotation');
+await mode('noHands');await page.waitForFunction(()=>window.__freeze.recovering);assert.equal(await page.evaluate(()=>window.__pc.root.findByName('freeze-glove-0-0').enabled),false,'missing hands hide gloves');await mode('neutral');await page.waitForFunction(()=>!window.__freeze.recovering,null,{timeout:7000});assert.equal(await page.evaluate(()=>window.__pc.root.findByName('freeze-glove-0-0').enabled),true);await home();
+await page.getByRole('button',{name:/Effects/}).click();await enter('Slice','.moon-slice');await page.evaluate(()=>{const pc=window.__slice.pieces.find(x=>x.kind==='fruit');const pl=window.__romp.players[0],r=pl.rig[15],u=Math.min(9,16/pl.frame.aspect);pl.hands[0].vx=12;Object.assign(pc,{state:'whole',zone:0,x:(pl.frame.x-pl.frame.aspect/2+r[0]*pl.frame.sw)*u,y:(.5-pl.frame.y+r[1]*pl.frame.sw)*u,vx:0,vy:0});});await page.waitForFunction(()=>window.__slice.state.cut[0]>0);assert.equal(await page.locator('.moon-slice__impact:not([hidden])').count(),0,'reduced effects do not suppress scoring');await home();assert.deepEqual(errors,[]);console.log('PASS: reduced-motion party, glove tracking loss/recovery and low-effects Slice scoring.');
 }finally{await browser.close();}

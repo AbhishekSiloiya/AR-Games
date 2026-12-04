@@ -2,6 +2,7 @@
 // Everything is *derived* from the list of sessions — there is no second copy of progress to fall out of sync.
 import {keeperFromVariant,keeperStageStars} from './goalie-settings.ts';
 import { MOON_GAME_IDS } from './moon-catalog.ts';
+import { FREEZE_RULES, validFreezeFacts } from './freeze-session.ts';
 import { DAY_GOAL, summary, type Session } from './stats.ts';
 
 // Score needed for 1, 2 and 3 stars at stage 1. Guesses until real scores come in — this table is the tuning knob.
@@ -16,6 +17,7 @@ export const hardness = (stage: number) => 1 + (stage - 1) * 0.22; // games mult
 export const MODE_STARS: Record<string, [number, number, number]> = { 'freeze:studio':[100,200,320], 'slice:classic': [30, 70, 120], 'slice:zen': [40, 70, 100], 'keepy:classic': [30, 70, 120], 'pulse:afterglow': [6500, 13000, 22000], 'pulse:hyperline': [7000, 14000, 24000] };
 export const variantOf = (mode: string, team: boolean) => [mode, team ? 'team' : ''].filter(Boolean).join('+');
 export const starGoals = (game: string, stage: number, variant = '') => {
+  if(game==='freeze'&&([FREEZE_RULES,FREEZE_RULES+'+coop','freeze-star-coins-v1','freeze-star-coins-v1+coop'].includes(variant)))return [5,10,15];
   const team = variant.endsWith('team'), mode = variant.replace(/\+?team$/, '');
   // Goalie presents one deliberate shot at a time; its shorter scoring ceiling needs gentler goal growth.
   const growth=game==='shapeup'?.1:game==='goalie'||game==='freeze'&&mode==='studio'?.075:.3;
@@ -35,7 +37,7 @@ export function unlockedStage(sessions: Session[], who: string, game: string, va
   return stage;
 }
 export const totalStars = (sessions: Session[], who: string) =>
-  Object.keys(STARS).reduce((sum, game) => sum + Array.from({ length: STAGES }, (_, i) => game==='goalie'?keeperStageStars(sessions,who,i+1):game==='freeze'?Math.max(bestStars(sessions,who,game,i+1,''),bestStars(sessions,who,game,i+1,'studio')):bestStars(sessions, who, game, i + 1)).reduce((a, b) => a + b, 0), 0);
+  Object.keys(STARS).reduce((sum, game) => sum + Array.from({ length: STAGES }, (_, i) => game==='goalie'?keeperStageStars(sessions,who,i+1):game==='freeze'?Math.max(0,...mine(sessions,who).filter(s=>s.game===game&&(s.stage??1)===i+1).map(s=>s.stars??0)):bestStars(sessions, who, game, i + 1)).reduce((a, b) => a + b, 0), 0);
 
 // XP: moving pays, stars pay, harder stages pay, beating yourself pays.
 export const sessionXp = (s: { points: number; stars: number; stage: number; newBest: boolean }) =>
@@ -51,6 +53,7 @@ export function levelOf(xp: number) {
 const dayOf = (t: number) => new Date(t).toLocaleDateString('en-CA');
 type Ctx = { all: Session[]; who: string; games: Session[]; now: number };
 export const BADGES: { id: string; name: string; how: string; test: (c: Ctx) => boolean }[] = [
+  { id: 'ice-cold', name: 'Ice Cold', how: 'Three clean freezes in one Freeze Party round', test: c=>c.games.some(s=>s.game==='freeze'&&validFreezeFacts(s.freeze)?.iceCold===true) },
   { id: 'first', name: 'First steps', how: 'Finish your first game', test: (c) => c.games.length >= 1 },
   { id: 'explorer', name: 'Explorer', how: 'Play all six MOON games', test: (c) => MOON_GAME_IDS.every((g) => c.games.some((s) => s.game === g)) },
   { id: 'century', name: 'Century', how: 'Earn 100 activity points in a day', test: (c) => summary(c.all, c.who, c.now).today >= 100 },

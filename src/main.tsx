@@ -1,3 +1,5 @@
+import {PerformancePanel} from './performance-panel.tsx';
+import {pace} from './pace.ts';
 import {goalieSettings,keeperVariant,keeperFromVariant,keeperDifficulty} from './goalie-settings.ts';
 // Shell: start → home → briefing (stage, goals) → play → results (stars, XP, badges) → stats / badges.
 // Driven by hand, touch or keyboard. A tap or click during a game pauses it and offers the way home.
@@ -20,7 +22,9 @@ import { cutout, grip, measureDelay, perf, players, record, setPlayers, sim, sta
 import { report } from './report.ts';
 import { DAY_GOAL, load, save, summary, type Session } from './stats.ts';
 import { BADGES, CHALLENGE_XP, STAGES, badgeCatalog, badgesOf, bestScore, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, totalStars, unlockedStage, variantOf, xpOf } from './meta.ts';
+import {FREEZE_RULES,scoreVariant,validFreezeFacts,type RoundDetails,type FreezeFacts} from './freeze-session.ts';
 import { loadAudio, setAudioPaused } from './audio.ts';
+import {toggleFullscreen} from './fullscreen.ts';
 import { PLAYER_COLORS, Shell, effects, jingle, paceSummary, play, say, sfx, type Playable } from './stage.tsx';
 // Each game is its own chunk: its code (and, for two of them, the physics engine) is fetched the first time it is played.
 const Slice = play(() => import('./games/slice.ts')), Run = play(() => import('./games/run.ts')), Jab = play(() => import('./games/jab.ts')), Beat = play(() => import('./games/beat.ts'));
@@ -53,7 +57,7 @@ const LEGACY_GAMES: Game[] = [
   { id: 'jab', name: 'Jab', icon: '🥊', tone: ['#ff5a76', '#a3154a'], blurb: 'Punch the pads, duck the bar.', how: 'Punch each pad with the hand on its side. Gold pads want the opposite hand. Punch hard for extra. Squat when the bar comes.', maxPlayers: 2, Play: Jab },
   { id: 'beat', name: 'Beat', icon: '🎵', tone: ['#c084fc', '#6d28d9'], blurb: 'Hit the moves on the beat.', how: 'Hold the move as its shape reaches the line. Left hand up, right hand up, both up, squat, or jump. On the beat is Perfect.', maxPlayers: 2, Play: Beat },
   { id: 'rocket', name: 'Rocket', icon: '🚀', tone: ['#818cf8', '#3b2fb0'], blurb: 'Every squat is a burn.', how: 'Squat to fire the engine. Deeper squats burn harder. Stop and gravity wins. Highest altitude is your score.', maxPlayers: 2, Play: Rocket },
-  { id: 'freeze', name: 'Freeze', icon: '🧊', tone: ['#67e8f9', '#0f7f9c'], blurb: 'Dance, then hold dead still.', how: 'Dance to earn confetti in your live view. When the music stops, freeze or match the named pose. Green hand and foot checks show you are steady. Keep holding for the bonus.', maxPlayers: 2, Play: Freeze },
+  { id: 'freeze', name: 'Freeze', icon: '🧊', tone: ['#67e8f9', '#0f7f9c'], blurb: 'Your moves power the party.', how: 'Move to earn a Star Coin. Freeze when the music stops for up to two more. Moving melts the current bonus; earned coins stay. Five stops power the party. Play together to power one disco.', maxPlayers: 2, Play: Freeze },
   { id: 'wipe', name: 'Wipe', icon: '🧽', tone: ['#fde047', '#d97706'], blurb: 'Scrub the screen clean.', how: 'Sweep both hands across the grime. It creeps back, so keep moving. Clear your whole side for a bonus and a tougher layer.', maxPlayers: 2, Play: Wipe },
   { id: 'shapeup', name: 'Shape Up', icon: '🤸', tone: ['#fb7185', '#b0186a'], blurb: 'Eight poses. Collect stars. Build a combo.', how: 'Copy the new pose set in each stage beside your live view. Green markers show matched limbs. Hold a good match briefly to bank up to three stars, then relax for the next pose. Chain all eight poses. Play solo, take turns or compete side by side.', maxPlayers: 2, Play: ShapeUp },
 ];
@@ -62,9 +66,10 @@ const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
 const BADGE_ICON: Record<string, string> = { first: '👟', explorer: '🧭', century: '💯', double: '🔥', streak3: '📅', streak7: '🗓️', streak30: '⚡', stars10: '⭐', stars40: '🌟', stars100: '🌌', flawless: '💎', summit: '🏔️', five: '🖐️', level5: '💪', level10: '🏅', early: '🌅', squats: '🦵', runner: '🏁' };
 
 const MODES = { solo: 'Solo', together: 'Together', turns: 'Take turns' } as const;
+BADGE_ICON['ice-cold']='❄';
 type Mode = keyof typeof MODES;
 type Reward = { stars: number; xp: number; newBest: boolean; levelUp: number; badges: string[]; challenges: string[] };
-type Round = { game: Game; stage: number; mode: string; turn: number; scores: number[]; points: number[]; rewards: Reward[]; notes: string[][] };
+type Round = { game: Game; stage: number; mode: string; turn: number; scores: number[]; points: number[]; rewards: Reward[]; notes: string[][]; freeze?: (FreezeFacts|undefined)[] };
 type Screen = { at: 'start' | 'home' | 'stats' | 'badges' | 'tracking' } | { at: 'brief'; game: Game; stage: number; mode: string } | ({ at: 'setup' | 'play' | 'next' | 'results' } & Round);
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties; // CSS custom properties for inline style
@@ -204,7 +209,7 @@ function App() {
   }, []);
 
   // Pause: stop the frame loop (Shell context) and the audio clock, so rhythm games freeze too.
-  const shell = useMemo(() => ({ paused: paused || trackingLost, pause: () => { setPaused(true); void setAudioPaused(true); } }), [paused, trackingLost]);
+  const shell = useMemo(() => ({ paused: paused || trackingLost, reason:paused?'manual' as const:trackingLost?'tracking' as const:null, pause: () => { setPaused(true); void setAudioPaused(true); } }), [paused, trackingLost]);
   const resume = () => { setPaused(false); void setAudioPaused(false); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && shell.pause();
@@ -213,8 +218,14 @@ function App() {
   }, [shell]);
 
   const activeGame = screen.at === 'play' ? screen.game.id : '';
+  useEffect(()=>{
+    if(activeGame!=='freeze')return;
+    const key=(e:KeyboardEvent)=>{if(e.key.toLowerCase()==='f'&&!e.repeat&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)){e.preventDefault();void toggleFullscreen();}};
+    addEventListener('keydown',key);return()=>removeEventListener('keydown',key);
+  },[activeGame]);
   useEffect(() => {
-    if (!activeGame) { setTrackingLost(false); return; }
+    // Freeze owns its compact recovery while continuing to draw the live framing view.
+    if (!activeGame||activeGame==='freeze') { setTrackingLost(false); return; }
     if (sim) return;
     let lostSince: number|null = null, recoveredSince: number|null = null, lost = false;
     let previous: number[][][] = [], last=performance.now();
@@ -245,7 +256,7 @@ function App() {
     return ()=>{tuning.look=previous;};
   }, [activeGame,playerView,n]);
   useEffect(() => {
-    const render = () => JSON.stringify({screen:screen.at,game:'game' in screen?screen.game.id:null,players:n,paused,trackingLost,view:playerView,selection:menuSelectionView,coordinates:'camera: mirrored x right, y down; stage: x right, y up',...(['jab','goalie','freeze','slice','shapeup','jacks'].includes(activeGame)?{play:activeGame==='jacks'?(window as Window&{__jacks?:{snapshot:()=>unknown}}).__jacks?.snapshot():activeGame==='shapeup'?(window as Window&{__shapeup?:{snapshot:()=>unknown}}).__shapeup?.snapshot():activeGame==='jab'?(window as Window&{__jab?:{snapshot:()=>unknown}}).__jab?.snapshot():activeGame==='slice'?(window as Window&{__slice?:{snapshot:()=>unknown}}).__slice?.snapshot():activeGame==='freeze'?(window as Window&{__freeze?:{snapshot:()=>unknown}}).__freeze?.snapshot():(window as Window&{__goalie?:{snapshot:()=>unknown}}).__goalie?.snapshot()}:{} )});
+    const render = () => {const freeze=(window as Window&{__freeze?:{snapshot:()=>{recovering:boolean}}}).__freeze?.snapshot();return JSON.stringify({screen:screen.at,game:'game' in screen?screen.game.id:null,players:n,paused,trackingLost:trackingLost||!!freeze?.recovering,view:playerView,selection:menuSelectionView,...(freeze?{freeze}:{}),coordinates:'camera: mirrored x right, y down; stage: x right, y up',...(['jab','goalie','freeze','slice','shapeup','jacks'].includes(activeGame)?{play:activeGame==='jacks'?(window as Window&{__jacks?:{snapshot:()=>unknown}}).__jacks?.snapshot():activeGame==='shapeup'?(window as Window&{__shapeup?:{snapshot:()=>unknown}}).__shapeup?.snapshot():activeGame==='jab'?(window as Window&{__jab?:{snapshot:()=>unknown}}).__jab?.snapshot():activeGame==='slice'?(window as Window&{__slice?:{snapshot:()=>unknown}}).__slice?.snapshot():activeGame==='freeze'?(window as Window&{__freeze?:{snapshot:()=>unknown}}).__freeze?.snapshot():(window as Window&{__goalie?:{snapshot:()=>unknown}}).__goalie?.snapshot()}:{} )});};
     Object.assign(window,{render_game_to_text:render});
     return ()=>{delete (window as Window & {render_game_to_text?:()=>string}).render_game_to_text;};
   }, [screen,n,paused,trackingLost,playerView]);
@@ -292,12 +303,13 @@ function App() {
 
   // Two people on stage play as one team where the game knows how; what they score is then kept apart from solo scores.
   const teamOf = (game: Game) => n === 2 && !!game.team && (coop || !!game.crew);
-  const finish = (run: Round, gameScores: number[], gameNotes: string[][] = []) => {
-    const team = teamOf(run.game), variant = variantOf(run.mode, team);
+  const finish = (run: Round, gameScores: number[], gameNotes: string[][] = [], details?:RoundDetails) => {
+    const team = teamOf(run.game), variant = scoreVariant(run.game.id,run.mode,team,n);
     report('round', { game: run.game.id, stage: run.stage, mode: run.mode, team, players: n, glow: effects.on, look: tuning.look, cutMs: +cutout.ms.toFixed(1), cutDropped: cutout.dropped, ...paceSummary() });
     const earned = gameScores.map((_, i) => Math.round((players[i].energy - energy0.current[i]) / tuning.energyPerPoint));
     const scores = [...run.scores, ...gameScores], points = [...run.points, ...earned], notes = [...run.notes, ...gameScores.map((_, i) => gameNotes[i] ?? [])];
-    if (mode === 'turns' && run.turn === 0) return go({ ...run, at: 'next', turn: 1, scores, points, notes });
+    const freezeFacts=[...(run.freeze??[]),...gameScores.map((score,i)=>{const facts=details?.freeze?.rules===FREEZE_RULES?validFreezeFacts(details.freeze.players[i]):undefined;return facts?.coins===score?facts:undefined;})];
+    if (mode === 'turns' && run.turn === 0) return go({ ...run, at: 'next', turn: 1, scores, points, notes, freeze:freezeFacts });
 
     // Book the round one player at a time, comparing each player's progress before and after their own row lands.
     const t = Date.now(), id = run.game.id;
@@ -307,30 +319,30 @@ function App() {
       const hadBadges = badgesOf(sessions, me, t), hadDone = dailyChallenges(sessions, me, NAMES, t).filter((c) => c.done).map((c) => c.id);
       const stars = starsFor(id, run.stage, score, variant), newBest = score > best;
       const xp = sessionXp({ points: points[i], stars, stage: run.stage, newBest });
-      sessions = [...sessions, { t, game: id, who: me, score, points: points[i], stage: run.stage, stars, xp, ...(variant ? { variant } : {}) }];
+      sessions = [...sessions, { t, game: id, who: me, score, points: points[i], stage: run.stage, stars, xp, ...(variant ? { variant } : {}),...(id==='freeze'&&freezeFacts[i]?{freeze:freezeFacts[i]}:{}) }];
       const challenges = dailyChallenges(sessions, me, NAMES, t).filter((c) => c.done && !hadDone.includes(c.id));
       sessions = [...sessions, ...challenges.map((c) => ({ t, game: `bonus:${c.id}`, who: me, score: 0, points: 0, xp: CHALLENGE_XP }))];
       const levelNow = levelOf(xpOf(sessions, me)).level;
       return { stars, xp: xp + challenges.length * CHALLENGE_XP, newBest, levelUp: levelNow > level ? levelNow : 0, badges: badgesOf(sessions, me, t).filter((b) => !hadBadges.includes(b)), challenges: challenges.map((c) => c.text) };
     });
     update({ ...db, sessions });
-    go({ ...run, at: 'results', scores, points, rewards, notes });
+    go({ ...run, at: 'results', scores, points, rewards, notes, freeze:freezeFacts });
     rewards.forEach((r) => Array.from({ length: r.stars }, (_, k) => setTimeout(() => sfx('select', { vol: 0.8, rate: 1 + k * 0.25, jitter: 0 }), 500 + k * 350))); // one chime per star as it pops
 
     if (rewards.some((r) => r.stars)) jingle('win');
     if (rewards.some((r) => r.levelUp)) say('level_up');
     else if (rewards.some((r) => r.challenges.length)) say('mission_completed');
     else if (rewards.some((r) => r.newBest)) say('new_highscore');
-    else if (scores.length === 2 && scores[0] === scores[1] && !team) say('its_a_tie');
+    else if (scores.length === 2 && scores[0] === scores[1] && !team && run.game.id!=='freeze') say('its_a_tie');
     else if (rewards.some((r) => r.stars === 3)) say('congratulations');
   };
-  const play = (game: Game, stage: number, gameMode: string) => go({ at: 'setup', game, stage, mode: gameMode, turn: 0, scores: [], points: [], rewards: [], notes: [] });
+  const play=(game:Game,stage:number,gameMode:string)=>{pace.game=game.id;pace.stage=stage;go({at:'setup',game,stage,mode:gameMode,turn:0,scores:[],points:[],rewards:[],notes:[]});};
 
 
   const slots = mode === 'solo' ? [0] : [0, 1];
   const clash = slots.length === 2 && who[0] === who[1];
   // A stage is open if any of the people about to play has opened it.
-  const open = (game: Game, gameMode = '') => Math.max(...slots.map((i) => unlockedStage(db.sessions, name(i), game.id, variantOf(gameMode||(game.id==='freeze'?'studio':''), teamOf(game)))));
+  const open = (game: Game, gameMode = '') => game.id==='freeze'?1:Math.max(...slots.map((i) => unlockedStage(db.sessions, name(i), game.id, scoreVariant(game.id,gameMode,teamOf(game),n))));
   const party = screen.at === 'results' && screen.rewards.some((r) => r.stars === 3 || r.levelUp || r.newBest);
   return (
     <Shell.Provider value={shell}>
@@ -352,9 +364,9 @@ function App() {
           <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>setEditingPlayer(i)} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
           <div className="moon-selection-label"><h2>THE SELECT SIX</h2><span>RIGHT HAND · HOLD 1.5s TO CHOOSE</span></div>
           <div className="moon-posters">
-            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>go({at:'brief',game:g,stage:open(g),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='freeze'?'studio':''})} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
+            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>go({at:'brief',game:g,stage:open(g),mode:g.id==='goalie'?keeperVariant(goalieSettings()):''})} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
               <div className="moon-poster-art"><img src={moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
-              <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>Stage {open(g)} / {STAGES}</small></span></div>
+              <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>{g.id==='freeze'?'Five stops · Star Coins':`Stage ${open(g)} / ${STAGES}`}</small></span></div>
             </button>)}
           </div>
           <section className="moon-dailies"><div><p className="moon-eyebrow">A LITTLE EXTRA MOTIVATION</p><h2>TODAY’S SIDE QUESTS</h2><p>For {name(0)} · +{CHALLENGE_XP} XP each</p></div><div className="moon-quest-list">{dailyChallenges(db.sessions,name(0),NAMES).map(c=><div key={c.id} className={c.done?'quest done':'quest'}><span className="tick">{c.done?'✓':''}</span><span className="what">{c.text}<small>{c.have} / {c.goal}</small></span><span className="meter"><i style={{width:`${100*c.have/c.goal}%`}} /></span></div>)}</div></section>
@@ -363,7 +375,7 @@ function App() {
       )}
       {editingPlayer!==null&&<PlayerPicker db={db} current={name(editingPlayer)} slot={editingPlayer} onSave={update} onSwitch={index=>setWho(w=>w.map((v,i)=>i===editingPlayer?index:v))} onClose={()=>setEditingPlayer(null)} />}
       {screen.at === 'brief' && (() => {
-        const { game } = screen, team = teamOf(game), variant = variantOf(screen.mode, team), opened = open(game, screen.mode);
+        const { game } = screen, team = teamOf(game), variant = scoreVariant(game.id,screen.mode,team,n), opened = open(game, screen.mode);
         return (
           <div className={`screen moon-brief ${game.id==='freeze'?'moon-party-brief':''}`} data-game={game.id} style={toneOf(game)}>
             <header className="moon-masthead"><Logo /><span className="moon-eyebrow">THE SELECT SIX / {game.name}</span><button className="ghost" onClick={() => go({ at: 'home' })}>← Back</button></header>
@@ -378,8 +390,8 @@ function App() {
                     <span className="dim">{[game.modes?.find((m) => m.id === screen.mode)?.blurb, n === 2 && game.team ? (team ? 'One shared score: you win or lose together' : 'Highest score wins') : ''].filter(Boolean).join(' · ')}</span>
                   </div>
                 )}
-                <section className="session-stage"><p className="moon-eyebrow">CHOOSE YOUR STAGE</p><div className="path">
-                  {Array.from({ length: STAGES }, (_, k) => k + 1).map((st) => (
+                <section className="session-stage"><p className="moon-eyebrow">{game.id==='freeze'?'THE PARTY · FIVE STOPS':'CHOOSE YOUR STAGE'}</p><div className="path">
+                  {Array.from({ length: game.id==='freeze'?1:STAGES }, (_, k) => k + 1).map((st) => (
                     <span key={st} className="row" style={{ gap: 0 }}>
                       {st > 1 && <span className={st <= opened ? 'link open' : 'link'} />}
                       <button className="node" aria-pressed={screen.stage === st} disabled={st > opened} onClick={() => go({ ...screen, stage: st })}>
@@ -391,10 +403,10 @@ function App() {
                 </div>
                 <div className="goals num">
                   {starGoals(game.id, screen.stage, variant).map((goal, k) => <span className="goal" key={k}><Stars n={k + 1} /> {goal}</span>)}
-                  <span className="dim">Two stars open the next stage · best here {bestScore(db.sessions, name(0), game.id, screen.stage, variant)}</span>
+                  <span className="dim">{game.id==='freeze'?'Five stops · Star Coins per player':'Two stars open the next stage'} · best here {bestScore(db.sessions, name(0), game.id, screen.stage, variant)}</span>
                 </div>
                 </section>
-                <div className="moon-launch"><button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button>{['freeze','jab','goalie'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions stage={screen.stage}/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
+                <div className="moon-launch"><button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button>{['freeze','jab','goalie'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
               </div>
             </div>
           </div>
@@ -402,15 +414,16 @@ function App() {
       })()}
       {screen.at === 'setup' && <PlayerSetup key={`${screen.game.id}-${screen.turn}`} game={screen.game.id} title={`${screen.game.name}${mode==='turns'?` · ${name(screen.turn)}`:''}`} n={n} view={playerView} onView={setPlayerView} onBack={()=>go({at:'brief',game:screen.game,stage:screen.stage,mode:screen.mode})} onReady={()=>go({...screen,at:'play'})} />}
       {screen.at === 'play' && !['slice','keepy','freeze','shapeup'].includes(screen.game.id) && playerView === 'live' && <div className="player-inset"><CameraView game={screen.game.id} n={n} guide compact /><span>You · live tracking</span></div>}
-      {screen.at === 'play' && <div data-game={screen.game.id} inert={trackingLost} className={`moon-game ${screen.game.id==='freeze'&&playerView==='live'?'live-dance':screen.game.id==='smash'?'demolition-stage':''}`}><screen.game.Play key={screen.turn} n={n} stage={screen.stage} mode={screen.mode} team={teamOf(screen.game)} best={bestScore(db.sessions, name(mode === 'turns' ? screen.turn : 0), screen.game.id, screen.stage, variantOf(screen.mode, teamOf(screen.game)))} onEnd={(scores, notes) => finish(screen, scores, notes)} /></div>}
+      {screen.at === 'play' && <div data-game={screen.game.id} inert={trackingLost} className={`moon-game ${screen.game.id==='freeze'&&playerView==='live'?'live-dance':screen.game.id==='smash'?'demolition-stage':''}`}><screen.game.Play key={screen.turn} n={n} stage={screen.stage} mode={screen.mode} team={teamOf(screen.game)} best={bestScore(db.sessions, name(mode === 'turns' ? screen.turn : 0), screen.game.id, screen.stage, scoreVariant(screen.game.id,screen.mode,teamOf(screen.game),n))} onEnd={(scores, notes, details) => finish(screen, scores, notes, details)} /></div>}
       {screen.at === 'play' && trackingLost && !paused && <TrackingRecovery game={screen.game.id} n={n} status={recovery} preview={playerView!=='live'||['freeze','shapeup','slice','keepy'].includes(screen.game.id)} onHome={()=>go({at:'home'})}/>}
       {screen.at === 'play' && paused && (
         <div className="pause">
           <div className="panel">
             <h1>Paused</h1>
-            <p className="muted">Leave {screen.game.name} and go back to home? This round will not be saved.</p>
+            <p className="muted">{screen.game.id==='freeze'?'Your coins are kept. Continue here or return to fullscreen.':<>Leave {screen.game.name} and go back to home? This round will not be saved.</>}</p>
             <div className="row" style={{ justifyContent: 'center' }}>
               <button className="primary" onClick={resume}>Keep playing</button>
+              {screen.game.id==='freeze'&&<button onClick={()=>{void toggleFullscreen(true);resume();}}>Fullscreen &amp; resume</button>}
               <button onClick={() => { resume(); go({ at: 'home' }); }}>Back to home</button>
             </div>
           </div>
@@ -424,15 +437,32 @@ function App() {
         </div>
       )}
       {screen.at === 'results' && (
-        <div className="screen moon-results" style={{ alignItems: 'center' }} data-game={screen.game.id} data-players={screen.scores.length}>
+        <div className={`screen moon-results${screen.game.id==='freeze'?' freeze-party-results':''}`} style={{ alignItems: 'center' }} data-game={screen.game.id} data-players={screen.scores.length}>
           <img className="moon-result-art" src={moonArt(screen.game.id,screen.stage)} alt="" /><p className="moon-eyebrow">MOON / ROUND COMPLETE</p>
           {party && <Confetti />}
-          <h1>{screen.game.name}{screen.game.id==='freeze'?' · Studio':screen.game.id==='goalie'?` · ${keeperDifficulty(keeperFromVariant(screen.mode))}`:screen.mode ? ` ${screen.game.modes?.find((m) => m.id === screen.mode)?.name}` : ''} · stage {screen.stage}{teamOf(screen.game) ? ' · team' : ''}</h1>
+          <h1>{screen.game.id==='freeze'?'Party complete!':<>{screen.game.name}{screen.game.id==='goalie'?` · ${keeperDifficulty(keeperFromVariant(screen.mode))}`:screen.mode ? ` ${screen.game.modes?.find((m) => m.id === screen.mode)?.name}` : ''} · stage {screen.stage}{teamOf(screen.game) ? ' · team' : ''}</>}</h1>
+          {screen.game.id==='freeze'&&mode!=='turns'&&<div className="freeze-result-glow"><span>{n===2?'YOUR SHARED DISCO':'YOUR DISCO'}</span><b>{'✦'.repeat(Math.floor(screen.scores.reduce((a,b)=>a+b,0)/(3*n)))}</b><span>{(screen.scores.reduce((a,b)=>a+b,0)/(3*n)).toFixed(1)} / 5 glow</span></div>}
           <div className="results">
             {screen.scores.map((score, i) => {
-              const r = screen.rewards[i], top = screen.scores.length === 2 && score > screen.scores[1 - i] && !teamOf(screen.game);
+              const r = screen.rewards[i], top = screen.scores.length === 2 && score > screen.scores[1 - i] && !teamOf(screen.game)&&screen.game.id!=='freeze';
               let toast = 0;
-              return (
+              return screen.game.id==='freeze'? (
+                <div className="panel result" key={i} style={vars({ '--tone': PLAYER_COLORS[i] })}>
+                  <h2>{top && <span className="crown">👑 </span>}{name(i)}</h2>
+                  <p className={`score num${screen.game.id==='freeze'?' freeze-result-coins':''}`}><CountUp to={score} /></p>
+                  {screen.game.id==='freeze'&&<><span className="freeze-result-label">STAR COINS</span>{screen.freeze?.[i]?.iceCold&&<p className="toast gold">❄ Ice Cold · 3 clean freezes</p>}</>}
+                  {screen.game.id==='freeze'&&mode==='turns'&&<div className="freeze-result-glow"><span>Your disco</span><b>{'✦'.repeat(Math.floor(score/3))}</b><span>{(score/3).toFixed(1)} / 5 glow</span></div>}
+                  {screen.game.id!=='freeze'&&<div className="bigstars">{[0, 1, 2].map((k) => <span key={k} className={k < r.stars ? 'on' : ''} style={vars({ '--i': k })}>★</span>)}</div>}
+                  {screen.notes[i]?.length > 0 && <p className="dim num notes">{screen.notes[i].join(' · ')}</p>}
+                  <p className="num">+{r.xp} XP <span className="dim">· +{screen.points[i]} activity points</span></p>
+                  <Player sessions={db.sessions} who={name(i)} tone={PLAYER_COLORS[i]} />
+                  {r.newBest && <p className="toast gold" style={vars({ '--i': toast++ })}>🏆 New best!</p>}
+                  {r.levelUp > 0 && <p className="toast pink" style={vars({ '--i': toast++ })}>⬆️ Level up! You are level {r.levelUp}</p>}
+                  {r.challenges.map((c) => <p key={c} className="toast green" style={vars({ '--i': toast++ })}>🎯 Quest done: {c}</p>)}
+                  {r.badges.filter(b=>b!=='ice-cold'||screen.game.id!=='freeze').map((b) => <p key={b} className="toast gold" style={vars({ '--i': toast++ })}>{BADGE_ICON[b]??'❄'} Badge: {BADGES.find((x) => x.id === b)!.name}</p>)}
+                  {r.stars < 3 && <p className="dim num">Next star at {starGoals(screen.game.id, screen.stage, scoreVariant(screen.game.id,screen.mode,teamOf(screen.game),n))[r.stars]}{screen.game.id==='freeze'?' coins':''}</p>}
+                </div>
+              ) : (
                 <div className="panel result" key={i} style={vars({ '--tone': PLAYER_COLORS[i] })}>
                   <h2>{top && <span className="crown">👑 </span>}{name(i)}</h2>
                   <p className="score num"><CountUp to={score} /></p>
@@ -465,6 +495,7 @@ function App() {
           <TrackingView />
           <div className="row"><h1 className="grow">🎯 Tracking</h1><button className="ghost" onClick={() => go({ at: 'home' })}>← Back</button></div>
           <div className="panel" style={{ maxWidth: '46rem' }}>
+            <PerformancePanel />
             <p className="num"><Fps /></p>
             <p className="dim num">Camera {track.camera || '—'}</p>
             <p className="dim num"><TrackerDetail /></p>
@@ -553,9 +584,10 @@ function App() {
                 <thead><tr><th>Best score</th>{db.profiles.map((p) => <th key={p}>{p}</th>)}</tr></thead>
                 <tbody>
                   {GAMES.map((g) => {
-                    const best = db.profiles.map((p) => summary(db.sessions, p).best[g.id] ?? 0), top = Math.max(...best);
+                    const best = db.profiles.map((p) => g.id==='freeze'?Math.max(bestScore(db.sessions,p,'freeze',1,FREEZE_RULES),bestScore(db.sessions,p,'freeze',1,FREEZE_RULES+'+coop'),bestScore(db.sessions,p,'freeze',1,'freeze-star-coins-v1'),bestScore(db.sessions,p,'freeze',1,'freeze-star-coins-v1+coop')):summary(db.sessions, p).best[g.id] ?? 0), top = Math.max(...best);
                     return <tr key={g.id}><td>{g.icon} {g.name}</td>{best.map((v, i) => <td key={i} className={v && v === top ? 'lead' : ''}>{v || '—'}</td>)}</tr>;
                   })}
+                  {db.sessions.some(s=>s.game==='freeze'&&!s.variant)&&<tr><td>Freeze · earlier score</td>{db.profiles.map(p=><td key={p}>{summary(db.sessions,p).best.freeze||'—'}</td>)}</tr>}
                 </tbody>
               </table>
             </div>
