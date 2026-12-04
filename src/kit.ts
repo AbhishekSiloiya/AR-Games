@@ -1,4 +1,5 @@
 import { trackedCostume, type Costume } from './tracked-costume.ts';
+import type { RoundDetails } from './freeze-session.ts';
 // What every game shares: the round clock, sound, the players' hands, bursts, and the small geometry of hit-testing.
 // (The React shell that mounts a game lives in stage.tsx; nothing here touches React.)
 import type { Entity, GraphNode } from 'playcanvas';
@@ -18,7 +19,9 @@ export const COUNTDOWN = 3;
 // `mode` is one of the game's own modes ('' when it has none). `team`: two players, one shared score (the game must
 // then end with the same score for both). `best`: the score to beat, for this player, game, mode and stage.
 // `notes` handed to onEnd are one short list per player of what stood out ("Best slash: 5 fruit") for the results screen.
-export type GameProps = { n: number; stage: number; mode: string; team: boolean; best: number; onEnd: (scores: number[], notes?: string[][]) => void };
+export type GameProps = { n: number; stage: number; mode: string; team: boolean; best: number; onEnd: (scores: number[], notes?: string[][], details?: RoundDetails) => void };
+export type PauseChange={paused:boolean;reason:'manual'|'tracking'|null};
+export type GameLoop=((dt:number)=>void)&{onPauseChange?:(change:PauseChange)=>void};
 type HudKey = 'clock' | 'big' | 's0' | 's1' | 'h0' | 'h1';
 export type Hud = ((key: HudKey, text: string) => void) & {
   flash: (color: string) => void; shake: (amount?: number) => void; p: (kind: 's' | 'h', p: number, text: string) => void;
@@ -29,7 +32,7 @@ export type Hud = ((key: HudKey, text: string) => void) & {
 // A game is a module: `build` makes the scene and returns the function to run every frame (dt in seconds, already
 // slowed during a hit-stop). An optional `view` asks for a perspective camera; the default is the flat 16×9 stage.
 export type Game = GameProps & { hud: Hud; scene: Scene; cleanup: (fn: () => void) => void };
-export type GameModule = { default: (game: Game) => Promise<(dt: number) => void> | ((dt: number) => void); view?: View };
+export type GameModule = { default: (game: Game) => Promise<GameLoop> | GameLoop; view?: View };
 
 // How long ago the player actually did what the game is only now seeing: measured frame-to-tracker age, plus the
 // measured delay the page cannot see (camera pipeline + screen). Timing games judge against the past by this much.

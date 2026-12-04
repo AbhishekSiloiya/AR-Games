@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Ascend",
+    "bpm": 130,
+    "source_sha256": "99b7a35e32d760cb3b7d5b1b66801be25a0650b35ad5ff43654b73d086b8a012",
+    "start_seconds": 59.07692307692308,
+    "duration_seconds": 29.53846153846154,
+    "file": "ascend-loop.mp3",
+    "sha256": "9161d806ca1e7de0dedb1f649371558799835aebc008e53eee2dd2ab78d92b7a"
+  },
+  {
+    "name": "The Lab",
+    "bpm": 144,
+    "source_sha256": "06f772999d9780cf583a2718a9e61c8f7969955611a1b4e101e9a2c094b8e92d",
+    "start_seconds": 53.333333333333336,
+    "duration_seconds": 26.666666666666668,
+    "file": "the-lab-loop.mp3",
+    "sha256": "0a4e19bea90a6a777dd84fdac813e36db809258f11282f1cd4133ee66adbea5f"
+  },
+  {
+    "name": "Vessel of Eternity",
+    "bpm": 150,
+    "source_sha256": "7e3110149135c19f9b0dab88ec36c6488e0ed34c28921e4733bd1eedde20eabd",
+    "start_seconds": 51.2,
+    "duration_seconds": 25.6,
+    "file": "vessel-loop.mp3",
+    "sha256": "2286540ab3d29fb0357143a72bd98237c630ad9eb1378a0dee9c670cdf27a117"
+  }
+]

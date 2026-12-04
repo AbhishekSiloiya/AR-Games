@@ -1,3 +1,4 @@
+import {installTrackingStub} from './freeze-fixture.mjs';
 const { chromium } = await import(process.env.AR_PLAYWRIGHT_MODULE || 'playwright');
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +8,7 @@ const context=await browser.newContext({viewport:{width:1440,height:900},permiss
 const page=await context.newPage();
 page.setDefaultTimeout(15000);
 const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text()!=='INFO: Created TensorFlow Lite XNNPACK delegate for CPU.') errors.push(m.text());});
+await installTrackingStub(page);
 try {
 await page.addInitScript(()=>{localStorage.setItem('romp.look','camera');Element.prototype.requestFullscreen=()=>Promise.resolve();const Native=window.Worker;window.__testWorkers=[];window.Worker=class extends Native {constructor(...args){super(...args);window.__testWorkers.push(this);}};});
 // Static deployments have no optional /report collector; stub only that endpoint.
@@ -38,7 +40,7 @@ await page.evaluate(async()=>{
  pose.players[i].rig=bb.map(q=>[(q[0]*aspect-fx)/sw,(fy-q[1])/sw,q[2],0,0]);
  for(let h=0;h<2;h++){const r=pose.players[i].rig[15+h];Object.assign(pose.players[i].hands[h],{x:r[0]/pose.tuning.reachX[window.__pair?1:0],y:(r[1]-pose.tuning.centerY)/pose.tuning.reachY,seen:r[2]>.5&&!!document.querySelector('.stage'),t:performance.now()});}
 pose.players[i].present=window.__testMode!=='lost'&&(!window.__pair||i===0||window.__secondReady);
- if(window.__testMode!=='stale')pose.trackingSeen[i]=performance.now();
+ if(window.__testMode!=='stale'){const now=performance.now();pose.trackingSeen[i]=now;pose.poseSamples[i]={sequence:pose.poseSamples[i].sequence+1,capturedAt:now,receivedAt:now};}
  }
  }catch(e){window.__testError=e.message;}},30);
 });

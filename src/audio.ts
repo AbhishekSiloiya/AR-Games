@@ -1,5 +1,6 @@
 import { clockGate } from './audio-clock.ts';
 import { CLUB_BPM, clubStep } from './club-groove.ts';
+import {danceBuild,danceClock} from './dance-tempo.ts';
 // Sound: CC0 samples (Kenney) for effects, an announcer voice, jingles, and a procedural music engine
 // whose layers come in as `music.intensity` rises — so the soundtrack builds with your combo.
 // Everything is scheduled on the AudioContext clock. Nothing here touches React.
@@ -20,6 +21,19 @@ let controlClock:ReturnType<typeof clockGate>|undefined;
 export const setAudioPaused=(paused:boolean)=>(controlClock??=clockGate(audio()))(paused);
 
 export const musicOut = () => (audio(), musicBus); // where a song (song.ts) plugs in: same bus, same compressor, same pause
+
+// Music only: UI equalizers must not react to clicks, hit sounds or reward jingles.
+export function musicMeter(){
+  const c=audio(),analyser=c.createAnalyser(),bins=new Uint8Array(512),levels=Array<number>(16).fill(0);
+  analyser.fftSize=1024;analyser.smoothingTimeConstant=.55;analyser.minDecibels=-85;analyser.maxDecibels=-15;musicOut().connect(analyser);
+  let closed=false;
+  return {read(active:boolean){
+    if(closed||!active||c.state!=='running'){levels.fill(0);return levels;}
+    analyser.getByteFrequencyData(bins);
+    for(let i=0;i<levels.length;i++){const start=Math.floor(2**(i/2)),end=Math.max(start+1,Math.floor(2**((i+1)/2)));let value=0;for(let b=start;b<end;b++)value=Math.max(value,bins[b]);levels[i]=value/255;}
+    return levels;
+  },stop(){if(closed)return;closed=true;musicOut().disconnect(analyser);analyser.disconnect();}};
+}
 
 const buffers = new Map<string, AudioBuffer[]>();
 export async function loadAudio() {
@@ -142,32 +156,42 @@ function kick(at: number) {
   o.stop(at + 0.25);
 }
 
-const m = { theme: null as null | (typeof THEMES)[Theme], start: 0, step: 0, level: 0, target: 0, on: true, timer: 0, session: 0, name: '' as string };
+const m = { theme: null as null | (typeof THEMES)[Theme], start: 0, step: 0, level: 0, target: 0, on: true, timer: 0, session: 0, name: '' as string, dance: null as ReturnType<typeof danceClock>|null };
 export const music = {
-  get beat() { return m.theme ? 60 / m.theme.bpm : 0.5; },
+  get beat() { return m.theme ? 60 / (m.dance?.bpm??m.theme.bpm) : 0.5; },
   get session(){return m.session;},
-  get diagnostics(){return {theme:m.name,step:m.step,on:m.on,level:m.level,session:m.session};},
+  get diagnostics(){return {theme:m.name,step:m.step,on:m.on,level:m.level,session:m.session,bpm:m.dance?.bpm??m.theme?.bpm??0,nextAt:m.dance?.nextAt};},
   // `at` = the audio-clock moment of beat zero, so a game can lock its own timing to the music.
   start(theme: Theme, at = audio().currentTime + 0.1, intensity = 0.3) {
     music.stop();
     sequencerBus=audio().createGain();sequencerBus.connect(musicOut());
-    Object.assign(m, { theme: THEMES[theme], name:theme, start: at, step: 0, level: intensity, target: intensity, on: true });
+    Object.assign(m, { theme: THEMES[theme], name:theme, start: at, step: 0, level: intensity, target: intensity, on: true, dance:theme==='dance'?danceClock(at,THEMES.dance.bpm):null });
     m.timer = window.setInterval(schedule, 25);
   },
-  stop() { clearInterval(m.timer); m.session++;m.theme = null;m.name='';sequencerBus?.disconnect();sequencerBus=undefined; },
+  stop() { clearInterval(m.timer); m.session++;m.theme = null;m.name='';m.dance=null;sequencerBus?.disconnect();sequencerBus=undefined; },
+  danceRound(cycle:number){if(!m.dance)return;const build=danceBuild(cycle);m.dance.tempo(build.bpm);m.level=build.intensity;m.target=build.intensity;},
   intensity(v: number) { m.target = Math.max(0, Math.min(1, v)); },
-  gate(on: boolean) { if(m.on===on)return;m.on = on;const c=audio();sequencerBus?.gain.cancelScheduledValues(c.currentTime);sequencerBus?.gain.setTargetAtTime(on?1:0,c.currentTime,.004); }, // Freeze: the band stops dead, and comes back in
+  gate(on: boolean) { if(m.on===on)return;m.on = on;const c=audio();if(on&&m.dance){
+    // Old look-ahead notes stay attached to their disconnected segment.
+    sequencerBus?.disconnect();sequencerBus=c.createGain();sequencerBus.connect(musicOut());
+    m.dance.reset(Math.max(m.start,c.currentTime+.015));schedule();
+  }sequencerBus?.gain.cancelScheduledValues(c.currentTime);sequencerBus?.gain.setTargetAtTime(on?1:0,c.currentTime,.004); }, // Freeze: the band stops dead, and comes back in
 };
 function schedule() {
   const t = m.theme;
   if (!t) return;
+  if(m.dance){
+    for(const note of m.dance.take(audio().currentTime)){
+      m.step=note.step;m.level+=(m.target-m.level)*.04;
+      if(m.on)scheduleClub(note.step,note.at,note.length,m.level,t.root,t.chords[Math.floor(note.step/16)%4]);
+    }return;
+  }
   const stepLen = 60 / t.bpm / 4;
   for (; m.start + m.step * stepLen < audio().currentTime + 0.12; m.step++) {
     const at = m.start + m.step * stepLen, s = m.step % 16, bar = Math.floor(m.step / 16) % 4, chord = t.chords[bar];
     m.level += (m.target - m.level) * 0.04;
     if (!m.on || at < audio().currentTime) continue;
     const L = m.level;
-    if(m.name==='dance'){scheduleClub(m.step,at,stepLen,L,t.root,t.chords[bar]);continue;}
     if (s % 4 === 0) kick(at);
     if (s % 4 === 2 || (L > 0.75 && s % 2 === 1)) hit(at, 0.04, 0.12, 7000);
     if (L > 0.5 && s % 8 === 4) hit(at, 0.16, 0.35, 1500);

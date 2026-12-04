@@ -4,14 +4,14 @@ import { createContext, useContext, useEffect, useMemo, useRef, type FC } from '
 import { music } from './audio.ts';
 import {effects} from './pace.ts';
 import { roundLifetime } from './round-lifetime.ts';
-import type { GameModule, GameProps, Hud } from './kit.ts';
+import type { GameModule, GameProps, Hud, GameLoop, PauseChange } from './kit.ts';
 export { audio, jingle, say, sfx } from './audio.ts';
 export { PLAYER_COLORS, effects, paceSummary } from './pace.ts';
 export type { GameProps } from './kit.ts';
 
 // The shell's hook into a running game: a tap or click anywhere on the stage asks to pause, and while paused the
 // frame loop stops (so every game's clock stops with it). Context, so no game has to know any of this exists.
-export const Shell = createContext({ paused: false, pause: () => {} });
+export const Shell = createContext<PauseChange&{pause:()=>void}>({ paused: false, reason:null, pause: () => {} });
 
 // The shell mounts a game as a component; its code and models are only fetched when it is first played.
 // `warm()` starts fetching both ahead of time (the shell calls it on the briefing screen), so "Play" never waits on the network.
@@ -21,6 +21,7 @@ export const play = (load: () => Promise<GameModule>): Playable =>
 
 function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: () => Promise<GameModule> }) {
   const engine = useRef<typeof import('./engine.ts') | null>(null), paused = useRef(false);
+  const loop=useRef<GameLoop|null>(null),pauseState=useRef<PauseChange>({paused:false,reason:null});
   const els = useRef<Record<string, HTMLElement | null>>({}), shown = useRef<Record<string, string>>({});
   const hudActive = useRef(true), bannerTimer = useRef(0);
   const hud = useMemo<Hud>(() => {
@@ -49,7 +50,7 @@ function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: 
   }, []);
   const shell = useContext(Shell), finish = useRef(onEnd);
   finish.current = onEnd;
-  useEffect(() => { paused.current = shell.paused; engine.current?.pause(shell.paused); }, [shell.paused]);
+  useEffect(() => { paused.current = shell.paused;pauseState.current={paused:shell.paused,reason:shell.reason};loop.current?.onPauseChange?.(pauseState.current);engine.current?.pause(shell.paused); }, [shell.paused,shell.reason]);
   useEffect(() => {
     let gone = false;
     const lifetime = roundLifetime();
@@ -62,13 +63,14 @@ function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: 
       mountedEngine = engine.current = pc;
       pc.mount(host);
       scene = pc.begin(game.view);
-      const tick = await game.default({ n, stage, mode, team, best, hud, scene, onEnd: (scores, notes) => { if (!gone) finish.current(scores, notes); }, cleanup: lifetime.add });
+      const tick = await game.default({ n, stage, mode, team, best, hud, scene, onEnd: (scores, notes, details) => { if (!gone) finish.current(scores, notes, details); }, cleanup: lifetime.add });
       if (gone) return;
+      loop.current=tick;tick.onPauseChange?.(pauseState.current);
       pc.run(tick, scene);
       pc.pause(paused.current);
     })().catch((err) => console.error('game failed to start', err));
     return () => {
-      gone = true; hudActive.current = false; clearTimeout(bannerTimer.current);
+      gone = true;loop.current=null; hudActive.current = false; clearTimeout(bannerTimer.current);
       host.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
       music.stop(); lifetime.close();
       if (scene) mountedEngine?.end(scene);
