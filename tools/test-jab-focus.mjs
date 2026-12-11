@@ -94,7 +94,7 @@ await page.getByRole('button',{name:/Jab/}).first().click();await page.getByRole
 // Closer reach keeps the full-size mitt geometry; skipping also starts a clean countdown.
 await enter('Jab','.jab-session',1,true,'comfort');await page.getByRole('button',{name:'Skip practice',exact:true}).click();await page.waitForFunction(()=>window.__jab.practicing===false);assert.ok(await page.evaluate(()=>window.__jab.time<0));await page.waitForTimeout(3400);await page.waitForFunction(()=>window.__jab.states[0].phase==='strike');
 const comfortable=await page.evaluate(()=>({x:Math.abs(window.__jab.actors[0].state().mitts[0].x),reach:window.__jab.snapshot().reach}));assert.equal(comfortable.reach,'comfort');assert.ok(comfortable.x<2.75&&comfortable.x>2.5,'comfortable reach brings the active pad in');await jabPunch(page);await page.screenshot({path:out+'/jab-comfortable.png'});await home();
-await page.getByRole('button',{name:/Jab/}).first().click();assert.equal(await page.getByRole('button',{name:'Comfortable',exact:true}).getAttribute('aria-pressed'),'true','reach persists');await page.getByRole('button',{name:'← Back',exact:true}).click();
+await page.getByRole('button',{name:/Jab/}).first().click();await page.getByRole('button',{name:'Game settings',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Comfortable',exact:true}).getAttribute('aria-pressed'),'true','reach persists');await page.getByRole('button',{name:'Close game settings',exact:true}).click();await page.getByRole('button',{name:'← Back',exact:true}).click();
 // No-input demonstrations finish without holding the real round open indefinitely.
 await enter('Jab','.jab-session',1,true);await page.evaluate(()=>{window.__jabHands=[];window.__jab.advance(15000);});assert.equal(await page.evaluate(()=>window.__jab.practicing),false);assert.equal(await page.evaluate(()=>window.__jab.states[0].score),0);await home();
 
@@ -111,9 +111,13 @@ assert.ok(pixels.floor[1]>pixels.floor[0]+10,'teal mat renders at the bottom');
 assert.ok(await page.evaluate(()=>window.__pc.root.findByName('jab-pavilion-backplate').render.meshInstances[0].mesh.vertexBuffer.format.elements.some(e=>e.name==='TEXCOORD0')));
 const punch=(seat=0,wrong=false)=>jabPunch(page,seat,wrong);
 await jabGuardFeint(page);await punch(0,true);await punch();await page.screenshot({path:out+'/jab-contact.png'});
+await page.evaluate(()=>{window.__jabAnimCount=0;const orig=Element.prototype.animate;Element.prototype.animate=function(...args){if(this.classList?.contains('stage')||this.classList?.contains('flash'))window.__jabAnimCount++;return orig.apply(this,args);};});
 for(let i=0;i<3;i++)await punch();
 assert.equal(await page.evaluate(()=>window.__jab.states[0].completed),1);
 assert.equal(await page.evaluate(()=>window.__jab.states[0].streak),4);
+const comboJuice=await page.evaluate(()=>({pops:[...document.querySelectorAll('.stage > .pops span')].map(el=>el.textContent?.trim()).filter(Boolean),animCount:window.__jabAnimCount}));
+assert.ok(comboJuice.pops.some(t=>/COMBO|HIT|CROSS/i.test(t)),'combo hit spawns runtime world pop');
+assert.ok(comboJuice.animCount>=2,'combo hit triggers stage shake & flash animations');
 await page.screenshot({path:out+'/jab-combo.png'});
 await page.keyboard.press('Escape');const paused=await page.evaluate(()=>window.__jab.actors[0].state());await page.waitForTimeout(350);assert.deepEqual(await page.evaluate(()=>window.__jab.actors[0].state()),paused,'pause freezes character and mitts');await page.getByRole('button',{name:'Keep playing'}).click();
 await page.setViewportSize({width:1024,height:768});await page.waitForTimeout(250);await page.screenshot({path:out+'/jab-tablet.png'});

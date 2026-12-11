@@ -16,7 +16,7 @@ Rule: Complete **one game / surface per phase**. Verify runtime DOM/animation/au
   - Wire `sport-juice` into Goalie (`save`, `gold` save, `streak` x3/x5 burst, `miss`) for scaled screen shake, glove burst particles, rising pitch sound, and world-space `hud.pop` feedback.
   - Verify with `goalie-*.test.ts` + Goalie Playwright suites + visual inspection.
 
-- [ ] **Phase 4 — Jab (`games/jab.ts`)**
+- [x] **Phase 4 — Jab (`games/jab.ts`)**
   - Wire `sport-juice` into Jab (`hit`, `gold` opposite-hand punch, `4-hit combination`, `duck`, `miss`) cleanly.
   - Verify with `jab-*.test.ts` + Jab Playwright suites + visual inspection.
 

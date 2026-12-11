@@ -1,5 +1,7 @@
 .jab-focus-stage {isolation:isolate;background:#d9e6df!important;color:#203338;}
 .jab-focus-stage>canvas {position:relative;z-index:0;}
+.jab-focus-stage>.hud.flash,.jab-focus-stage>.pops {z-index:4;}
+.jab-focus-stage>.pops span {font-family:var(--moon-face);font-weight:800;letter-spacing:-0.02em;}
 .jab-focus-stage .hud {text-shadow:none!important;color:#203338!important;}
 .jab-focus-stage .hud.score,.jab-focus-stage .hud.hint {display:none;}
 .jab-focus-stage .hud.clock {left:auto;right:3%;top:4%;transform:none;background:none!important;border:0!important;padding:0;min-width:0;height:auto;font:700 clamp(28px,4vw,64px)/1 var(--moon-face);}
