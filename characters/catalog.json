@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "status": "development-library-not-runtime-integrated",
+  "characters": [
+    {
+      "id": "rizzquake",
+      "name": "Rizzquake",
+      "nameStatus": "retained",
+      "profile": "rizzquake/character.json",
+      "biography": "rizzquake/README.md",
+      "movements": "rizzquake/movements.json",
+      "accessories": "rizzquake/accessories/catalog.json",
+      "props": "rizzquake/props/catalog.json",
+      "art": "rizzquake/art/personality-v1.png"
+    },
+    {
+      "id": "kip",
+      "name": "Kip",
+      "nameStatus": "working-name",
+      "profile": "kip/character.json",
+      "biography": "kip/README.md",
+      "movements": "kip/movements.json",
+      "accessories": "kip/accessories/catalog.json",
+      "props": "kip/props/catalog.json",
+      "art": "kip/art/personality-v1.png"
+    },
+    {
+      "id": "sway",
+      "name": "Sway",
+      "nameStatus": "working-name",
+      "profile": "sway/character.json",
+      "biography": "sway/README.md",
+      "movements": "sway/movements.json",
+      "accessories": "sway/accessories/catalog.json",
+      "props": "sway/props/catalog.json",
+      "art": "sway/art/personality-v2.png"
+    }
+  ],
+  "opening": "OPENING.md",
+  "motionContract": "shared/movement-contract.json",
+  "sharedEquipment": "shared/equipment.json"
+}

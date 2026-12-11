@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { playUiCue } from './audio.ts';
+import { MOON_CAST, castOf, isCastId } from './character-registry.ts';
 import type { Db } from './stats.ts';
 import { CREW, crewOf, updateIdentity } from './moon-profile.ts';
 import './player-picker.css';
@@ -7,15 +8,71 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
   const dialog=useRef<HTMLDialogElement>(null);
   const [nickname,setNickname]=useState(current.startsWith('Player ')||current==='Guest'?'':current);
   const [avatar,setAvatar]=useState<string>(crewOf(db.avatars?.[current]).id);
+  const [tourIndex,setTourIndex]=useState<number|null>(null);
   const [error,setError]=useState('');
+  const reducedMotion=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   useEffect(()=>{const d=dialog.current!;d.showModal();return()=>d.close();},[]);
+  useEffect(()=>{
+    if(tourIndex===null)return;
+    const member=MOON_CAST[tourIndex];
+    if(member){setAvatar(member.id);playUiCue('pick',tourIndex);}
+    if(reducedMotion)return;
+    const timer=window.setTimeout(()=>{
+      if(tourIndex+1<MOON_CAST.length)setTourIndex(tourIndex+1);
+      else setTourIndex(null);
+    },3200);
+    return()=>window.clearTimeout(timer);
+  },[tourIndex,reducedMotion]);
+  const selectedCrew=crewOf(avatar);
+  const selectedCast=isCastId(avatar)?castOf(avatar):null;
+  const pickAvatar=(id:string,idx:number)=>{setTourIndex(null);playUiCue('pick',idx);setAvatar(id);};
   const save=()=>{const result=updateIdentity(db,current,nickname,avatar);if(!result.ok){setError(result.error);return;}playUiCue('confirm');onSave(result.db);onClose();};
   return <dialog ref={dialog} className="moon-player-picker" aria-labelledby="picker-title" onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>e.stopPropagation()}>
     <form onSubmit={e=>{e.preventDefault();save();}}>
-      <header><div><p className="moon-eyebrow">PLAYER {slot+1} / YOUR CREW</p><h2 id="picker-title">Who’s making moves?</h2></div><button type="button" className="ghost" onClick={onClose} aria-label="Close player picker">Close</button></header>
-      <div className="moon-identity-main"><figure style={{'--crew-tone':crewOf(avatar).tone} as React.CSSProperties}><img src={crewOf(avatar).art} alt={crewOf(avatar).name} /><figcaption><b>{crewOf(avatar).name}</b><span>{crewOf(avatar).tag}</span></figcaption></figure>
-        <div className="moon-identity-options"><label htmlFor="moon-nickname">Your nickname <small>optional</small></label><input id="moon-nickname" value={nickname} placeholder={current} maxLength={20} autoComplete="off" onChange={e=>{setNickname(e.target.value);setError('');}} /><p>Pick your character. Your moves do the rest.</p>
-          <div className="moon-crew-grid" role="group" aria-label="Choose your character">{CREW.map((c,i)=><button key={c.id} type="button" aria-label={c.name} aria-pressed={avatar===c.id} onClick={()=>{playUiCue('pick',i);setAvatar(c.id);}}><img src={c.art} alt="" /><span>{c.name}</span></button>)}</div>
+      <header>
+        <div>
+          <p className="moon-eyebrow">PLAYER {slot+1} / MEET THE CREW</p>
+          <h2 id="picker-title">Who’s making moves?</h2>
+        </div>
+        <div className="moon-picker-header-actions">
+          {tourIndex===null
+            ? <button type="button" className="ghost" onClick={()=>{playUiCue('tap');setTourIndex(0);}}>Meet the crew ▶</button>
+            : <button type="button" className="ghost" onClick={()=>{playUiCue('tap');setTourIndex(null);}}>Skip intro</button>}
+          <button type="button" className="ghost" onClick={onClose} aria-label="Close player picker">Close</button>
+        </div>
+      </header>
+      <div className="moon-identity-main">
+        <figure data-cutout={String(!!selectedCast)} data-tour={String(tourIndex!==null)} style={{'--crew-tone':selectedCrew.tone} as React.CSSProperties}>
+          <img src={selectedCrew.art} alt={selectedCrew.name} />
+          <figcaption>
+            <div className="moon-cast-status-row">
+              <b>{selectedCrew.name}</b>
+              {selectedCast&&<span className="moon-ready-pill" data-ready={String(selectedCast.readiness.modelReady)}>{selectedCast.readiness.modelReady?'3D Rig Ready':'Concept · Rig Queued'}</span>}
+            </div>
+            <span>{selectedCrew.tag}</span>
+            {selectedCast&&<>
+              <div className="moon-skill-pills">{selectedCast.skills.map(s=><span key={s}>{s}</span>)}</div>
+              <div className="moon-power-card">
+                <strong>Style power · {selectedCast.power.name}</strong>
+                <small>{tourIndex!==null?selectedCast.openingBeat:selectedCast.power.detail}</small>
+              </div>
+              {tourIndex!==null&&<div className="moon-tour-nav"><span>{tourIndex+1} / {MOON_CAST.length}</span>{tourIndex+1<MOON_CAST.length&&<button type="button" className="ghost" onClick={()=>setTourIndex(tourIndex+1)}>Next →</button>}</div>}
+            </>}
+          </figcaption>
+        </figure>
+        <div className="moon-identity-options">
+          <label htmlFor="moon-nickname">Your nickname <small>optional</small></label>
+          <input id="moon-nickname" value={nickname} placeholder={current} maxLength={20} autoComplete="off" onChange={e=>{setNickname(e.target.value);setError('');}} />
+          <p className="moon-section-kicker">Starter Cast · unique personalities &amp; signature celebrations (flair only, no gameplay buffs)</p>
+          <div className="moon-cast-grid" role="group" aria-label="Choose your starter cast character">
+            {MOON_CAST.map((c,i)=><button key={c.id} type="button" aria-label={`Cast ${c.name}`} aria-pressed={avatar===c.id} style={{'--crew-tone':c.tone} as React.CSSProperties} onClick={()=>pickAvatar(c.id,i)}>
+              <img src={c.art} alt="" />
+              <b>{c.name}</b>
+              <small>{c.power.name}</small>
+            </button>)}
+          </div>
+          <p className="moon-section-kicker">Classic Crew Badges · pick any look</p>
+          <div className="moon-crew-grid" role="group" aria-label="Choose your character">{CREW.map((c,i)=><button key={c.id} type="button" aria-label={c.name} aria-pressed={avatar===c.id} onClick={()=>pickAvatar(c.id,i+3)}><img src={c.art} alt="" /><span>{c.name}</span></button>)}</div>
         </div>
       </div>
       {error&&<p className="error" role="alert">{error}</p>}

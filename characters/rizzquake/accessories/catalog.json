@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "characterId": "rizzquake",
+  "status": "concept-specifications",
+  "items": [
+    {
+      "id": "club-cuffs",
+      "name": "Club cuffs",
+      "attachment": "wrist_l + wrist_r",
+      "description": "Purple and ivory soft sweatbands; compact and readable.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    },
+    {
+      "id": "star-charm",
+      "name": "Lucky star",
+      "attachment": "belt_side",
+      "description": "Small removable gold star; original lightning buckle stays visible.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    },
+    {
+      "id": "warmup-bag",
+      "name": "Warm-up bag",
+      "attachment": "set_display_only",
+      "description": "Purple/ivory bag with a coral towel; dressing for intro or bench, never hangs off a tracked body.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    }
+  ],
+  "rules": [
+    "Preserve the character's identity and base silhouette.",
+    "Preview before equip; no accessory advantage.",
+    "Check socket, joint clearance and facial readability.",
+    "set_display_only objects are never attached to a tracked body."
+  ]
+}
+

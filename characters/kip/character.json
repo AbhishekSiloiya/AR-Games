@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "kip",
+  "name": "Kip",
+  "nameStatus": "working-name",
+  "status": "character-development-draft",
+  "runtimeLibraryIntegrated": false,
+  "tagline": "Already halfway there.",
+  "personality": {
+    "traits": [
+      "eager",
+      "playfully competitive",
+      "easily delighted"
+    ],
+    "description": "The friend who hears 'ready' and has already started. Loves a race, laughs at his own false starts, and always comes back to bring you along.",
+    "zing": "Skids one step past his mark, shuffles back as though he meant to, then straightens a wrist cuff.",
+    "likes": "A starting line, a ridiculous shortcut, and a perfectly timed high five.",
+    "comicFlaw": "Eagerness outruns the plan. He gets excited rather than angry when a move goes wrong."
+  },
+  "visual": {
+    "silhouette": "Lean teal felt creature; compact torso, clear waist, long arms and legs, small rounded ears, short swept crest, cream muzzle and soles, dark teal shorts, orange wrist cuffs.",
+    "palette": {
+      "body": "#219F9B",
+      "secondary": "#125D62",
+      "accent": "#E98943"
+    }
+  },
+  "skills": {
+    "labels": [
+      "Lateral footwork",
+      "Running strides",
+      "Overhead reach and springy jumps"
+    ],
+    "meaning": "Expressive strengths, not exclusive access, measured tracking ability, or numeric gameplay bonuses."
+  },
+  "power": {
+    "id": "slipstream",
+    "name": "Slipstream",
+    "description": "A short cyan curve curls off each heel when a game awards a movement highlight.",
+    "effect": "Tight ankle-height cyan ribbons, briefly lingering after the earned action; never conceal the ball or imply a speed bonus.",
+    "audio": "A short airy zip ending in a soft shoe squeak.",
+    "status": "proposed-visual-signature",
+    "gameplayEffect": null,
+    "trigger": "Game-confirmed highlight; menu demo is non-scoring.",
+    "reducedMotion": "One small static accent or omit effect."
+  },
+  "intro": {
+    "description": "Dashes in, overshoots the floor marker by one step, shuffles back, fixes a cuff, and gives an eager grin.",
+    "movement": "selected_intro",
+    "selectionMovement": "confirm"
+  },
+  "assets": {
+    "identityReference": "../shared/art/movement-cast-v1.png",
+    "personalitySheet": "art/personality-v1.png",
+    "sourceConcept": null,
+    "model": null,
+    "texture": null,
+    "runtimeExamples": []
+  },
+  "production": {
+    "rigStatus": "Concept only; mesh, skeleton, facial controls, attachment sockets, and playable animations still to author.",
+    "newMovementClipsAuthored": false,
+    "accessoryMeshesAuthored": false,
+    "newPropMeshesAuthored": false
+  },
+  "movements": "movements.json",
+  "accessories": "accessories/catalog.json",
+  "props": "props/catalog.json"
+}
+

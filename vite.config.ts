@@ -9,6 +9,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         tabletennis: resolve(__dirname, 'table-tennis-proof.html'),
+        characterProof: resolve(__dirname, 'tools/character-proof.html'),
       },
     },
   },

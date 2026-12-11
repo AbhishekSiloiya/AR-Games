@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "characterId": "kip",
+  "status": "concept-specifications",
+  "items": [
+    {
+      "id": "reverse-cuffs",
+      "name": "Reversible cuffs",
+      "attachment": "wrist_l + wrist_r",
+      "description": "Orange/ivory cuffs; palette variant remains clearly Kip.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    },
+    {
+      "id": "court-visor",
+      "name": "Court visor",
+      "attachment": "head",
+      "description": "Light ivory open-top visor, eyes and swept crest readable.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    },
+    {
+      "id": "lace-tabs",
+      "name": "Sonic lace tabs",
+      "attachment": "foot_l + foot_r",
+      "description": "Small orange felt tabs; no long laces or trails as permanent geometry.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    }
+  ],
+  "rules": [
+    "Preserve the character's identity and base silhouette.",
+    "Preview before equip; no accessory advantage.",
+    "Check socket, joint clearance and facial readability.",
+    "set_display_only objects are never attached to a tracked body."
+  ]
+}
+

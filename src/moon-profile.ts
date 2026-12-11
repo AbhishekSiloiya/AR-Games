@@ -1,13 +1,14 @@
+import { castOf, isCastId } from './character-registry.ts';
 import type { Db } from './stats.ts';
 export const CREW = [
   {id:'moodi',name:'Moodi & Quack',tag:'Unbothered. Unstoppable.',art:'/assets/moon/crew/moodi.webp',tone:'#e8d6b8'},
   {id:'fuzzbyte',name:'Fuzzbyte',tag:'A little chaos. A lot of heart.',art:'/assets/moon/crew/fuzzbyte.webp',tone:'#cfb9ff'},
   {id:'momo',name:'Momo & Bloop',tag:'Better together',art:'/assets/moon/crew/momo.webp',tone:'#ffbd79'},
-  {id:'rizzquake',name:'Rizzquake',tag:'Big friendly energy',art:'/assets/moon/crew/rizzquake.webp',tone:'#deff75'},
+  {id:'rizzquake',name:'Rizzquake',tag:'Big entrance. Soft heart.',art:'/assets/characters/rizzquake/portrait.webp',tone:'#deff75'},
   {id:'nova',name:'Nova',tag:'Bright ideas. Big moves.',art:'/assets/moon/play/nova-idle.webp',tone:'#f6a7e1'},
   {id:'ren',name:'Ren',tag:'Always up for a challenge',art:'/assets/moon/play/ren-idle.webp',tone:'#c9b9ff'},
 ] as const;
-export const crewOf = (id?:string) => CREW.find(c=>c.id===id) ?? CREW[0];
+export const crewOf = (id?:string) => isCastId(id) ? (id === 'rizzquake' ? CREW[3] : { id: castOf(id).id, name: castOf(id).name, tag: castOf(id).tagline, art: castOf(id).art, tone: castOf(id).tone }) : (CREW.find(c=>c.id===id) ?? CREW[0]);
 type IdentityResult = {ok:true;db:Db;name:string}|{ok:false;error:string};
 export function updateIdentity(db:Db,current:string,nickname:string,avatar:string):IdentityResult {
   const name=nickname.trim().replace(/\s+/g,' ') || current;

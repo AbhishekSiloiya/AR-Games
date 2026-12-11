@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "sway",
+  "name": "Sway",
+  "nameStatus": "working-name",
+  "status": "design-direction-approved-production-pending",
+  "runtimeLibraryIntegrated": false,
+  "tagline": "A little jazz. A lot of joy.",
+  "personality": {
+    "traits": [
+      "theatrical",
+      "cheekily confident",
+      "warmly encouraging"
+    ],
+    "description": "Finds a rhythm in a squeaky shoe or a bouncing ball. Loves a little glamour and knows exactly when the camera is watching. Turns a win into a performance and an awkward miss into a shared joke.",
+    "zing": "Finishes a flourish with a knowing raised eyebrow; the sweeping curl and single star-charm earring settle a beat late. The crooked smile says it was intentional.",
+    "likes": "An unexpected beat, a dramatic pause, and getting the quiet friend to join in.",
+    "comicFlaw": "Cannot resist one extra flourish, even when everyone else has already stopped."
+  },
+  "visual": {
+    "silhouette": "Soft coral felt creature with a fuller curved teardrop torso, gently defined waist, long expressive arms and mobile legs, rounded flat cream feet, and a lilac sleeveless short dance romper with a broad cream diagonal seam and tiny gold clasp. An asymmetric lilac S-curve bob and one exposed petal-shaped ear define the head silhouette.",
+    "palette": {
+      "body": "#EA927C",
+      "secondary": "#A58BC4",
+      "accent": "#F6E4C5"
+    },
+    "face": "Broad softly heart-shaped face, integrated small coral nose, cream cheek/chin shading rather than a protruding circular muzzle, elongated expressive eyes with visible lids, one arched eyebrow, a crooked smile and one dimple. Baseline is warm, knowing confidence; delight can fully open the eyes.",
+    "signatureDetail": "Exactly one compact gold hoop with a tiny cream star charm on her left ear; the opposite ear is bare. Removable, enabled in the default look. Identity also depends on head, face, hair, torso and outfit, so removing the earring does not revert her to Kip.",
+    "contrastWithKip": "Sweeping bob versus short crest; softly heart-shaped face versus round muzzle; relaxed curved acting versus forward athletic stance; romper versus shorts; smaller rounded flat feet versus broad trainer-like soles."
+  },
+  "skills": {
+    "labels": [
+      "Rhythm and turns",
+      "Expressive reaches",
+      "Balance and held poses"
+    ],
+    "meaning": "Expressive strengths, not exclusive access, measured tracking ability, or numeric gameplay bonuses."
+  },
+  "power": {
+    "id": "afterbeat",
+    "name": "Afterbeat",
+    "description": "One small coral-and-lilac ring lands on the beat after a game awards a groove or balance highlight.",
+    "effect": "Low foot-level rings with a very brief curved flourish; no strobing and no score/timing-window advantage.",
+    "audio": "A warm two-note pop; quantise only inside a game that owns a music clock.",
+    "status": "proposed-visual-signature",
+    "gameplayEffect": null,
+    "trigger": "Game-confirmed highlight; menu demo is non-scoring.",
+    "reducedMotion": "One small static accent or omit effect."
+  },
+  "intro": {
+    "description": "Hears an imaginary beat, side-steps into a turn, holds a one-leg pose and raises one eyebrow. The curl and single earring settle late; she gives the player a crooked warm grin.",
+    "movement": "selected_intro",
+    "selectionMovement": "confirm"
+  },
+  "assets": {
+    "identityReference": "art/personality-v2.png",
+    "personalitySheet": "art/personality-v2.png",
+    "sourceConcept": "../shared/art/movement-cast-v1.png",
+    "model": null,
+    "texture": null,
+    "runtimeExamples": [],
+    "previousPersonalitySheet": "art/personality-v1.png"
+  },
+  "production": {
+    "rigStatus": "Concept only; mesh, skeleton, facial controls, attachment sockets, and playable animations still to author.",
+    "newMovementClipsAuthored": false,
+    "accessoryMeshesAuthored": false,
+    "newPropMeshesAuthored": false
+  },
+  "movements": "movements.json",
+  "accessories": "accessories/catalog.json",
+  "props": "props/catalog.json",
+  "designRevision": "v2",
+  "designApproval": {
+    "revision": "v2",
+    "reference": "art/personality-v2.png",
+    "approvedOn": "2026-12-11",
+    "scope": "Visual direction accepted by the user. Name remains provisional; production model, rig, clips and runtime integration are pending."
+  }
+}

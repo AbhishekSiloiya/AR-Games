@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed-not-runtime-implemented",
+  "drivers": [
+    "menu",
+    "tracked",
+    "opponent",
+    "feedback"
+  ],
+  "sockets": [
+    "head",
+    "upper_torso",
+    "belt_side",
+    "wrist_l",
+    "wrist_r",
+    "hand_l",
+    "hand_r",
+    "foot_l",
+    "foot_r"
+  ],
+  "movementPhases": {
+    "jump": [
+      "load",
+      "take_off",
+      "airborne",
+      "land",
+      "recover"
+    ],
+    "serve": [
+      "setup",
+      "toss_and_coil",
+      "overhead_strike",
+      "follow_through",
+      "land_if_airborne",
+      "recover"
+    ]
+  },
+  "priority": [
+    "tracking_lost",
+    "active_gameplay_contact",
+    "tracked_body",
+    "feedback",
+    "secondary_motion"
+  ],
+  "rules": [
+    "Menu performances never score.",
+    "Only game-confirmed events trigger power effects.",
+    "Do not infer a jump from raised hands.",
+    "Calibrated root travel and airborne motion need supported tracking; no synthetic motion advertised as capture.",
+    "Disable or shorten effects for reduced motion.",
+    "Detach or park held props on tracking loss.",
+    "Per-game hitboxes do not depend on cosmetic skin size.",
+    "All poses and objects are briefs until production assets are validated."
+  ]
+}
+

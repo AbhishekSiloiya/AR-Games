@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 1,
+  "characterId": "rizzquake",
+  "status": "movement-briefs-not-authored-clips",
+  "contract": "../shared/movement-contract.json",
+  "externalStates": [
+    "tracked_body"
+  ],
+  "notes": "Durations are proposed authored-menu/reaction targets. Tracked motion follows measured input rather than fixed clip durations. Existing runtime animation is not replaced by this file.",
+  "movements": [
+    {
+      "id": "idle",
+      "driver": "menu",
+      "durationMs": 2400,
+      "loop": true,
+      "description": "Breath, weight shift, brief shy wave; hands remain clear of the belt.",
+      "next": [
+        "selected_intro",
+        "tracked_body"
+      ],
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "selected_intro",
+      "driver": "menu",
+      "durationMs": 3600,
+      "loop": false,
+      "description": "Takes two proud steps, puffs up, notices the player, gives a bashful wave. One gentle stamp lights a small gold ring.",
+      "next": [
+        "idle",
+        "confirm"
+      ],
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "confirm",
+      "driver": "menu",
+      "durationMs": 900,
+      "loop": false,
+      "description": "A happy double fist-pump, followed by an inviting open palm.",
+      "next": [
+        "idle"
+      ],
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "run",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Heavy but buoyant jogging steps; visible heel lift and soft upper-body follow-through.",
+      "next": [
+        "land",
+        "recover"
+      ],
+      "requires": "Supported calibrated step/travel input; opponent version uses opponent driver.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "strafe",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Lateral weight transfer and recovery with visible planted foot. Preserve individual posture; do not slide across the court.",
+      "next": [
+        "recover"
+      ],
+      "requires": "Supported calibrated lateral input; no invented travel.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "jump",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Compact knee bend, short buoyant lift, arms counterbalance; belt follows the torso.",
+      "next": [
+        "land"
+      ],
+      "requires": "Validated take-off/airborne signal, visible lower-body confidence, and a jump-enabled mode; raised arms are insufficient.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "serve",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Two-hand setup, planted weight shift, overhead reach with believable shoulder rotation; preserve recognisable proportions.",
+      "next": [
+        "land",
+        "recover"
+      ],
+      "requires": "Game-enabled serve, correct held prop and handedness, shoulder/hand confidence. Ball timing is game-owned. Opponent serve uses opponent driver.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "land",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Feet contact the play surface; knees absorb and torso stabilises. Blend to actual tracked stance, never teleport through floor.",
+      "next": [
+        "recover"
+      ],
+      "requires": "Supported landing/body confidence. Cosmetic squash must not extend the jump.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "groove",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Grounded side-to-side groove, large soft elbows, small hip sway.",
+      "next": [
+        "freeze",
+        "recover"
+      ],
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "freeze",
+      "driver": "tracked",
+      "durationMs": null,
+      "loop": false,
+      "description": "Hold the player's actual pose. Idle, breathing and decorative body motion yield while a game measures stillness.",
+      "next": [
+        "groove",
+        "recover"
+      ],
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "celebrate",
+      "driver": "feedback",
+      "durationMs": 1200,
+      "loop": false,
+      "description": "Looks toward a teammate and shares a huge two-arm cheer.",
+      "next": [
+        "recover"
+      ],
+      "requires": "Game-confirmed success; interrupt when gameplay/contact resumes.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "recover",
+      "driver": "feedback",
+      "durationMs": 700,
+      "loop": false,
+      "description": "Looks at his own hand in mock surprise, smiles, and resets.",
+      "next": [
+        "tracked_body",
+        "idle"
+      ],
+      "requires": "Only use authored reset between actions; during active tracking blend directly to current player pose.",
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    },
+    {
+      "id": "tracking_lost",
+      "driver": "feedback",
+      "durationMs": null,
+      "loop": false,
+      "description": "Stop live embodiment, park/detach held props and show the runtime readiness message. Resume only through tracking readiness.",
+      "next": [
+        "tracked_body",
+        "idle"
+      ],
+      "status": "brief-not-new-animation-clip",
+      "clipAsset": null
+    }
+  ]
+}
+

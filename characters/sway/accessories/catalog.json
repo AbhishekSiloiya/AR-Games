@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "characterId": "sway",
+  "status": "concept-specifications",
+  "items": [
+    {
+      "id": "star-hoop",
+      "name": "Single Encore hoop",
+      "attachment": "head",
+      "side": "character-left-ear",
+      "description": "One compact gold hoop with a tiny cream felt star charm. The opposite ear stays bare. Offset from the head socket to the left-ear attachment point.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true,
+      "defaultEquipped": true,
+      "signatureDetail": true
+    },
+    {
+      "id": "cream-hair-pin",
+      "name": "Encore pin",
+      "attachment": "head",
+      "description": "Small optional cream felt barrette following the asymmetric bob; keep the large S-curve and exposed left ear readable.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    },
+    {
+      "id": "reversible-wraps",
+      "name": "Encore wraps",
+      "attachment": "wrist_l + wrist_r",
+      "description": "Short coral/lilac wrist wraps; no long ribbons across the hands.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    },
+    {
+      "id": "collar-badge",
+      "name": "Tiny show badge",
+      "attachment": "upper_torso",
+      "description": "Small optional cream music-shaped badge on the romper, clear of the face and diagonal seam.",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "cosmeticOnly": true
+    }
+  ],
+  "rules": [
+    "Preserve the character's identity and base silhouette.",
+    "Preview before equip; no accessory advantage.",
+    "Check socket, joint clearance and facial readability.",
+    "set_display_only objects are never attached to a tracked body.",
+    "Default look has exactly one earring, on the character left ear. Validate its attachment and small secondary motion; remove it if needed without changing the underlying identity."
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "status": "briefs-no-new-meshes",
+  "equipment": [
+    {
+      "id": "tennis-racket",
+      "name": "Tennis racket",
+      "asset": null,
+      "attach": [
+        "hand_l",
+        "hand_r"
+      ],
+      "rules": "Single ordinary racket grip; game owns court, ball contact and serve logic. Validate overhead range and hand offset."
+    },
+    {
+      "id": "table-tennis-bat",
+      "name": "Table-tennis bat",
+      "asset": null,
+      "attach": [
+        "hand_l",
+        "hand_r"
+      ],
+      "rules": "Compact distinct bat, not a resized tennis racket. Table, net, ball, contact timing and spin model are game-owned."
+    },
+    {
+      "id": "boxing-gloves",
+      "name": "Boxing gloves",
+      "asset": null,
+      "attach": [
+        "hand_l",
+        "hand_r"
+      ],
+      "rules": "Visual glove styles use the game's contact envelope; no larger reach from larger mitts."
+    },
+    {
+      "id": "intro-microphone",
+      "name": "Intro microphone",
+      "asset": null,
+      "attach": [
+        "hand_l",
+        "hand_r"
+      ],
+      "rules": "Presentation prop only. Remove before a hands-free round. No voice input implied."
+    }
+  ]
+}
+

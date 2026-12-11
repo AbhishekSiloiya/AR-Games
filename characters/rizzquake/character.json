@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "rizzquake",
+  "name": "Rizzquake",
+  "nameStatus": "retained",
+  "status": "character-development-draft",
+  "runtimeLibraryIntegrated": false,
+  "tagline": "Big entrance. Soft heart.",
+  "personality": {
+    "traits": [
+      "affectionate",
+      "theatrical",
+      "quietly bashful"
+    ],
+    "description": "A gentle showoff who rehearses a huge entrance, then forgets the act as soon as someone waves. He celebrates his friends as loudly as himself.",
+    "zing": "Puffs up like a champion, notices the player watching, and switches to a tiny shy wave.",
+    "likes": "A group celebration, a good drumroll, and being the friend you can count on.",
+    "comicFlaw": "His grand wind-up often ends in a very small, very earnest action."
+  },
+  "visual": {
+    "silhouette": "Chunky lime pear-shaped felt body; black yarn hair; purple shorts; original gold lightning utility belt; large soft hands and short powerful legs.",
+    "palette": {
+      "body": "#91C83E",
+      "secondary": "#702A96",
+      "accent": "#F5C52E"
+    }
+  },
+  "skills": {
+    "labels": [
+      "Strong, readable reaches",
+      "Grounded balance",
+      "Big full-body celebrations"
+    ],
+    "meaning": "Expressive strengths, not exclusive access, measured tracking ability, or numeric gameplay bonuses."
+  },
+  "power": {
+    "id": "spark-stomp",
+    "name": "Spark Stomp",
+    "description": "A gentle stamp lights a small gold ring and a few belt-shaped sparks.",
+    "effect": "Small grounded gold sparks; no screen flash, destruction, knockback, or hidden score multiplier.",
+    "audio": "A soft felt thump with one warm bell note.",
+    "status": "proposed-visual-signature",
+    "gameplayEffect": null,
+    "trigger": "Game-confirmed highlight; menu demo is non-scoring.",
+    "reducedMotion": "One small static accent or omit effect."
+  },
+  "intro": {
+    "description": "Takes two proud steps, puffs up, notices the player, gives a bashful wave. One gentle stamp lights a small gold ring.",
+    "movement": "selected_intro",
+    "selectionMovement": "confirm"
+  },
+  "assets": {
+    "identityReference": "art/identity-reference.png",
+    "personalitySheet": "art/personality-v1.png",
+    "sourceConcept": "../../output/characters/rizzquake.png",
+    "model": "../../public/assets/moon/jab/rizzquake.glb",
+    "texture": "../../public/assets/moon/jab/wool.webp",
+    "runtimeExamples": [
+      "../../src/jab-actor.ts",
+      "../../src/freeze-dancer.ts"
+    ]
+  },
+  "production": {
+    "rigStatus": "Existing skinned model referenced; new library motions are briefs, not additional baked clips.",
+    "newMovementClipsAuthored": false,
+    "accessoryMeshesAuthored": false,
+    "newPropMeshesAuthored": false
+  },
+  "movements": "movements.json",
+  "accessories": "accessories/catalog.json",
+  "props": "props/catalog.json"
+}
+

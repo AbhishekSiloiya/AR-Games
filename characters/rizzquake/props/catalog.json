@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "characterId": "rizzquake",
+  "status": "concept-specifications",
+  "sharedEquipment": "../../shared/equipment.json",
+  "variants": [
+    {
+      "id": "rizzquake-tennis-racket",
+      "equipmentId": "tennis-racket",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Purple felt grip, warm ivory strings, small gold edge accent.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    },
+    {
+      "id": "rizzquake-table-tennis-bat",
+      "equipmentId": "table-tennis-bat",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Purple felt grip, warm ivory strings, small gold edge accent.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    },
+    {
+      "id": "rizzquake-boxing-gloves",
+      "equipmentId": "boxing-gloves",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Purple felt grip, warm ivory strings, small gold edge accent.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    },
+    {
+      "id": "rizzquake-intro-microphone",
+      "equipmentId": "intro-microphone",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Purple felt grip, warm ivory strings, small gold edge accent.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    }
+  ],
+  "rules": [
+    "These are material/shape briefs, not finished prop assets.",
+    "Shared equipment defines purpose and constraints; games own contact/physics.",
+    "Keep courts, tables, nets, balls and stage dressing in the game set."
+  ]
+}
+

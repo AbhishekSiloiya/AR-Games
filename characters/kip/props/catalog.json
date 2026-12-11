@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "characterId": "kip",
+  "status": "concept-specifications",
+  "sharedEquipment": "../../shared/equipment.json",
+  "variants": [
+    {
+      "id": "kip-tennis-racket",
+      "equipmentId": "tennis-racket",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Teal frame or bat face, ivory strings, orange grip.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    },
+    {
+      "id": "kip-table-tennis-bat",
+      "equipmentId": "table-tennis-bat",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Teal frame or bat face, ivory strings, orange grip.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    },
+    {
+      "id": "kip-boxing-gloves",
+      "equipmentId": "boxing-gloves",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Teal frame or bat face, ivory strings, orange grip.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    },
+    {
+      "id": "kip-intro-microphone",
+      "equipmentId": "intro-microphone",
+      "asset": null,
+      "status": "unbuilt-concept",
+      "materialBrief": "Teal frame or bat face, ivory strings, orange grip.",
+      "handedness": "left-or-right; validate grip offsets",
+      "gameplayEffect": null
+    }
+  ],
+  "rules": [
+    "These are material/shape briefs, not finished prop assets.",
+    "Shared equipment defines purpose and constraints; games own contact/physics.",
+    "Keep courts, tables, nets, balls and stage dressing in the game set."
+  ]
+}
+
