@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { assessPose, gameSetup, jointName, estimatedReach, quickReadiness, standingPose, visibleJoint, type QuickReadiness } from './calibration.ts';
 import { cameraReach, captureStanding, feed, players, sim, trackingSeen } from './pose.ts';
+import { detectHandRaise } from './table-tennis-motion.ts';
+import { saveTableTennisSettings, tableTennisSettings, type Handedness } from './table-tennis-settings.ts';
 
 export type PlayerView = 'live' | 'classic';
 export const samplePlayer = (i: number) => ({ present: players[i].present, body: players[i].body, seenAt: trackingSeen[i] });
@@ -46,11 +48,19 @@ export function CameraView({ game, n, guide = false, compact = false }: { game: 
 
 export function PlayerSetup({ game, title, n, view, onView, onReady, onBack }: { game: string; title: string; n: number; view: PlayerView; onView: (v: PlayerView) => void; onReady: () => void; onBack: () => void }) {
   const config = gameSetup(game);
+  const [hand, setHand] = useState<Handedness | null>(() => (game === 'tabletennis' ? tableTennisSettings().hand : null));
+  const handRef = useRef<Handedness | null>(hand);
+  handRef.current = hand;
+  const pickHand = (next: Handedness) => {
+    saveTableTennisSettings({ hand: next });
+    handRef.current = next;
+    setHand(next);
+  };
   const [status,setStatus] = useState({ message:'Stand naturally in view', progress:0, usable:false, checks:[] as boolean[] });
   const ready = useRef(onReady), finished = useRef(false); ready.current = onReady;
   const startGame = () => {
     const now=performance.now();
-    if (finished.current || !Array.from({length:n},(_,i)=>assessPose(game,samplePlayer(i),now,true,i,n).ok&&standingPose(game,players[i].body)).every(Boolean)) return;
+    if (finished.current || (game === 'tabletennis' && !handRef.current) || !Array.from({length:n},(_,i)=>assessPose(game,samplePlayer(i),now,true,i,n).ok&&standingPose(game,players[i].body)).every(Boolean)) return;
     finished.current=true;
     players.slice(0,n).forEach((p,i)=>{cameraReach[i]=estimatedReach(p.body);});
     captureStanding();ready.current();
@@ -58,14 +68,31 @@ export function PlayerSetup({ game, title, n, view, onView, onReady, onBack }: {
   const begin = useRef(startGame);begin.current=startGame;
   useEffect(() => {
     let raf = 0, last = 0, gate: QuickReadiness|null = null;
+    let raiseHand: Handedness | null = null, raiseMs = 0;
     const tick = (now: number) => {
+      const dt = last ? Math.min(120, Math.max(0, now - last)) : 0;
       raf = requestAnimationFrame(tick); if (now-last < 80 || finished.current) return; last=now;
+      if (game === 'tabletennis') {
+        const raised = players[0]?.present ? detectHandRaise(players[0].body) : null;
+        if (raised && raised === raiseHand) {
+          raiseMs += dt;
+          if (raiseMs >= 900) {
+            pickHand(raised);
+            raiseMs = 0;
+            raiseHand = null;
+          }
+        } else {
+          raiseHand = raised;
+          raiseMs = raised ? dt : 0;
+        }
+      }
       const samples = Array.from({length:n},(_,i)=>samplePlayer(i));
       const checks = samples.map((s,i)=>assessPose(game,s,now,true,i,n));
-      const usable=checks.every(c=>c.ok)&&samples.every(s=>standingPose(game,s.body));
+      const poseOk = checks.every(c=>c.ok)&&samples.every(s=>standingPose(game,s.body));
+      const usable = poseOk && (game !== 'tabletennis' || !!handRef.current);
       gate=quickReadiness(gate,usable,now);
       const message=checks.map((c,i)=>!c.ok ? `${n===2?`Player ${i+1}: `:''}${c.message}` : '').find(Boolean)
-        || (usable?'Looking good — starting…':'Stand naturally, facing the camera');
+        || (game==='tabletennis'&&!handRef.current?'Pick Left or Right hand — tap or raise your paddle hand':usable?'Looking good — starting…':'Stand naturally, facing the camera');
       setStatus({message,progress:Math.min(1,gate.goodMs/900),usable,checks:config.joints.map(j=>samples.every(s=>s.present&&now-s.seenAt<=600&&visibleJoint(s.body,j,-.025)))});
       if (gate.ready) begin.current();
     };
@@ -83,6 +110,7 @@ export function PlayerSetup({ game, title, n, view, onView, onReady, onBack }: {
         <div className="joint-checks">{config.joints.filter(j=>j===11||(j>=15&&j%2===1)).map(j=><span key={j} className={status.checks[config.joints.indexOf(j)]&&(j===0||status.checks[config.joints.indexOf(j+1)])?'ready':''}>{status.checks[config.joints.indexOf(j)]&&(j===0||status.checks[config.joints.indexOf(j+1)])?'✓':'○'} {j===27?'Feet':`${jointName(j)}${j===0?'':'s'}`}</span>)}</div>
         {game==='freeze'?<p className="player-style-note">Your hands steer the lights. Dance to power the disco.{n===2?' Stay on your own side — your coins light up one shared party.':''}</p>:pilot&&<fieldset className="setup-view"><legend>During the game</legend><button aria-pressed={view==='live'} onClick={()=>onView('live')}>{viewLabel}</button>{game!=='shapeup'&&<button aria-pressed={view==='classic'} onClick={()=>onView('classic')}>{game==='slice'?'Orchard court + hand trails':'Classic view'}</button>}</fieldset>}
         {game==='jacks'&&<p className="player-style-note">Raise either hand to shoot. Lower it to reload.</p>}
+        {game==='tabletennis'&&<fieldset className="setup-view"><legend>Which hand holds your paddle?</legend><div className="seg"><button type="button" data-hand="left" aria-pressed={hand==='left'} onClick={()=>pickHand('left')}>Left-handed</button><button type="button" data-hand="right" aria-pressed={hand==='right'} onClick={()=>pickHand('right')}>Right-handed</button></div><span className="dim">Tap Left or Right, or raise that hand briefly to lock it in.</span></fieldset>}
         <button className="primary" disabled={!status.usable} onClick={startGame}>Start game</button>
         <p className="dim">Starts automatically once you’re in view. No special pose needed.</p>
         {sim&&<button onClick={()=>ready.current()}>Continue in simulator</button>}

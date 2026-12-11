@@ -66,7 +66,7 @@ export default async function tableTennis({
   const paddle = tableTennisPaddle(scene, hand, activePaddleSkin());
   const stageEl = document.querySelector<HTMLElement>('.stage')!;
   const ui = tableTennisHud(stageEl, stage, hand, onPauseToggle);
-  const matchMode = settings.matchMode;
+  const matchMode = mode === 'arcade' ? 'arcade' : mode === 'set' ? 'set' : settings.matchMode;
   const durationLimit = matchMode === 'set' ? 300 : 60;
   const state = newTableTennis({
     stage,

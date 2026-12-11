@@ -9,18 +9,18 @@ import { DAY_GOAL, summary, type Session } from './stats.ts';
 export const STARS: Record<string, [number, number, number]> = {
   slice: [40, 80, 130], run: [400, 900, 1500], jab: [20, 40, 65], beat: [25, 50, 80], goalie: [8, 16, 26],
   pulse: [6000, 12000, 20000], keepy: [40, 75, 115], leaks: [18, 32, 48], sprint: [40, 80, 120], jacks: [40, 75, 110], forge: [40, 70, 100], lumber: [15, 28, 42],
-  smash: [15, 30, 45], rocket: [40, 80, 130], freeze: [120, 220, 330], wipe: [120, 220, 320], shapeup: [300, 480, 640],
+  smash: [15, 30, 45], rocket: [40, 80, 130], freeze: [120, 220, 330], wipe: [120, 220, 320], shapeup: [300, 480, 640], tabletennis: [1, 3, 5],
 };
 export const STAGES = 5;
 export const hardness = (stage: number) => 1 + (stage - 1) * 0.22; // games multiply speeds and spawn rates by this
 // A game's other modes have their own goals; a team of two is asked for a bit less than twice what one player is.
-export const MODE_STARS: Record<string, [number, number, number]> = { 'freeze:studio':[100,200,320], 'slice:classic': [30, 70, 120], 'slice:zen': [40, 70, 100], 'keepy:classic': [30, 70, 120], 'pulse:afterglow': [6500, 13000, 22000], 'pulse:hyperline': [7000, 14000, 24000] };
+export const MODE_STARS: Record<string, [number, number, number]> = { 'freeze:studio':[100,200,320], 'slice:classic': [30, 70, 120], 'slice:zen': [40, 70, 100], 'keepy:classic': [30, 70, 120], 'pulse:afterglow': [6500, 13000, 22000], 'pulse:hyperline': [7000, 14000, 24000], 'tabletennis:arcade': [8, 18, 30] };
 export const variantOf = (mode: string, team: boolean) => [mode, team ? 'team' : ''].filter(Boolean).join('+');
 export const starGoals = (game: string, stage: number, variant = '') => {
   if(game==='freeze'&&([FREEZE_RULES,FREEZE_RULES+'+coop','freeze-star-coins-v1','freeze-star-coins-v1+coop'].includes(variant)))return [5,10,15];
   const team = variant.endsWith('team'), mode = variant.replace(/\+?team$/, '');
-  // Goalie presents one deliberate shot at a time; its shorter scoring ceiling needs gentler goal growth.
-  const growth=game==='shapeup'?.1:game==='goalie'||game==='freeze'&&mode==='studio'?.075:.3;
+  // Goalie presents one deliberate shot at a time; Table Tennis First-to-5 caps each set at 5 points.
+  const growth=game==='tabletennis'?(mode==='arcade'?.15:0):game==='shapeup'?.1:game==='goalie'||game==='freeze'&&mode==='studio'?.075:.3;
   return ((mode && MODE_STARS[`${game}:${mode}`]) || STARS[game] || [10, 20, 30]).map((v) => Math.round(v * (1 + (stage - 1) * growth) * (game==='goalie'?Math.pow(keeperFromVariant(mode).speed/100,.35):1) * (team ? 1.8 : 1)));
 };
 export const starsFor = (game: string, stage: number, score: number, variant = '') => starGoals(game, stage, variant).filter((goal) => score >= goal).length;
@@ -55,7 +55,7 @@ type Ctx = { all: Session[]; who: string; games: Session[]; now: number };
 export const BADGES: { id: string; name: string; how: string; test: (c: Ctx) => boolean }[] = [
   { id: 'ice-cold', name: 'Ice Cold', how: 'Three clean freezes in one Freeze Party round', test: c=>c.games.some(s=>s.game==='freeze'&&validFreezeFacts(s.freeze)?.iceCold===true) },
   { id: 'first', name: 'First steps', how: 'Finish your first game', test: (c) => c.games.length >= 1 },
-  { id: 'explorer', name: 'Explorer', how: 'Play all six MOON games', test: (c) => MOON_GAME_IDS.every((g) => c.games.some((s) => s.game === g)) },
+  { id: 'explorer', name: 'Explorer', how: 'Play all seven MOON games', test: (c) => MOON_GAME_IDS.every((g) => c.games.some((s) => s.game === g)) },
   { id: 'century', name: 'Century', how: 'Earn 100 activity points in a day', test: (c) => summary(c.all, c.who, c.now).today >= 100 },
   { id: 'double', name: 'Double century', how: 'Earn 200 activity points in a day', test: (c) => summary(c.all, c.who, c.now).today >= 200 },
   { id: 'streak3', name: 'Habit forming', how: `Hit ${DAY_GOAL} points 3 days running`, test: (c) => summary(c.all, c.who, c.now).streak >= 3 },

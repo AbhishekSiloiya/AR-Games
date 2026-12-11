@@ -64,5 +64,16 @@
     ],
     "bytes": 65274,
     "sha256": "60ef9afd3e1dd1b9824450c6c4f7883bc3ffb5ee9a9ed8263a06ec7e3bd69e83"
+  },
+  {
+    "game": "tabletennis",
+    "source": "table_tennis_card_v1_1796987628653.jpg",
+    "file": "tabletennis-v1.webp",
+    "size": [
+      960,
+      540
+    ],
+    "bytes": 61744,
+    "sha256": "16dac8ac8cba7fbc24918dfddff05d0a1a9755592e996c1a65b7bee0c7d49f78"
   }
 ]

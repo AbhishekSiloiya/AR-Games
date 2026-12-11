@@ -432,10 +432,76 @@ try {
   await page.locator('.tt-locker button[data-skin="champion"]').click();
   assert.equal(await page.locator('.tt-locker button[data-skin="champion"]').getAttribute('aria-pressed'), 'true');
   await page.getByRole('button', { name: /Ready with right hand/ }).waitFor();
+  await page.close();
+
+  // 3. Main MOON Hub integration: 7 posters, Table Tennis Options, PlayerSetup left/right prompt, singular inset & results.
+  const hubPage = await browser.newPage({ viewport: { width: 1440, height: 900 }, permissions: ['camera'] });
+  hubPage.on('pageerror', (e) => errors.push(e.message));
+  await installStubs(hubPage);
+  await hubPage.goto(`${BASE_URL}/`);
+  await hubPage.getByRole('button', { name: 'Start' }).click();
+  await hubPage.waitForSelector('.moon-posters');
+  await installPoseFixture(hubPage);
+  assert.equal(await hubPage.locator('.moon-poster').count(), 7, 'Main MOON hub presents 7 games including Table Tennis');
+  const ttCard = hubPage.locator('button.moon-poster[data-game="tabletennis"]');
+  await ttCard.waitFor();
+  await ttCard.scrollIntoViewIfNeeded();
+  await ttCard.locator('img').evaluate((img) => img.decode());
+  assert.equal(
+    await ttCard.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0),
+    true,
+    'Table Tennis poster artwork loads cleanly in hub',
+  );
+  await hubPage.screenshot({ path: `${OUT}/07-moon-hub-card.png` });
+
+  await ttCard.click();
+  await hubPage.waitForSelector('.moon-brief[data-game="tabletennis"]');
+  await hubPage.getByRole('button', { name: 'Game settings' }).click();
+  await hubPage.waitForSelector('.tt-hub-options');
+  await hubPage.getByLabel(/Practice warm-up first/).uncheck();
+  await hubPage.locator('.tt-hub-options button[data-hand="right"]').click();
+  await hubPage.getByRole('button', { name: 'Close game settings' }).click();
+  await hubPage.getByRole('button', { name: 'Play', exact: true }).click();
+  await hubPage.waitForSelector('.player-setup');
+  await hubPage.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'play', null, { timeout: 10000 });
+  await hubPage.waitForSelector('.tt-hud');
+  assert.equal(await hubPage.locator('.player-inset').count(), 1, 'Main hub renders exactly one corner live inset');
+  const hubPlaySnap = await hubPage.evaluate(() => JSON.parse(window.render_game_to_text()));
+  assert.equal(hubPlaySnap.game, 'tabletennis');
+  assert.equal(hubPlaySnap.play.hand, 'right');
+  await hubPage.screenshot({ path: `${OUT}/08-moon-hub-tabletennis-play.png` });
+
+  // Finish one First-to-5 Set inside the main MOON shell and verify .moon-results integration.
+  await hubPage.evaluate(async () => {
+    window.__tabletennis.advance(3300);
+    const { state: s, paddle } = window.__tabletennis;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 650; i++) {
+      if (!window.__tabletennis || document.querySelector('.moon-results')) break;
+      if (s.phase === 'tossHold' && s.age >= 0.25) window.__ttFixture.left.y = 0.78;
+      else if (s.phase !== 'tossHold') window.__ttFixture.left.y = 0;
+      if (s.phase === 'tossFlight' || s.phase === 'toBounce' || s.phase === 'toStrike') {
+        const errX = s.ball.x - paddle.state.x;
+        const errY = s.ball.y - paddle.state.y;
+        const strikeNow = (s.phase === 'tossFlight' && s.ballTime > 0.22) || (s.phase === 'toStrike' && s.ballTime / s.ballDuration > 0.16);
+        const wideDir = s.opponentX >= 0 ? -0.95 : 0.95;
+        window.__ttFixture.right.x = Math.max(-1.6, Math.min(1.6, window.__ttFixture.right.x + errX * 0.36 + (strikeNow ? wideDir * 0.42 : -wideDir * 0.25)));
+        window.__ttFixture.right.y = Math.max(-1.2, Math.min(1.2, window.__ttFixture.right.y + errY * 0.36));
+      }
+      window.__ttPushPose(performance.now());
+      window.__tabletennis.advance(32);
+      if (!window.__tabletennis || document.querySelector('.moon-results')) break;
+      await sleep(10);
+    }
+  });
+  await hubPage.waitForSelector('.moon-results[data-game="tabletennis"]', { timeout: 10000 });
+  await hubPage.getByRole('button', { name: 'Next stage →' }).waitFor();
+  await hubPage.waitForTimeout(950);
+  await hubPage.screenshot({ path: `${OUT}/09-moon-hub-results.png` });
+  await hubPage.close();
 
   assert.deepEqual(errors, [], `unexpected browser errors: ${errors.join('; ')}`);
-  console.log('PASS Table Tennis AR Playwright suite: lobby prompt, raise-hand + tap handedness, left/right paddle isolation, anti-cheese, recovery, responsive layout, Stage 2 backhand + Ace, reload persistence & results.');
-  await page.close();
+  console.log('PASS Table Tennis AR + Main Hub 7-Game Playwright suite.');
 } finally {
   await browser.close();
   server.kill('SIGTERM');

@@ -18,8 +18,8 @@ await page.evaluate(()=>{
 await page.getByRole('button',{name:/^Goalie —/}).waitFor();
 
 try{
- assert.equal(await page.locator('.moon-poster-buddy').count(),0,'six game portraits must replace the repeated orange character sticker');
- const art=await page.locator('.moon-poster-art>img').evaluateAll(images=>images.map(i=>i.getAttribute('src')));assert.equal(art.length,6);assert.equal(new Set(art).size,6);assert.ok(art.every(src=>src.startsWith('/assets/moon/cards/')));await page.locator('.moon-poster-art>img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));await page.waitForTimeout(650);await page.screenshot({path:out+'/select-six.png'});
+ assert.equal(await page.locator('.moon-poster-buddy').count(),0,'seven game portraits must replace the repeated orange character sticker');
+ const art=await page.locator('.moon-poster-art>img').evaluateAll(images=>images.map(i=>i.getAttribute('src')));assert.equal(art.length,7);assert.equal(new Set(art).size,7);assert.ok(art.every(src=>src.startsWith('/assets/moon/cards/')));await page.locator('.moon-poster-art>img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));await page.waitForTimeout(650);await page.screenshot({path:out+'/select-seven.png'});
  await page.getByRole('button',{name:'Together',exact:true}).click();
  for(const [width,height]of [[1440,900],[1024,768],[640,360],[375,812]]){
   await page.setViewportSize({width,height});await page.evaluate(()=>window.__layoutState({at:'home'}));await page.getByRole('button',{name:/^Jab —/}).click();await page.locator('.node').first().click();

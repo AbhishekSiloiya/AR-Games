@@ -69,7 +69,7 @@ async function home(){await page.keyboard.press('Escape');await page.getByRole('
 
 
 assert.equal(await page.locator('.presence').count(),0,'no proxy mannequin on the playroom');
-const expected=['slice','goalie','freeze','shapeup','jacks','jab'];
+const expected=['slice','goalie','freeze','shapeup','jacks','jab','tabletennis'];
 assert.deepEqual(await page.locator('.moon-poster').evaluateAll(es=>es.map(e=>e.dataset.game)),expected);
 await page.evaluate(()=>document.fonts.ready);
 assert.ok(await page.evaluate(()=>document.fonts.check('800 48px "Barlow Condensed"')&&document.fonts.check('400 16px "Space Grotesk"')));
@@ -82,12 +82,14 @@ for(const width of [1440,1024,768,414,375,320]){
 }
 for(const name of ['Badges','Stats']){await page.getByRole('button',{name,exact:true}).click();await page.setViewportSize({width:375,height:900});await page.waitForTimeout(350);await page.screenshot({path:out+'/'+name+'-mobile.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);if(name==='Badges'){assert.equal(await page.locator('.badge').count(),16);assert.match(await page.getByRole('heading').first().textContent(),/0 \/ 16/);}await page.getByRole('button',{name:'← Back',exact:true}).click();}
 await page.setViewportSize({width:1440,height:900});
-for(const name of ['Slice','Goalie','Freeze','Shape Up','Jack Attack','Jab']){
+for(const name of ['Slice','Goalie','Freeze','Shape Up','Jack Attack','Jab','Table Tennis']){
  await mode('noHands');await page.getByRole('button',{name:new RegExp(name)}).first().click();
  await page.waitForTimeout(350);await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-brief.png'});
  assert.equal(await page.locator('.moon-how>p:not(.moon-eyebrow)').count(),3);
  await page.setViewportSize({width:375,height:900});await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-brief-mobile.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.setViewportSize({width:1440,height:900});
- await page.getByRole('button',{name:'Play',exact:true}).click();await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-setup.png'});await mode('neutral');
+ await page.getByRole('button',{name:'Play',exact:true}).click();
+ if(name==='Table Tennis'){await page.locator('.player-setup button[data-hand="right"]').click();}
+ await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-setup.png'});await mode('neutral');
  await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Start game');if(b&&!b.disabled){b.click();return true;}return JSON.parse(window.render_game_to_text()).screen==='play';});
  await page.locator('.stage').waitFor();await page.waitForTimeout(5200);await page.screenshot({path:out+'/'+name.replaceAll(' ','-')+'-play.png'});
  assert.match(await page.locator('.hud.clock').evaluate(e=>getComputedStyle(e).fontFamily),/Barlow Condensed/);

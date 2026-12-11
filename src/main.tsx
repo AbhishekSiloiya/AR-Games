@@ -14,6 +14,8 @@ import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonBuddy, moonCardArt } from './
 import {JabOptions} from './jab-options.tsx';
 import {GoalieOptions} from './goalie-options.tsx';
 import { PartyOptions } from './party-options.tsx';
+import { TableTennisOptions } from './table-tennis-options.tsx';
+import { tableTennisSettings } from './table-tennis-settings.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { assessPose, readiness, stablePose, standingPose, supportedView, trackingGate } from './calibration.ts';
 import { CameraView, PlayerSetup, samplePlayer, type PlayerView } from './setup.tsx';
@@ -33,6 +35,7 @@ const Sprint = play(() => import('./games/sprint.ts')), Forge = play(() => impor
 const Pulse = play(() => import('./games/pulse.ts'));
 const Leaks = play(() => import('./games/leaks.ts')), Keepy = play(() => import('./games/keepy.ts'));
 const Rocket = play(() => import('./games/rocket.ts')), Freeze = play(() => import('./games/freeze.ts')), Wipe = play(() => import('./games/wipe.ts'));
+const TableTennis = play(() => import('./games/tabletennis.ts'));
 
 type GameMode = { id: string; name: string; blurb: string }; // id '' is the standard mode
 // `team`: the game knows how to be played by two as one team (a shared score); otherwise two players are always rivals.
@@ -60,6 +63,8 @@ const LEGACY_GAMES: Game[] = [
   { id: 'freeze', name: 'Freeze', icon: '🧊', tone: ['#67e8f9', '#0f7f9c'], blurb: 'Your moves power the party.', how: 'Move to earn a Star Coin. Freeze when the music stops for up to two more. Moving melts the current bonus; earned coins stay. Five stops power the party. Play together to power one disco.', maxPlayers: 2, Play: Freeze },
   { id: 'wipe', name: 'Wipe', icon: '🧽', tone: ['#fde047', '#d97706'], blurb: 'Scrub the screen clean.', how: 'Sweep both hands across the grime. It creeps back, so keep moving. Clear your whole side for a bonus and a tougher layer.', maxPlayers: 2, Play: Wipe },
   { id: 'shapeup', name: 'Shape Up', icon: '🤸', tone: ['#fb7185', '#b0186a'], blurb: 'Eight poses. Collect stars. Build a combo.', how: 'Copy the new pose set in each stage beside your live view. Green markers show matched limbs. Hold a good match briefly to bank up to three stars, then relax for the next pose. Chain all eight poses. Play solo, take turns or compete side by side.', maxPlayers: 2, Play: ShapeUp },
+  { id: 'tabletennis', name: 'Table Tennis', icon: '🏓', tone: ['#38bdf8', '#2563eb'], blurb: 'Spin, slice & toss-serve rallies.', how: 'Pick Left or Right handedness in Game settings or setup. Lift your off-hand to toss and serve, then swipe smoothly for forehand, backhand, topspin, or slice.', maxPlayers: 1, Play: TableTennis,
+    modes: [{ id: '', name: 'First to 5', blurb: 'Win 5 points to beat each stage rival' }, { id: 'arcade', name: '60s Rally', blurb: 'High-speed rally scoring for 60 seconds' }] },
 ];
 const GAMES = MOON_GAME_IDS.map(id => LEGACY_GAMES.find(g => g.id === id)!);
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
@@ -256,7 +261,7 @@ function App() {
     return ()=>{tuning.look=previous;};
   }, [activeGame,playerView,n]);
   useEffect(() => {
-    const render = () => {const freeze=(window as Window&{__freeze?:{snapshot:()=>{recovering:boolean}}}).__freeze?.snapshot();return JSON.stringify({screen:screen.at,game:'game' in screen?screen.game.id:null,players:n,paused,trackingLost:trackingLost||!!freeze?.recovering,view:playerView,selection:menuSelectionView,...(freeze?{freeze}:{}),coordinates:'camera: mirrored x right, y down; stage: x right, y up',...(['jab','goalie','freeze','slice','shapeup','jacks'].includes(activeGame)?{play:activeGame==='jacks'?(window as Window&{__jacks?:{snapshot:()=>unknown}}).__jacks?.snapshot():activeGame==='shapeup'?(window as Window&{__shapeup?:{snapshot:()=>unknown}}).__shapeup?.snapshot():activeGame==='jab'?(window as Window&{__jab?:{snapshot:()=>unknown}}).__jab?.snapshot():activeGame==='slice'?(window as Window&{__slice?:{snapshot:()=>unknown}}).__slice?.snapshot():activeGame==='freeze'?(window as Window&{__freeze?:{snapshot:()=>unknown}}).__freeze?.snapshot():(window as Window&{__goalie?:{snapshot:()=>unknown}}).__goalie?.snapshot()}:{} )});};
+    const render = () => {const freeze=(window as Window&{__freeze?:{snapshot:()=>{recovering:boolean}}}).__freeze?.snapshot();return JSON.stringify({screen:screen.at,game:'game' in screen?screen.game.id:null,players:n,paused,trackingLost:trackingLost||!!freeze?.recovering,view:playerView,selection:menuSelectionView,...(freeze?{freeze}:{}),coordinates:'camera: mirrored x right, y down; stage: x right, y up',...(['jab','goalie','freeze','slice','shapeup','jacks','tabletennis'].includes(activeGame)?{play:activeGame==='jacks'?(window as Window&{__jacks?:{snapshot:()=>unknown}}).__jacks?.snapshot():activeGame==='shapeup'?(window as Window&{__shapeup?:{snapshot:()=>unknown}}).__shapeup?.snapshot():activeGame==='jab'?(window as Window&{__jab?:{snapshot:()=>unknown}}).__jab?.snapshot():activeGame==='slice'?(window as Window&{__slice?:{snapshot:()=>unknown}}).__slice?.snapshot():activeGame==='freeze'?(window as Window&{__freeze?:{snapshot:()=>unknown}}).__freeze?.snapshot():activeGame==='tabletennis'?(window as Window&{__tabletennis?:{snapshot:()=>unknown}}).__tabletennis?.snapshot():(window as Window&{__goalie?:{snapshot:()=>unknown}}).__goalie?.snapshot()}:{} )});};
     Object.assign(window,{render_game_to_text:render});
     return ()=>{delete (window as Window & {render_game_to_text?:()=>string}).render_game_to_text;};
   }, [screen,n,paused,trackingLost,playerView]);
@@ -352,19 +357,19 @@ function App() {
         <div className="screen moon-start">
           <header className="moon-masthead"><Logo /><span className="moon-eyebrow">MOVE ON / FEEL SOMETHING</span><span className="moon-edition">MOVE TOGETHER. PLAY YOUR WAY.</span></header>
           <div className="moon-welcome">
-            <div className="moon-welcome-copy"><p className="moon-eyebrow">SIX WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Slice the chaos. Own the goal. Dance like the room is yours.</p><button className="primary giant" onClick={start}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
+            <div className="moon-welcome-copy"><p className="moon-eyebrow">SEVEN WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Slice the chaos. Own the goal. Rally at championship pace.</p><button className="primary giant" onClick={start}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
             <div className="moon-welcome-art" aria-label="Original artwork for the MOON movement arcade"><img className="moon-cover-main" src={moonArt('freeze')} alt="Freeze club environment" fetchPriority="high" /><img className="moon-cover-slice" src={moonArt('slice')} alt="Slice fruit world" /><img className="moon-cover-goalie" src={moonArt('goalie')} alt="Goalie stadium world" /><img className="moon-cover-buddy" src={moonBuddy('freeze')} alt="Rizzquake, your dance partner" /><span className="moon-art-stamp">MOVE<br />LIKE YOU<br />MEAN IT.</span></div>
           </div>
-          <footer className="moon-start-footer"><span>SLICE / GOALIE / FREEZE / SHAPE UP / JACK ATTACK / JAB</span><span>REAL MOVES. GOOD ENERGY.</span></footer>
+          <footer className="moon-start-footer"><span>SLICE / GOALIE / FREEZE / SHAPE UP / JACK ATTACK / JAB / TABLE TENNIS</span><span>REAL MOVES. GOOD ENERGY.</span></footer>
         </div>
       )}
       {screen.at === 'home' && (
         <div className="screen library moon-playroom">
           <header className="moon-masthead"><Logo /><span className="moon-eyebrow">YOUR PLAYROOM</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => go({ at: 'tracking' })}>Tracking</button><button className="ghost" onClick={() => go({ at: 'badges' })}>Badges</button><button className="ghost" onClick={() => go({ at: 'stats' })}>Stats</button></nav></header>
           <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>setEditingPlayer(i)} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
-          <div className="moon-selection-label"><h2>THE SELECT SIX</h2><span>RIGHT HAND · HOLD 1.5s TO CHOOSE</span></div>
+          <div className="moon-selection-label"><h2>THE MOON SEVEN</h2><span>RIGHT HAND · HOLD 1.5s TO CHOOSE</span></div>
           <div className="moon-posters">
-            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>go({at:'brief',game:g,stage:open(g),mode:g.id==='goalie'?keeperVariant(goalieSettings()):''})} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
+            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''})} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
               <div className="moon-poster-art"><img src={moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
               <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>{g.id==='freeze'?'Five stops · Star Coins':`Stage ${open(g)} / ${STAGES}`}</small></span></div>
             </button>)}
@@ -378,7 +383,7 @@ function App() {
         const { game } = screen, team = teamOf(game), variant = scoreVariant(game.id,screen.mode,team,n), opened = open(game, screen.mode);
         return (
           <div className={`screen moon-brief ${game.id==='freeze'?'moon-party-brief':''}`} data-game={game.id} style={toneOf(game)}>
-            <header className="moon-masthead"><Logo /><span className="moon-eyebrow">THE SELECT SIX / {game.name}</span><button className="ghost" onClick={() => go({ at: 'home' })}>← Back</button></header>
+            <header className="moon-masthead"><Logo /><span className="moon-eyebrow">THE MOON SEVEN / {game.name}</span><button className="ghost" onClick={() => go({ at: 'home' })}>← Back</button></header>
             <div className="brief">
               <div className="moon-brief-art"><img src={moonArt(game.id,screen.stage)} alt={`${game.name} game environment`} /><div><p className="moon-eyebrow">{MOON_CATALOG[game.id].world}</p><h1>{game.name}</h1><p>{MOON_CATALOG[game.id].hook}</p></div><span className="moon-key-art-label">YOUR NEXT ROUND</span></div>
               <div className="col session-brief-content">
@@ -406,7 +411,7 @@ function App() {
                   <span className="dim">{game.id==='freeze'?'Five stops · Star Coins per player':'Two stars open the next stage'} · best here {bestScore(db.sessions, name(0), game.id, screen.stage, variant)}</span>
                 </div>
                 </section>
-                <div className="moon-launch"><button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button>{['freeze','jab','goalie'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
+                <div className="moon-launch"><button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button>{['freeze','jab','goalie','tabletennis'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}{game.id==='tabletennis'&&<TableTennisOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
               </div>
             </div>
           </div>
@@ -471,7 +476,7 @@ function App() {
                   <p className="num session-xp">+{r.xp} XP <span className="dim">· +{screen.points[i]} activity points</span></p>
                   {r.stars < 3 && <p className="dim num session-next-star">Next star at {starGoals(screen.game.id, screen.stage, variantOf(screen.mode, teamOf(screen.game)))[r.stars]}</p>}
                   <SessionDetails label="Round details" title={`${name(i)} · Round details`}>
-                  {screen.notes[i]?.length > 0 && (['jab','goalie','freeze'].includes(screen.game.id)?<ul className={`${screen.game.id==='jab'?'jab':screen.game.id==='freeze'?'freeze':'keeper'}-result-notes num`}>{screen.notes[i].map(note=><li key={note}>{note}</li>)}</ul>:<p className="dim num notes">{screen.notes[i].join(' · ')}</p>)}
+                  {screen.notes[i]?.length > 0 && (['jab','goalie','freeze','tabletennis'].includes(screen.game.id)?<ul className={`${screen.game.id==='jab'?'jab':screen.game.id==='freeze'?'freeze':'keeper'}-result-notes num`}>{screen.notes[i].map(note=><li key={note}>{note}</li>)}</ul>:<p className="dim num notes">{screen.notes[i].join(' · ')}</p>)}
                   <p className="num">+{r.xp} XP <span className="dim">· +{screen.points[i]} activity points</span></p>
                   <Player sessions={db.sessions} who={name(i)} tone={PLAYER_COLORS[i]} />
                   {r.newBest && <p className="toast gold" style={vars({ '--i': toast++ })}>🏆 New best!</p>}

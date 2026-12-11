@@ -74,7 +74,7 @@ async function home(){await page.keyboard.press('Escape');await page.getByRole('
 
 
 
-assert.equal(await page.locator('.moon-poster').count(),6);
+assert.equal(await page.locator('.moon-poster').count(),7);
 assert.ok((await page.locator('.moon-posters').boundingBox()).y<300,'compact header brings games into view');
 await page.getByRole('button',{name:'Choose player 1: Player 1',exact:true}).click();await page.getByRole('dialog').waitFor();
 assert.equal(await page.locator('.moon-crew-grid button').count(),6);await page.getByRole('button',{name:'Fuzzbyte',exact:true}).click();await page.getByLabel('Your nickname').fill('J');await page.screenshot({path:out+'/identity-desktop.png'});await page.getByRole('button',{name:'Let’s play ↗',exact:true}).click();
