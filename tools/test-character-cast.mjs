@@ -35,12 +35,25 @@ try {
   await page.screenshot({ path: `${out}/01-rizzquake-proof.png` });
 
   await page.getByRole('button', { name: 'Sway', exact: true }).click();
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => window.__characterProof.state().active === 'sway' && window.__characterProof.state().clips.length === 7);
+  await page.getByRole('button', { name: 'selected_intro', exact: true }).click();
+  await page.waitForTimeout(350);
   const swayState = await page.evaluate(() => window.__characterProof.state());
   assert.equal(swayState.active, 'sway');
-  assert.equal(swayState.modelReady, false);
-  await page.locator('#concept-img').evaluate((img) => img.decode());
+  assert.equal(swayState.modelReady, true);
+  assert.equal(swayState.sockets.length, 9, 'Sway mounts all 9 contract sockets');
+  assert.equal(swayState.actor?.hasEarring, true, 'Sway includes Earring.L left-ear bone');
   await page.screenshot({ path: `${out}/02-sway-proof.png` });
+
+  await page.getByRole('button', { name: 'Kip', exact: true }).click();
+  await page.waitForFunction(() => window.__characterProof.state().active === 'kip' && window.__characterProof.state().clips.length === 7);
+  await page.getByRole('button', { name: 'selected_intro', exact: true }).click();
+  await page.waitForTimeout(350);
+  const kipState = await page.evaluate(() => window.__characterProof.state());
+  assert.equal(kipState.active, 'kip');
+  assert.equal(kipState.modelReady, true);
+  assert.equal(kipState.sockets.length, 9, 'Kip mounts all 9 contract sockets');
+  await page.screenshot({ path: `${out}/02b-kip-proof.png` });
 
   // 2. Validate Home Quick Crew & Meet-the-Crew Picker UI
   await page.route('**/report', (route) => route.fulfill({ status: 204, body: '' }));

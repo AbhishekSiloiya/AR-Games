@@ -38,6 +38,7 @@ export type RigBoneMap = {
   browL?: string;
   browR?: string;
   smile?: string;
+  earringL?: string;
 };
 
 export type SocketAttachmentSpec = {
@@ -125,6 +126,11 @@ export const RIZZQUAKE_BONE_MAP: RigBoneMap = {
   smile: 'Smile',
 };
 
+export const SWAY_BONE_MAP: RigBoneMap = {
+  ...RIZZQUAKE_BONE_MAP,
+  earringL: 'Earring.L',
+};
+
 export const MOON_CAST: readonly CharacterProfile[] = [
   {
     id: 'rizzquake',
@@ -187,19 +193,29 @@ export const MOON_CAST: readonly CharacterProfile[] = [
     tone: '#5ce5d5',
     art: '/assets/characters/kip/portrait.webp',
     turnaroundArt: '/assets/characters/kip/turnaround.webp',
-    modelUrl: null,
-    verifiedClips: [],
-    boneMap: null,
-    sockets: {},
+    modelUrl: '/assets/characters/kip/character.glb',
+    verifiedClips: ['Idle', 'SelectedIntro', 'Confirm', 'Run', 'Jump', 'Celebrate', 'Recover'],
+    boneMap: RIZZQUAKE_BONE_MAP,
+    sockets: {
+      head: { bone: 'Head', offset: [0, 0.72, 0] },
+      upper_torso: { bone: 'Spine', offset: [0, 0.28, 0.30] },
+      belt_side: { bone: 'Pelvis', offset: [0.42, 0.04, 0.16] },
+      wrist_l: { bone: 'LowerArm.L', offset: [-0.44, 0, 0] },
+      wrist_r: { bone: 'LowerArm.R', offset: [0.44, 0, 0] },
+      hand_l: { bone: 'Hand.L', offset: [-0.14, 0, 0.04] },
+      hand_r: { bone: 'Hand.R', offset: [0.14, 0, 0.04] },
+      foot_l: { bone: 'Foot.L', offset: [0, -0.05, 0.10] },
+      foot_r: { bone: 'Foot.R', offset: [0, -0.05, 0.10] },
+    },
     accessories: [
-      { id: 'reversible-cuffs', label: 'Reversible Orange/Ivory Cuffs', socket: 'wrist_l', defaultEnabled: true, hex: '#E98943', meshStatus: 'concept-only' },
+      { id: 'reversible-cuffs', label: 'Reversible Orange/Ivory Cuffs', socket: 'wrist_l', defaultEnabled: true, hex: '#E98943', meshStatus: 'authored' },
       { id: 'court-visor', label: 'Open-Top Court Visor', socket: 'head', defaultEnabled: false, hex: '#F6E4C5', meshStatus: 'concept-only' },
     ],
     readiness: {
       portraitReady: true,
-      modelReady: false,
-      clipsReady: false,
-      note: 'Approved visual bible & movement briefs; 3D GLB rig queued.',
+      modelReady: true,
+      clipsReady: true,
+      note: 'Playable rigged 3D GLB validated with 7 athletic clips & 9 sockets.',
     },
   },
   {
@@ -220,20 +236,30 @@ export const MOON_CAST: readonly CharacterProfile[] = [
     tone: '#f5a898',
     art: '/assets/characters/sway/portrait.webp',
     turnaroundArt: '/assets/characters/sway/turnaround.webp',
-    modelUrl: null,
-    verifiedClips: [],
-    boneMap: null,
-    sockets: {},
+    modelUrl: '/assets/characters/sway/character.glb',
+    verifiedClips: ['Idle', 'SelectedIntro', 'Confirm', 'Run', 'Jump', 'Celebrate', 'Recover'],
+    boneMap: SWAY_BONE_MAP,
+    sockets: {
+      head: { bone: 'Head', offset: [0, 0.72, 0] },
+      upper_torso: { bone: 'Spine', offset: [0, 0.25, 0.30] },
+      belt_side: { bone: 'Pelvis', offset: [0.42, 0.02, 0.16] },
+      wrist_l: { bone: 'LowerArm.L', offset: [-0.46, 0, 0] },
+      wrist_r: { bone: 'LowerArm.R', offset: [0.46, 0, 0] },
+      hand_l: { bone: 'Hand.L', offset: [-0.14, 0, 0.04] },
+      hand_r: { bone: 'Hand.R', offset: [0.14, 0, 0.04] },
+      foot_l: { bone: 'Foot.L', offset: [0, -0.05, 0.08] },
+      foot_r: { bone: 'Foot.R', offset: [0, -0.05, 0.08] },
+    },
     accessories: [
-      { id: 'left-star-hoop', label: 'Single Left-Ear Star Hoop', socket: 'head', defaultEnabled: true, hex: '#F2C033', meshStatus: 'concept-only' },
+      { id: 'left-star-hoop', label: 'Single Left-Ear Star Hoop', socket: 'head', defaultEnabled: true, hex: '#F2C033', meshStatus: 'authored' },
       { id: 'cream-pin', label: 'Cream Hair Pin', socket: 'head', defaultEnabled: false, hex: '#F6E4C5', meshStatus: 'concept-only' },
       { id: 'lilac-wraps', label: 'Lilac & Coral Wrist Wraps', socket: 'wrist_l', defaultEnabled: false, hex: '#A58BC4', meshStatus: 'concept-only' },
     ],
     readiness: {
       portraitReady: true,
-      modelReady: false,
-      clipsReady: false,
-      note: 'Approved v2 visual design & movement briefs; 3D GLB rig queued.',
+      modelReady: true,
+      clipsReady: true,
+      note: 'Playable rigged v2 GLB validated with 7 starter clips, Earring.L & 9 sockets.',
     },
   },
 ] as const;
