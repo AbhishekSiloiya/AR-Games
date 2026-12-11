@@ -12,7 +12,7 @@ Rule: Complete **one game / surface per phase**. Verify runtime DOM/animation/au
   - Add sound (`playUiCue`) & subtle CSS pickup burst pulse across all remaining Menu buttons (Briefing Back/Stage/Mode/Play, Pause, Results Replay/Next/Home, Quick-Crew).
   - Run `npm run check`, `npm run build`, `test-table-tennis.mjs`, `test-release-ui.mjs`, `test-player-setup.mjs`, `test-menu-selection.mjs`, `test-production-preservation.mjs`.
 
-- [ ] **Phase 3 — Goalie (`games/goalie.ts`)**
+- [x] **Phase 3 — Goalie (`games/goalie.ts`)**
   - Wire `sport-juice` into Goalie (`save`, `gold` save, `streak` x3/x5 burst, `miss`) for scaled screen shake, glove burst particles, rising pitch sound, and world-space `hud.pop` feedback.
   - Verify with `goalie-*.test.ts` + Goalie Playwright suites + visual inspection.
 
