@@ -273,3 +273,15 @@ th,td {padding:10px;}
 
 /* Individual game portraits replace the repeated orange-backed character sticker. */
 .moon-playroom .moon-poster-art>img{object-position:60% 50%;}
+.moon-journey-steps {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 22px;padding:8px 12px;width:max-content;max-width:100%;border:1px solid var(--moon-stroke);border-radius:999px;background:var(--moon-card);font-size:12px;color:var(--moon-secondary);}
+.moon-journey-steps span {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}
+.moon-journey-steps b {width:20px;height:20px;border-radius:50%;display:grid;place-content:center;background:var(--moon-acid);color:var(--moon-ink);font-size:11px;font-weight:800;}
+.moon-journey-steps i {font-style:normal;opacity:.45;}
+.moon-cover-tabletennis {width:36%;height:26%;left:-8%;top:8%;transform:rotate(-7deg);z-index:1;}
+.moon-quick-crew {display:flex;align-items:center;gap:6px;}
+.moon-quick-crew button {display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;min-height:40px;border-radius:999px;background:var(--moon-carbon);border:1px solid var(--moon-stroke);font-size:11px;font-weight:700;color:var(--moon-secondary);}
+.moon-quick-crew button img {width:30px;height:30px;border-radius:50%;object-fit:cover;}
+.moon-quick-crew button[aria-pressed='true'] {border-color:var(--crew-tone,var(--moon-acid));background:var(--moon-card);color:var(--moon-chalk);box-shadow:0 0 0 1px var(--crew-tone,var(--moon-acid));}
+.moon-crew-status b {color:var(--moon-acid);}
+@media(max-width:1180px){.moon-quick-crew button span {display:none;}.moon-quick-crew button {padding:4px;}}
+@media(max-width:767px){.moon-quick-crew {display:none;}.moon-cover-tabletennis {display:none;}.moon-journey-steps {font-size:10px;gap:5px;padding:6px 10px;}}

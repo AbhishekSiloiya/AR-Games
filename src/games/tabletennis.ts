@@ -1,7 +1,8 @@
 // Table Tennis AR: baked stadium + corner live camera inset + responsive handed paddle.
-import { hitSound, hitStop, music, round, sfx, whoosh, type Game, type PauseChange } from '../kit.ts';
+import { blip, hitSound, hitStop, music, round, sfx, whoosh, type Game, type PauseChange } from '../kit.ts';
 import { effects, pace } from '../pace.ts';
 import { players, poseSamples, sim } from '../pose.ts';
+import { applySportJuice, resolveJuiceCue, type JuiceAction } from '../sport-juice.ts';
 import { tableTennisArena } from '../table-tennis-arena.ts';
 import { tableTennisHud } from '../table-tennis-hud.ts';
 import {
@@ -96,6 +97,7 @@ export default async function tableTennis({
   let layoutChanging = false;
   let layoutRebase = false;
   let whooshArmed = true;
+  let wasPowerReady = false;
   let time = -3;
 
   const finishPractice = () => {
@@ -362,16 +364,42 @@ export default async function tableTennis({
       const toss = offHandTossSample(players[0].hands[offHandIndex(hand)], hand, lastTossVy);
       lastTossVy = toss.vy;
       const event = stepTableTennis(state, dt, Math.max(0, t), true, pState, toss);
+      const triggerJuice = (
+        action: JuiceAction,
+        pos: { x: number; y: number; z: number },
+        extra: { points?: number; label?: string; accentHex?: string } = {},
+      ) => {
+        const cue = resolveJuiceCue(action, {
+          effectsOn: effects.on && !pace.lean,
+          reducedMotion: reduced,
+          streak: state.streak,
+          ...extra,
+        });
+        applySportJuice(cue, {
+          hud: stageHud,
+          burst: arena.burst,
+          hitStop,
+          playSound: (s) => {
+            sfx(s.family, { vol: s.vol, rate: s.rate }) || blip(s.fallbackFreq, 0.08, 'triangle', undefined, 0.14);
+          },
+          pos,
+        });
+      };
+
       if (state.matchWinner !== null) {
         if (state.matchWinner === 'player') sfx('confirmation', { vol: 0.7 });
       }
+      if (!practicing && state.powerReady && !wasPowerReady) {
+        triggerJuice('power-arm', { x: pState.x, y: pState.y + 0.35, z: TABLE.strikeZ });
+      }
+      wasPowerReady = !practicing && state.powerReady;
+
       if (event) {
         if (event.kind === 'serve-ready') {
-          sfx('tick', { vol: 0.25, rate: 1.05 });
+          sfx('tick', { vol: 0.25, rate: 1.05 }) || blip(620, 0.05);
         } else if (event.kind === 'toss') {
-          sfx('impactSoft_heavy', { vol: 0.26, rate: 1.45 });
           whoosh(0.35);
-          if (motionFx) arena.burst(state.ball.x, state.ball.y, state.ball.z, '#ffd84d', 8, 2.8);
+          triggerJuice('toss', { x: state.ball.x, y: state.ball.y, z: state.ball.z });
         } else if (event.kind === 'toss-miss') {
           sfx('tick', { vol: 0.28, rate: 0.85 });
           ui.flashCallout('TOSS AGAIN', `Lift ${hand === 'right' ? 'left' : 'right'} hand cleanly`, 'early', 0.65);
@@ -388,23 +416,20 @@ export default async function tableTennis({
           const hitRate = event.shot === 'smash' ? 1.25 : event.shot === 'slice' ? 1.38 : event.shot === 'topspin' ? 1.15 : 1.05;
           sfx('impactWood_heavy', { vol: event.kind === 'smash' || event.kind === 'serve-hit' || event.powered ? 0.65 : 0.45, rate: hitRate });
           hitSound('impactSoft_heavy', state.streak, event.kind === 'smash' || event.powered ? 0.55 : 0.35);
+          if (!practicing && state.powerCharge > 0 && state.powerCharge < 3 && !event.powered) {
+            blip(640 + state.powerCharge * 110, 0.065, 'sine', undefined, 0.11);
+          }
           if (event.powered) {
-            hitStop(45, 0.14);
-            sfx('powerUp', { vol: 0.45 });
-            if (motionFx) arena.burst(event.x, event.y, TABLE.strikeZ, '#ffd23f', 22, 6.2);
+            triggerJuice('power', { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: 'GOLDEN POWER!' });
             ui.flashCallout('GOLDEN POWER!', `${event.shot.toUpperCase()} · +${event.points}`, 'smash', 0.9);
           } else if (event.kind === 'smash') {
-            hitStop(55, 0.12);
-            sfx('powerUp', { vol: 0.35 });
-            if (motionFx) arena.burst(event.x, event.y, TABLE.strikeZ, '#ffd84d', 18, 6);
+            triggerJuice('smash', { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: 'SMASH!' });
             ui.flashCallout('SMASH!', `${event.wing.toUpperCase()} · +${event.points}`, 'smash', 0.9);
           } else if (event.kind === 'serve-hit') {
-            sfx('powerUp', { vol: 0.28 });
-            if (motionFx) arena.burst(event.x, event.y, TABLE.strikeZ, '#ffd84d', 16, 5.2);
+            triggerJuice('smash', { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: state.lastOutcome || 'SERVE!' });
             ui.flashCallout(state.lastOutcome || 'POWER SERVE!', `${event.shot.toUpperCase()} · +${event.points}`, 'smash', 0.85);
           } else {
             const burstHex = event.shot === 'slice' ? '#7dd3fc' : event.shot === 'topspin' || event.targetHit ? '#ffda66' : '#7ef7df';
-            if (motionFx) arena.burst(event.x, event.y, TABLE.strikeZ, burstHex, event.shot === 'slice' || event.shot === 'topspin' ? 14 : 10, 4.4);
             const title = event.targetHit
               ? 'TARGET HIT!'
               : event.shot === 'slice'
@@ -412,6 +437,8 @@ export default async function tableTennis({
                 : event.shot === 'topspin'
                   ? 'TOPSPIN!'
                   : `${event.wing.toUpperCase()}!`;
+            const juiceAction: JuiceAction = event.targetHit ? 'target' : event.shot === 'slice' || event.shot === 'topspin' ? 'spin' : 'hit';
+            triggerJuice(juiceAction, { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: title, accentHex: burstHex });
             const sub = event.shot === 'slice'
               ? 'Floating backspin chop'
               : event.shot === 'topspin'
@@ -424,15 +451,13 @@ export default async function tableTennis({
             ui.flashCallout(title, sub, 'hit', 0.72);
           }
         } else if (event.kind === 'ace') {
-          sfx('confirmation', { vol: 0.6 });
-          if (motionFx) arena.burst(event.x, TABLE.topY + 0.5, event.z, '#ffda66', 24, 6.5);
+          triggerJuice('ace', { x: event.x, y: TABLE.topY + 0.5, z: event.z }, { points: event.points, label: event.powered ? 'GOLDEN ACE!' : 'ACE!' });
           ui.flashCallout(event.powered ? 'GOLDEN ACE! +4' : 'ACE! +3', 'Point won · Unreachable angle!', 'ace', 1.0);
         } else if (event.kind === 'net') {
-          sfx('impactSoft_heavy', { vol: 0.24, rate: 0.72 });
-          if (motionFx) arena.burst(event.x, event.y, TABLE.netZ, '#fb7185', 10, 3.2);
+          triggerJuice('net', { x: event.x, y: event.y, z: TABLE.netZ });
           ui.flashCallout('NET!', state.matchMode === 'set' ? `${lesson.rivalName} +1 point` : 'Lift just over the net', 'miss', 0.8);
         } else if (event.kind === 'miss') {
-          sfx('impactSoft_heavy', { vol: 0.16, rate: 0.68 });
+          triggerJuice('miss', { x: pState.x, y: pState.y, z: TABLE.strikeZ }, { label: event.reason });
           ui.flashCallout(event.reason, state.matchMode === 'set' ? `${lesson.rivalName} +1 point` : 'Reset toward center', 'miss', 0.85);
         } else if (event.kind === 'early-cue') {
           sfx('tick', { vol: 0.35, rate: 0.85 });

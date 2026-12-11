@@ -9,7 +9,7 @@ import {TrackingRecovery} from './tracking-recovery.tsx';
 import {trackingRecoveryStatus,type RecoveryStatus} from './tracking-recovery-status.ts';
 import {HandCursor,menuSelectionView} from './hand-cursor.tsx';
 import { PlayerPicker } from './player-picker.tsx';
-import { crewOf } from './moon-profile.ts';
+import { CREW, crewOf, updateIdentity } from './moon-profile.ts';
 import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonBuddy, moonCardArt } from './moon-catalog.ts';
 import {JabOptions} from './jab-options.tsx';
 import {GoalieOptions} from './goalie-options.tsx';
@@ -25,7 +25,7 @@ import { report } from './report.ts';
 import { DAY_GOAL, load, save, summary, type Session } from './stats.ts';
 import { BADGES, CHALLENGE_XP, STAGES, badgeCatalog, badgesOf, bestScore, bestStars, dailyChallenges, levelOf, sessionXp, starGoals, starsFor, totalStars, unlockedStage, variantOf, xpOf } from './meta.ts';
 import {FREEZE_RULES,scoreVariant,validFreezeFacts,type RoundDetails,type FreezeFacts} from './freeze-session.ts';
-import { loadAudio, setAudioPaused } from './audio.ts';
+import { loadAudio, playUiCue, setAudioPaused } from './audio.ts';
 import {toggleFullscreen} from './fullscreen.ts';
 import { PLAYER_COLORS, Shell, effects, jingle, paceSummary, play, say, sfx, type Playable } from './stage.tsx';
 // Each game is its own chunk: its code (and, for two of them, the physics engine) is fetched the first time it is played.
@@ -267,6 +267,12 @@ function App() {
   }, [screen,n,paused,trackingLost,playerView]);
 
   const update = (next: typeof db) => { save(next); setDb(next); };
+  const quickCrew = (avatarId: string, idx: number) => {
+    const res = updateIdentity(db, name(0), name(0), avatarId);
+    if (!res.ok) return;
+    playUiCue('pick', idx);
+    update(res.db);
+  };
   const go = (s: Screen) => {
     setPaused(false);
     if (s.at === 'setup') setPlayerView(v=>['shapeup','freeze'].includes(s.game.id)?'live':supportedView(s.game.id,n,v));
@@ -274,11 +280,12 @@ function App() {
     if (s.at === 'brief') s.game.Play.warm(); // fetch the renderer and this game's code while the player reads how to play
     setScreen(s);
   };
-  const chooseMode = (m: Mode) => { setMode(m); setPlayers(m === 'together' ? 2 : 1); };
+  const chooseMode = (m: Mode) => { playUiCue('toggle'); setMode(m); setPlayers(m === 'together' ? 2 : 1); };
   // Tracker settings live in localStorage and are read when the tracker starts, so changing one restarts the app.
   const setTracker = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } location.reload(); };
-  const toggleFx = () => { effects.on = !fx; setFx(!fx); try { localStorage.setItem('romp.fx', fx ? 'off' : 'on'); } catch { /* private mode */ } };
+  const toggleFx = () => { playUiCue('toggle'); effects.on = !fx; setFx(!fx); try { localStorage.setItem('romp.fx', fx ? 'off' : 'on'); } catch { /* private mode */ } };
   const start = async () => {
+    playUiCue('confirm');
     // Fullscreen first: it needs the tap's user-activation, which is gone once the camera prompt and model load finish.
     try { void document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not supported — play windowed */ }
     void setAudioPaused(false); // same reason: games are later started by a hand-dwell, which is not a user gesture
@@ -357,19 +364,19 @@ function App() {
         <div className="screen moon-start">
           <header className="moon-masthead"><Logo /><span className="moon-eyebrow">MOVE ON / FEEL SOMETHING</span><span className="moon-edition">MOVE TOGETHER. PLAY YOUR WAY.</span></header>
           <div className="moon-welcome">
-            <div className="moon-welcome-copy"><p className="moon-eyebrow">SEVEN WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Slice the chaos. Own the goal. Rally at championship pace.</p><button className="primary giant" onClick={start}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
-            <div className="moon-welcome-art" aria-label="Original artwork for the MOON movement arcade"><img className="moon-cover-main" src={moonArt('freeze')} alt="Freeze club environment" fetchPriority="high" /><img className="moon-cover-slice" src={moonArt('slice')} alt="Slice fruit world" /><img className="moon-cover-goalie" src={moonArt('goalie')} alt="Goalie stadium world" /><img className="moon-cover-buddy" src={moonBuddy('freeze')} alt="Rizzquake, your dance partner" /><span className="moon-art-stamp">MOVE<br />LIKE YOU<br />MEAN IT.</span></div>
+            <div className="moon-welcome-copy"><p className="moon-eyebrow">SEVEN WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Pick your character, step into full-body motion worlds, and feel every hit, burst, and rally.</p><div className="moon-journey-steps" aria-label="Arcade loop"><span><b>1</b> Pick Crew</span><i>→</i><span><b>2</b> Pick World</span><i>→</i><span><b>3</b> Step In</span><i>→</i><span><b>4</b> Juice Play</span></div><button className="primary giant" onClick={start}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
+            <div className="moon-welcome-art" aria-label="Original artwork for the MOON movement arcade"><img className="moon-cover-main" src={moonArt('freeze')} alt="Freeze club environment" fetchPriority="high" /><img className="moon-cover-slice" src={moonArt('slice')} alt="Slice fruit world" /><img className="moon-cover-goalie" src={moonArt('goalie')} alt="Goalie stadium world" /><img className="moon-cover-tabletennis" src={moonCardArt('tabletennis')} alt="Table Tennis championship hall" /><img className="moon-cover-buddy" src={moonBuddy('freeze')} alt="Rizzquake, your crew anchor" /><span className="moon-art-stamp">MOVE<br />LIKE YOU<br />MEAN IT.</span></div>
           </div>
           <footer className="moon-start-footer"><span>SLICE / GOALIE / FREEZE / SHAPE UP / JACK ATTACK / JAB / TABLE TENNIS</span><span>REAL MOVES. GOOD ENERGY.</span></footer>
         </div>
       )}
       {screen.at === 'home' && (
         <div className="screen library moon-playroom">
-          <header className="moon-masthead"><Logo /><span className="moon-eyebrow">YOUR PLAYROOM</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => go({ at: 'tracking' })}>Tracking</button><button className="ghost" onClick={() => go({ at: 'badges' })}>Badges</button><button className="ghost" onClick={() => go({ at: 'stats' })}>Stats</button></nav></header>
-          <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>setEditingPlayer(i)} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
-          <div className="moon-selection-label"><h2>THE MOON SEVEN</h2><span>RIGHT HAND · HOLD 1.5s TO CHOOSE</span></div>
+          <header className="moon-masthead"><Logo /><span className="moon-eyebrow">1 CREW → 2 GAMES → 3 JUICE PLAY</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => go({ at: 'tracking' })}>Tracking</button><button className="ghost" onClick={() => go({ at: 'badges' })}>Badges</button><button className="ghost" onClick={() => go({ at: 'stats' })}>Stats</button></nav></header>
+          <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{n===1&&<div className="moon-quick-crew" role="group" aria-label="Quick crew switch">{CREW.slice(0,4).map((c,idx)=>{const on=crewOf(db.avatars?.[name(0)]).id===c.id;return <button key={c.id} type="button" aria-pressed={on} title={`${c.name} — ${c.tag}`} style={{'--crew-tone':c.tone} as CSSProperties} onClick={()=>quickCrew(c.id,idx)}><img src={c.art} alt="" /><span>{c.name.split(' ')[0]}</span></button>;})}</div>}{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>{playUiCue('tap');setEditingPlayer(i);}} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
+          <div className="moon-selection-label"><h2>THE MOON SEVEN</h2><span className="moon-crew-status"><b>{crewOf(db.avatars?.[name(0)]).name}</b> · {crewOf(db.avatars?.[name(0)]).tag} · RIGHT HAND TO CHOOSE</span></div>
           <div className="moon-posters">
-            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''})} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
+            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>{playUiCue('pick',i);go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''});}} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
               <div className="moon-poster-art"><img src={moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
               <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>{g.id==='freeze'?'Five stops · Star Coins':`Stage ${open(g)} / ${STAGES}`}</small></span></div>
             </button>)}

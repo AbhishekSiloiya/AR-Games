@@ -439,9 +439,15 @@ try {
   hubPage.on('pageerror', (e) => errors.push(e.message));
   await installStubs(hubPage);
   await hubPage.goto(`${BASE_URL}/`);
+  await hubPage.waitForSelector('.moon-journey-steps');
+  await hubPage.screenshot({ path: `${OUT}/07a-moon-start-journey.png` });
   await hubPage.getByRole('button', { name: 'Start' }).click();
   await hubPage.waitForSelector('.moon-posters');
   await installPoseFixture(hubPage);
+  assert.ok((await hubPage.locator('.moon-posters').boundingBox()).y < 300, 'Playroom quick-crew header keeps posters in view (<300px)');
+  await hubPage.locator('.moon-quick-crew button').nth(3).click();
+  assert.match(await hubPage.locator('.moon-crew-status').textContent(), /Rizzquake/);
+  await hubPage.screenshot({ path: `${OUT}/07b-moon-home-crew.png` });
   assert.equal(await hubPage.locator('.moon-poster').count(), 7, 'Main MOON hub presents 7 games including Table Tennis');
   const ttCard = hubPage.locator('button.moon-poster[data-game="tabletennis"]');
   await ttCard.waitFor();

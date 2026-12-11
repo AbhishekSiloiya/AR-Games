@@ -219,7 +219,25 @@ function scheduleClub(step:number,at:number,length:number,level:number,root:numb
  if(note.openHat)hit(at,.13,.065,6200);
  if(note.clap){hit(at,.095,.19,1600);hit(at+.014,.075,.1,2000);}
  if(note.fill)hit(at,.035,.055,3400);
- if(note.bass!==null)clubVoice(root-12+chord[0]+note.bass,at,length*1.3,.22,'bass');
- if(note.chord)for(const n of chord)clubVoice(root+n,at+.008,length*2.1,.025,'chord');
- if(note.lead!==null)clubVoice(root+12+chord[0]+note.lead,at,length*.8,.055,'lead');
+  if(note.bass!==null)clubVoice(root-12+chord[0]+note.bass,at,length*1.3,.22,'bass');
+  if(note.chord)for(const n of chord)clubVoice(root+n,at+.008,length*2.1,.025,'chord');
+  if(note.lead!==null)clubVoice(root+12+chord[0]+note.lead,at,length*.8,.055,'lead');
+}
+
+/** Lightweight sound feedback for menu taps, character selection, and setting toggles ("a sound for every action"). */
+export function playUiCue(kind: 'tap' | 'pick' | 'confirm' | 'toggle' = 'tap', pitchStep = 0) {
+  try {
+    const rate = Math.max(0.8, Math.min(1.5, 1 + pitchStep * 0.08));
+    if (kind === 'confirm') {
+      sfx('confirmation', { vol: 0.4, rate, jitter: 0.03 }) || blip(780 * rate, 0.1, 'triangle', undefined, 0.12);
+    } else if (kind === 'pick') {
+      sfx('select', { vol: 0.42, rate: 1.05 * rate, jitter: 0.04 }) || blip(660 * rate, 0.08, 'triangle', undefined, 0.12);
+    } else if (kind === 'toggle') {
+      sfx('tick', { vol: 0.35, rate: 1.15 * rate, jitter: 0.03 }) || blip(920 * rate, 0.05, 'sine', undefined, 0.1);
+    } else {
+      sfx('tick', { vol: 0.28, rate, jitter: 0.04 }) || blip(580 * rate, 0.045, 'sine', undefined, 0.09);
+    }
+  } catch {
+    // Ignore audio context restrictions prior to first gesture.
+  }
 }

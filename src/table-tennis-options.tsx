@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { playUiCue } from './audio.ts';
 import { activePaddleSkin, PADDLE_SKINS, selectPaddleSkin, tableTennisProgress, tableTennisQuests, type PaddleSkinId } from './table-tennis-progression.ts';
 import {
   saveTableTennisSettings,
@@ -29,6 +30,7 @@ export function TableTennisOptions({
   const skin = activePaddleSkin(progress);
 
   const update = (patch: Partial<TableTennisSettings>) => {
+    playUiCue('toggle');
     const next = saveTableTennisSettings(patch);
     setSettings(next);
     if (patch.matchMode !== undefined) {
@@ -37,6 +39,7 @@ export function TableTennisOptions({
   };
 
   const equip = (id: PaddleSkinId) => {
+    playUiCue('pick');
     setProgress(selectPaddleSkin(id));
   };
 
