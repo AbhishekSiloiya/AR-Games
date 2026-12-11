@@ -5,11 +5,12 @@ import {newShapeQuest,stepShapeQuest,resetShapeHold,shapeGuidance,SHAPE_STAND} f
 import {shapeArena} from '../shape-arena.ts';
 import {shapeCoach} from '../shape-coach.ts';
 import {shapeupOverlay} from '../shapeup-overlay.ts';
-import {audio,music,hitSound,sfx,type Game} from '../kit.ts';
+import {audio,blip,bursts,music,hitSound,sfx,type Game} from '../kit.ts';
+import {applySportJuice,resolveJuiceCue} from '../sport-juice.ts';
 import {effects,pace} from '../pace.ts';
 export default async function shapeUp({n,stage,onEnd,hud,scene}:Game){
  let disposed=false;scene.cleanup(()=>{disposed=true;});const [world,actor]=await Promise.all([shapeArena(scene,n),shapeCoach(scene)]);if(disposed||!world||!actor)return()=>{};
- const quest=newShapeQuest(stage,n),coach=shapeupOverlay(n,stage),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,start=audio().currentTime+3;music.start('pose',undefined,.38);
+ const quest=newShapeQuest(stage,n),coach=shapeupOverlay(n,stage),sparks=bursts(scene.root),prevGroups=Array.from({length:n},()=>[false,false,false]),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,start=audio().currentTime+3;music.start('pose',undefined,.38);
  let forced=0,last=-3,lastWall=performance.now(),guard=0,ended=false;
  const reset=()=>{resetShapeHold(quest);guard=performance.now()+150;lastWall=performance.now();};window.addEventListener('keydown',reset,true);window.addEventListener('click',reset,true);
  scene.cleanup(()=>{coach.dispose();music.stop();window.removeEventListener('keydown',reset,true);window.removeEventListener('click',reset,true);delete(window as Window&{__shapeup?:unknown}).__shapeup;delete(window as Window&{advanceTime?:unknown}).advanceTime;});
@@ -19,9 +20,28 @@ export default async function shapeUp({n,stage,onEnd,hud,scene}:Game){
  const update=()=>{
   if(disposed||ended)return;const now=performance.now(),t=audio().currentTime-start+forced,dt=Math.max(0,t-last);last=t;if(now-lastWall>180)reset();lastWall=now;
   const target=quest.poses[quest.index][1],valid=players.slice(0,n).map((p,i)=>p.present&&(sim||now-trackingSeen[i]<=180&&trackingSeen[i]>0&&shapeTrackedBody(p.body))&&now>=guard);
-  const guidance=players.slice(0,n).map(p=>shapeGuidance(p.angles??(sim&&p.hands[1].y>.5?target:SHAPE_STAND),target));const before=quest.seats.map(s=>s.score);
+  const guidance=players.slice(0,n).map(p=>shapeGuidance(p.angles??(sim&&p.hands[1].y>.5?target:SHAPE_STAND),target));const before=quest.seats.map(s=>s.score),beforeJudged=quest.seats.map(s=>s.judged);
+  guidance.forEach((g,p)=>{
+   if(quest.phase==='match'&&valid[p]&&!quest.seats[p].locked){
+    g.groups.forEach((on,k)=>{if(on&&!prevGroups[p][k]){if(effects.on&&!reduced)sparks.burst(world.state.x+(k===0?-1.1:k===1?1.1:0),world.state.y+(k<2?.4:-1),.25,'#80e3c6',8,3.6);blip(680+k*120,.05,'sine',undefined,.06);}});
+    prevGroups[p]=[...g.groups];
+   }else prevGroups[p]=[false,false,false];
+  });
   stepShapeQuest(quest,dt,t,guidance.map((s,p)=>({...s,valid:valid[p]})));
-  quest.seats.forEach((s,p)=>{if(s.score>before[p])hitSound(s.verdict==='perfect'?'powerUp':'confirmation',s.combo*2,.5);else if(s.judged&&s.score===before[p]&&s.verdict==='absent'&&quest.phase==='result'&&quest.remaining===quest.resultSeconds)sfx('impactWood_heavy',{vol:.15});hud.p('s',p,String(s.score));hud.p('h',p,'');});
+  quest.seats.forEach((s,p)=>{
+   const pts=s.score-before[p],popPos={x:world.state.x+(n===2?(p===0?-1.15:1.15):0),y:world.state.y+.45,z:.35};
+   if(pts>0){
+    const action=s.milestone>0?'power':s.verdict==='perfect'?'smash':s.locked?'target':'hit';
+    const label=s.milestone>0?s.combo===8?'PERFECT CHAIN!':`STREAK ×${s.combo}!`:s.verdict==='perfect'?'PERFECT!':s.locked?'LOCKED!':'GOOD!';
+    const cue=resolveJuiceCue(action,{effectsOn:effects.on,reducedMotion:reduced,streak:s.combo,points:pts,label,accentHex:s.verdict==='perfect'||s.milestone>0?'#ffd84d':'#7ef7df'});
+    applySportJuice({...cue,hitStopMs:0},{hud,burst:sparks.burst,pos:popPos,playSound:snd=>{hitSound(s.verdict==='perfect'?'powerUp':'confirmation',s.combo*2,.5);if(s.milestone>0)sfx(snd.family,{vol:.36,rate:snd.rate});}});
+   }else if(!beforeJudged[p]&&s.judged&&s.score===before[p]){
+    const cue=resolveJuiceCue('miss',{effectsOn:effects.on,reducedMotion:reduced,label:s.verdict==='absent'?'STEP IN!':'TIME!'});
+    applySportJuice(cue,{hud,pos:popPos,playSound:()=>sfx('impactWood_heavy',{vol:.15})});
+   }
+   hud.p('s',p,String(s.score));hud.p('h',p,'');
+  });
+  sparks.update(Math.min(.05,dt));
   if(quest.done){ended=true;music.stop();onEnd(quest.seats.map(s=>s.score),quest.seats.map(s=>[`Stage ${stage} · ${quest.stageName}`,`${shapeRank(s.stars).medal} · ${shapeRank(s.stars).rank}`,`${s.stars}/24 pose stars`,`${s.path.filter(v=>v>=2).length}/8 poses matched`,`Best chain ×${s.bestCombo}`]));return;}
   const motion=effects.on&&!pace.lean&&!reduced;music.intensity(quest.phase==='match'?.42:.18);actor.update(quest.phase==='countdown'?SHAPE_STAND:quest.poses[Math.min(quest.poses.length-1,quest.index+(quest.phase==='rest'?1:0))][1],Math.min(.05,dt),t,quest.serial,motion);world.update(guidance.map(s=>s.groups),valid,quest.seats.map(s=>s.locked));coach.update(quest,quest.poses[quest.index][0],guidance,valid,motion);hud('clock',String(Math.ceil(quest.remaining)));
  };

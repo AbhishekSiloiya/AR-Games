@@ -20,6 +20,6 @@ Rule: Complete **one game / surface per phase**. Verify runtime DOM/animation/au
   - Wire `sport-juice` into Jab (`hit`, `gold` opposite-hand punch, `4-hit combination`, `duck`, `miss`) cleanly.
   - Verify with `jab-*.test.ts` + Jab Playwright suites + visual inspection.
 
-- [ ] **Phase 5 — Shape Up (`games/shapeup.ts`)**
+- [x] **Phase 5 — Shape Up (`games/shapeup.ts`)**
   - Wire `sport-juice` into Shape Up (pose match pickup particles, `perfect` flash/shake/pop, `combo` pop, `absent` miss cue).
   - Verify with `shape-*.test.ts` + Shape Up Playwright suites + visual inspection.
