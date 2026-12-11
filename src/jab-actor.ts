@@ -1,16 +1,15 @@
-import {Color,Texture,Vec2,Quat, Vec3, ADDRESS_REPEAT,type MeshInstance, type StandardMaterial} from 'playcanvas';
-import {app,instantiate,node,shapes,lit,flat,own,type Scene} from './engine.ts';
+import {Quat,Vec3,type StandardMaterial} from 'playcanvas';
+import {node,shapes,lit,flat,type Scene} from './engine.ts';
+import {loadCastMesh} from './character-actor.ts';
 import {solveArm,type V3} from './jab-kinematics.ts';
 import {jabSpace,JAB_HOME,JAB_OUTER} from './jab-presentation.ts';
 
 export type MittTarget={x:number;y:number;z:number;active:boolean;hand:0|1};
-let woolAsset:Promise<Texture>|undefined;
-const woolTexture=()=>woolAsset??=(new Promise<Texture>((resolve,reject)=>app.assets.loadFromUrl('/assets/moon/jab/wool.webp','texture',(error,asset)=>error||!asset?reject(error):resolve(asset.resource as Texture))));
-export async function jabActor(scene:Scene,seat=0,n=1){
+export async function jabActor(scene:Scene,seat=0,n=1,castId?:string){
  let disposed=false;scene.cleanup(()=>{disposed=true;});
- const [{entity:model},wool]=await Promise.all([instantiate('/assets/moon/jab/rizzquake.glb'),woolTexture()]);
+ const {id,model}=await loadCastMesh(castId,true);
  if(disposed){model.destroy();return null;}
- const holder=node(scene.root);holder.name=`jab-rizzquake-${seat}`;
+ const holder=node(scene.root);holder.name=id==='rizzquake'?`jab-rizzquake-${seat}`:`jab-${id}-${seat}`;
  const scale=n===1?1.48:1.34,cx=n===1?0:seat===0?-4:4,depth=n===1?-1.25:-1.0;
  holder.setLocalPosition(cx,-3.55,depth);holder.setLocalScale(scale,scale,scale);holder.addChild(model);
  const bones=(side:string)=>['UpperArm.','LowerArm.','Hand.'].map(name=>model.findByName(name+side)!);
@@ -19,18 +18,15 @@ export async function jabActor(scene:Scene,seat=0,n=1){
  const footL=model.findByName('Foot.L')!,footR=model.findByName('Foot.R')!;
  const legs=['L','R'].map(side=>['Thigh.','Shin.','Foot.'].map(name=>model.findByName(name+side)!));
  const planted=[footL,footR].map(foot=>{const p=foot.getPosition();return [p.x,p.y,p.z] as V3;}),pelvis=model.findByName('Pelvis')!;
- const eyes=(model.findComponents('render') as unknown as {meshInstances:MeshInstance[]}[]).flatMap(r=>r.meshInstances);
- const weave=document.createElement('canvas');weave.width=weave.height=128;const ctx=weave.getContext('2d')!,pixels=ctx.createImageData(128,128);
- const height=(x:number,y:number)=>Math.sin(x*Math.PI/4+Math.sin(y*Math.PI/8)*1.7)*Math.cos(y*Math.PI/8)+Math.sin((x+y)*Math.PI/2)*.22;
- for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4;pixels.data[i]=128+(height(x-1,y)-height(x+1,y))*31;pixels.data[i+1]=128+(height(x,y-1)-height(x,y+1))*31;pixels.data[i+2]=245;pixels.data[i+3]=255;}
- ctx.putImageData(pixels,0,0);const fabric=own(new Texture(app.graphicsDevice,{name:'Jab woven micro-normal',mipmaps:true,addressU:ADDRESS_REPEAT,addressV:ADDRESS_REPEAT}));fabric.setSource(weave);
- for(const component of model.findComponents('render') as unknown as {castShadows:boolean;receiveShadows:boolean}[]){component.castShadows=true;component.receiveShadows=true;}
- for(const mi of eyes){
-  const original=mi.material as StandardMaterial,m=own(original.clone());
-  const shiny=/eye|iris|pupil|catchlight/.test(original.name);m.useSkybox=false;m.useMetalness=false;m.useSheen=false;m.specular=new Color(shiny?.25:.025,shiny?.25:.025,shiny?.25:.025);m.gloss=shiny?.65:.08;
-  if(!shiny){wool.addressU=wool.addressV=ADDRESS_REPEAT;m.diffuseMap=wool;m.diffuseMapTiling=new Vec2(2,2);m.normalMap=fabric;m.normalMapTiling=new Vec2(9,9);m.bumpiness=.12;}
-  m.update();mi.material=m;
- }
+ const earring=model.findByName('Earring.L');
+ // Read bind-pose bone offsets from the actual GLB skeleton (Rizzquake vs Kip vs Sway proportions).
+ const pelvisBaseY=pelvis.getLocalPosition().y,spineBaseY=spine.getLocalPosition().y;
+ const legUpperLen=Math.abs(legs[0][1].getLocalPosition().y)*scale;
+ const shinVec=legs[0][2].getLocalPosition();
+ const shinNorm=[shinVec.x,shinVec.y,shinVec.z] as const;
+ const legLowerLen=Math.hypot(shinVec.x,shinVec.y,shinVec.z)*scale;
+ const armUpperLen=Math.abs(arms[0][1].getLocalPosition().x)*scale;
+ const armLowerLen=Math.abs(arms[0][2].getLocalPosition().x)*scale;
  const ball=shapes.sphere(1,32),disc=shapes.circle(1,48);
  const trim=lit('#24393d'),ivory=lit('#fff4dd'),tones=[lit('#ee795f'),lit('#368f95')],shadow=flat('#142d30',{opacity:.12});
  const mitts=arms.map((_,side)=>{
@@ -58,24 +54,25 @@ export async function jabActor(scene:Scene,seat=0,n=1){
     const amount=Math.max(0,Math.min(1,(Math.abs(target.x-cx)/k-JAB_HOME)/(JAB_OUTER-JAB_HOME)));
     return amount>Math.abs(best)?Math.sign(target.x-cx)*amount:best;
    },0);
-   spine.setLocalPosition(reaching*.4,.72,0);
+   spine.setLocalPosition(reaching*.36,spineBaseY,0);
    spine.setLocalEulerAngles(-2+breathing*.45-duck*8,0,secondary?celebrate*Math.sin(t*15)*2:0);
    head.setLocalEulerAngles(-1+breathing*.35,secondary?Math.sin(t*1.3)*1.2:0,secondary?celebrate*Math.sin(t*13)*5:0);
+   if(earring)earring.setLocalEulerAngles(0,0,secondary?Math.sin(t*3.1-.6)*(5+celebrate*12):0);
    const blinkAt=(t+12)%4,blink=secondary&&blinkAt<.22?Math.sin(blinkAt/.22*Math.PI):0;
    faceEyes.forEach(eye=>eye.setLocalScale(1,1-blink*.96,1));brows.forEach((brow,side)=>brow.setLocalEulerAngles(0,0,(side===0?-1:1)*(celebrate?7:2)));
    smile.setLocalScale(1+celebrate*.12,1+celebrate*.28,1);
-   pelvis.setLocalPosition(0,1.35-duck*.24,0);
+   pelvis.setLocalPosition(0,pelvisBaseY-duck*.24,0);
    legs.forEach(([thigh,shin,foot],side)=>{
-    const hip=thigh.getPosition(),solved=solveArm([hip.x,hip.y,hip.z],planted[side],.54*scale,Math.hypot(.45,.08)*scale,0,[0,0,1]);
+    const hip=thigh.getPosition(),solved=solveArm([hip.x,hip.y,hip.z],planted[side],legUpperLen,legLowerLen,0,[0,0,1]);
     scratchA.set(0,-1,0);scratchB.set(solved.elbow[0]-hip.x,solved.elbow[1]-hip.y,solved.elbow[2]-hip.z).normalize();thigh.setRotation(quat.setFromDirections(scratchA,scratchB));
-    scratchA.set(0,-.45,.08).normalize();scratchB.set(solved.hand[0]-solved.elbow[0],solved.hand[1]-solved.elbow[1],solved.hand[2]-solved.elbow[2]).normalize();shin.setRotation(quat.setFromDirections(scratchA,scratchB));foot.setRotation(Quat.IDENTITY);
+    scratchA.set(shinNorm[0],shinNorm[1],shinNorm[2]).normalize();scratchB.set(solved.hand[0]-solved.elbow[0],solved.hand[1]-solved.elbow[1],solved.hand[2]-solved.elbow[2]).normalize();shin.setRotation(quat.setFromDirections(scratchA,scratchB));foot.setRotation(Quat.IDENTITY);
    });
    positions=targets.map((target,side)=>{
     const m=mitts[side];m.impact=Math.max(0,m.impact-dt*5);
     const [upper,lower,hand]=arms[side],sign=side===0?-1:1;
     const flourish=secondary&&celebrate?Math.sin(t*11+side*.8)*.085:0;
     const shoulder=upper.getPosition();const targetV:V3=[target.x+flourish,target.y+Math.abs(flourish)*1.6,target.z-m.impact*.36];
-    const solved=solveArm([shoulder.x,shoulder.y,shoulder.z],targetV,.74*scale,.76*scale,sign);
+    const solved=solveArm([shoulder.x,shoulder.y,shoulder.z],targetV,armUpperLen,armLowerLen,sign);
     scratchA.set(sign,0,0);scratchB.set(solved.elbow[0]-shoulder.x,solved.elbow[1]-shoulder.y,solved.elbow[2]-shoulder.z).normalize();
     upper.setRotation(quat.setFromDirections(scratchA,scratchB));
     scratchB.set(solved.hand[0]-solved.elbow[0],solved.hand[1]-solved.elbow[1],solved.hand[2]-solved.elbow[2]).normalize();lower.setRotation(quat.setFromDirections(scratchA,scratchB));
@@ -89,6 +86,6 @@ export async function jabActor(scene:Scene,seat=0,n=1){
    });
    return positions;
   },
-  state(){return {time:lastTime,mesh:'skinned-3d',character:'rizzquake',mitts:positions,head:head.getLocalEulerAngles().toString(),leftArm:arms[0][0].getLocalRotation().toString(),rightArm:arms[1][0].getLocalRotation().toString(),feet:[footL,footR].map(foot=>{const p=foot.getPosition();return [p.x,p.y,p.z];})};},
+  state(){return {time:lastTime,mesh:'skinned-3d',character:id,mitts:positions,head:head.getLocalEulerAngles().toString(),leftArm:arms[0][0].getLocalRotation().toString(),rightArm:arms[1][0].getLocalRotation().toString(),feet:[footL,footR].map(foot=>{const p=foot.getPosition();return [p.x,p.y,p.z];})};},
  };
 }

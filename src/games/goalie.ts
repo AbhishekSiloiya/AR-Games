@@ -6,6 +6,7 @@ import {flat,node,shapes,show,fade,tint,type View} from '../engine.ts';
 import {bursts,hitStop,hitSound,music,round,sfx,type Game} from '../kit.ts';
 import {saveAward} from '../sport-rules.ts';
 import {applySportJuice,resolveJuiceCue} from '../sport-juice.ts';
+import {castOf,resolveActiveCastId} from '../character-registry.ts';
 import {goalieArena} from '../goalie-arena.ts';
 import {goalieStriker} from '../goalie-striker.ts';
 import {keeperGloves} from '../goalie-gloves.ts';
@@ -16,9 +17,9 @@ import {keeperCrowd} from '../goalie-audio.ts';
 import {keeperStage,keeperShot,keeperProgress} from '../goalie-stages.ts';
 import {starGoals} from '../meta.ts';
 export const view:View={position:[0,0,10.5],fov:45,near:.1,far:100};
-export default async function goalie({n,stage,mode,best,onEnd,hud,scene}:Game){
- const lesson=keeperStage(stage),goals=starGoals('goalie',stage,mode),settings={...keeperFromVariant(mode),practice:goalieSettings().practice},reach=settings.reach==='comfort'?.8:1,states=Array.from({length:n},(_,p)=>newKeeper(stage,p,n,reach,settings.speed/100)),coach=keeperCoach(scene,n,stage,best,settings,mode);
- const [arena,actors]=await Promise.all([goalieArena(scene,n,stage),Promise.all(Array.from({length:n},(_,p)=>goalieStriker(scene,p,n)))]);if(!arena||actors.some(a=>!a))return()=>{};
+export default async function goalie({n,stage,mode,best,cast,onEnd,hud,scene}:Game){
+ const strikerTitle=castOf(resolveActiveCastId(cast?.[0])).name,lesson=keeperStage(stage),goals=starGoals('goalie',stage,mode),settings={...keeperFromVariant(mode),practice:goalieSettings().practice},reach=settings.reach==='comfort'?.8:1,states=Array.from({length:n},(_,p)=>newKeeper(stage,p,n,reach,settings.speed/100)),coach=keeperCoach(scene,n,stage,best,settings,mode,strikerTitle);
+ const [arena,actors]=await Promise.all([goalieArena(scene,n,stage),Promise.all(Array.from({length:n},(_,p)=>goalieStriker(scene,p,n,cast?.[p])))]);if(!arena||actors.some(a=>!a))return()=>{};
  const gloves=keeperGloves(scene,n),crowd=keeperCrowd(),sparks=bursts(scene.root),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  scene.cleanup(()=>{music.stop();crowd.stop();});
  const ballLook=footballMaterial(),shadowLook=flat('#123d29',{opacity:.2}),ringLook=flat('#fff9df',{opacity:.9}),coral=flat('#e68265',{opacity:.9}),teal=flat('#3c9292',{opacity:.9}),gold=flat('#f1bd58',{opacity:.95}),pulseLook=flat('#fff4d5',{opacity:.8});

@@ -10,7 +10,7 @@ import {trackingRecoveryStatus,type RecoveryStatus} from './tracking-recovery-st
 import {HandCursor,menuSelectionView} from './hand-cursor.tsx';
 import { PlayerPicker } from './player-picker.tsx';
 import { crewOf, updateIdentity } from './moon-profile.ts';
-import { castOf } from './character-registry.ts';
+import { castOf, resolveActiveCastId } from './character-registry.ts';
 import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonCardArt } from './moon-catalog.ts';
 import {JabOptions} from './jab-options.tsx';
 import {GoalieOptions} from './goalie-options.tsx';
@@ -452,7 +452,7 @@ function App() {
       })()}
       {screen.at === 'setup' && <PlayerSetup key={`${screen.game.id}-${screen.turn}`} game={screen.game.id} title={`${screen.game.name}${mode==='turns'?` · ${name(screen.turn)}`:''}`} n={n} view={playerView} onView={setPlayerView} onBack={()=>go({at:'brief',game:screen.game,stage:screen.stage,mode:screen.mode})} onReady={()=>go({...screen,at:'play'})} />}
       {screen.at === 'play' && !['slice','keepy','freeze','shapeup'].includes(screen.game.id) && playerView === 'live' && <div className="player-inset"><CameraView game={screen.game.id} n={n} guide compact /><span>You · live tracking</span></div>}
-      {screen.at === 'play' && <div data-game={screen.game.id} inert={trackingLost} className={`moon-game ${screen.game.id==='freeze'&&playerView==='live'?'live-dance':screen.game.id==='smash'?'demolition-stage':''}`}><screen.game.Play key={screen.turn} n={n} stage={screen.stage} mode={screen.mode} team={teamOf(screen.game)} best={bestScore(db.sessions, name(mode === 'turns' ? screen.turn : 0), screen.game.id, screen.stage, scoreVariant(screen.game.id,screen.mode,teamOf(screen.game),n))} onEnd={(scores, notes, details) => finish(screen, scores, notes, details)} /></div>}
+      {screen.at === 'play' && <div data-game={screen.game.id} inert={trackingLost} className={`moon-game ${screen.game.id==='freeze'&&playerView==='live'?'live-dance':screen.game.id==='smash'?'demolition-stage':''}`}><screen.game.Play key={screen.turn} n={n} stage={screen.stage} mode={screen.mode} team={teamOf(screen.game)} best={bestScore(db.sessions, name(mode === 'turns' ? screen.turn : 0), screen.game.id, screen.stage, scoreVariant(screen.game.id,screen.mode,teamOf(screen.game),n))} cast={mode === 'turns' ? [resolveActiveCastId(db.avatars?.[name(screen.turn)])] : slots.map(i => resolveActiveCastId(db.avatars?.[name(i)]))} onEnd={(scores, notes, details) => finish(screen, scores, notes, details)} /></div>}
       {screen.at === 'play' && trackingLost && !paused && <TrackingRecovery game={screen.game.id} n={n} status={recovery} preview={playerView!=='live'||['freeze','shapeup','slice','keepy'].includes(screen.game.id)} onHome={()=>go({at:'home'})}/>}
       {screen.at === 'play' && paused && (
         <div className="pause">

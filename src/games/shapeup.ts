@@ -7,10 +7,12 @@ import {shapeCoach} from '../shape-coach.ts';
 import {shapeupOverlay} from '../shapeup-overlay.ts';
 import {audio,blip,bursts,music,hitSound,sfx,type Game} from '../kit.ts';
 import {applySportJuice,resolveJuiceCue} from '../sport-juice.ts';
+import {castOf,resolveActiveCastId} from '../character-registry.ts';
 import {effects,pace} from '../pace.ts';
-export default async function shapeUp({n,stage,onEnd,hud,scene}:Game){
- let disposed=false;scene.cleanup(()=>{disposed=true;});const [world,actor]=await Promise.all([shapeArena(scene,n),shapeCoach(scene)]);if(disposed||!world||!actor)return()=>{};
- const quest=newShapeQuest(stage,n),coach=shapeupOverlay(n,stage),sparks=bursts(scene.root),prevGroups=Array.from({length:n},()=>[false,false,false]),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,start=audio().currentTime+3;music.start('pose',undefined,.38);
+export default async function shapeUp({n,stage,cast,onEnd,hud,scene}:Game){
+ const castId=resolveActiveCastId(cast?.[0]),coachTitle=castOf(castId).name.toUpperCase();
+ let disposed=false;scene.cleanup(()=>{disposed=true;});const [world,actor]=await Promise.all([shapeArena(scene,n),shapeCoach(scene,castId)]);if(disposed||!world||!actor)return()=>{};
+ const quest=newShapeQuest(stage,n),coach=shapeupOverlay(n,stage,coachTitle),sparks=bursts(scene.root),prevGroups=Array.from({length:n},()=>[false,false,false]),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,start=audio().currentTime+3;music.start('pose',undefined,.38);
  let forced=0,last=-3,lastWall=performance.now(),guard=0,ended=false;
  const reset=()=>{resetShapeHold(quest);guard=performance.now()+150;lastWall=performance.now();};window.addEventListener('keydown',reset,true);window.addEventListener('click',reset,true);
  scene.cleanup(()=>{coach.dispose();music.stop();window.removeEventListener('keydown',reset,true);window.removeEventListener('click',reset,true);delete(window as Window&{__shapeup?:unknown}).__shapeup;delete(window as Window&{advanceTime?:unknown}).advanceTime;});

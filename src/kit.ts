@@ -19,7 +19,8 @@ export const COUNTDOWN = 3;
 // `mode` is one of the game's own modes ('' when it has none). `team`: two players, one shared score (the game must
 // then end with the same score for both). `best`: the score to beat, for this player, game, mode and stage.
 // `notes` handed to onEnd are one short list per player of what stood out ("Best slash: 5 fruit") for the results screen.
-export type GameProps = { n: number; stage: number; mode: string; team: boolean; best: number; onEnd: (scores: number[], notes?: string[][], details?: RoundDetails) => void };
+import type { MoonCharacterId } from './character-registry.ts';
+export type GameProps = { n: number; stage: number; mode: string; team: boolean; best: number; cast?: MoonCharacterId[]; onEnd: (scores: number[], notes?: string[][], details?: RoundDetails) => void };
 export type PauseChange={paused:boolean;reason:'manual'|'tracking'|null};
 export type GameLoop=((dt:number)=>void)&{onPauseChange?:(change:PauseChange)=>void};
 type HudKey = 'clock' | 'big' | 's0' | 's1' | 'h0' | 'h1';

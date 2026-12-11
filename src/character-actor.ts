@@ -13,7 +13,7 @@ import {
   type StandardMaterial,
 } from 'playcanvas';
 import { app, flat, instantiate, node, own, shapes, type Scene } from './engine.ts';
-import { castOf, resolvePlayableModelUrl, type CharacterProfile } from './character-registry.ts';
+import { castOf, resolveActiveCastId, resolvePlayableModelUrl, type CharacterProfile, type MoonCharacterId } from './character-registry.ts';
 import { solveArm, type V3 } from './jab-kinematics.ts';
 
 export type CastClipMode = 'idle' | 'selected_intro' | 'confirm' | 'run' | 'jump' | 'celebrate' | 'recover';
@@ -56,38 +56,9 @@ const CLIP_ALIAS: Record<CastClipMode, string[]> = {
   recover: ['Recover', 'Ready'],
 };
 
-export async function createCastActor(
-  scene: Scene,
-  id: string,
-  opts: { x?: number; y?: number; z?: number; scale?: number } = {},
-): Promise<CastActor | null> {
-  const profile = castOf(id);
-  const modelUrl = resolvePlayableModelUrl(profile.id);
-  if (!modelUrl || !profile.boneMap) return null;
-
-  let disposed = false;
-  scene.cleanup(() => {
-    disposed = true;
-  });
-
-  const [loaded, wool] = await Promise.all([instantiate(modelUrl), woolTexture()]);
-  if (disposed) {
-    loaded.entity.destroy();
-    return null;
-  }
-
-  const model = loaded.entity;
-  const holder = node(scene.root);
-  holder.name = `cast-${profile.id}`;
-  const cx = opts.x ?? 0;
-  const cy = opts.y ?? -2.4;
-  const cz = opts.z ?? 0;
-  const scale = opts.scale ?? 1.25;
-  holder.setLocalPosition(cx, cy, cz);
-  holder.setLocalScale(scale, scale, scale);
-  holder.addChild(model);
-
-  // Subtle woven felt micro-normal + wool texture for matte fabric; preserve shiny eyes & gold metal.
+let fabricAsset: Texture | undefined;
+function feltNormalTexture(): Texture {
+  if (fabricAsset) return fabricAsset;
   const weave = document.createElement('canvas');
   weave.width = weave.height = 128;
   const ctx = weave.getContext('2d')!;
@@ -105,23 +76,27 @@ export async function createCastActor(
     }
   }
   ctx.putImageData(pixels, 0, 0);
-  const fabric = own(
+  fabricAsset = own(
     new Texture(app.graphicsDevice, {
-      name: `${profile.id} felt normal`,
+      name: 'moon-cast-felt-normal',
       mipmaps: true,
       addressU: ADDRESS_REPEAT,
       addressV: ADDRESS_REPEAT,
     }),
   );
-  fabric.setSource(weave);
+  fabricAsset.setSource(weave);
+  return fabricAsset;
+}
 
+export function styleCastMaterials(model: Entity, wool: Texture, castShadows = true) {
+  const fabric = feltNormalTexture();
   for (const rc of model.findComponents('render') as unknown as {
     meshInstances: MeshInstance[];
     castShadows: boolean;
     receiveShadows: boolean;
   }[]) {
-    rc.castShadows = true;
-    rc.receiveShadows = true;
+    rc.castShadows = castShadows;
+    rc.receiveShadows = castShadows;
     for (const mi of rc.meshInstances) {
       const orig = mi.material as StandardMaterial;
       const m = own(orig.clone());
@@ -150,6 +125,49 @@ export async function createCastActor(
       mi.material = m;
     }
   }
+}
+
+export async function loadCastMesh(
+  id?: string,
+  castShadows = true,
+): Promise<{ id: MoonCharacterId; profile: CharacterProfile; model: Entity; asset: Asset }> {
+  const resolvedId = resolveActiveCastId(id);
+  const profile = castOf(resolvedId);
+  const modelUrl = resolvePlayableModelUrl(resolvedId) ?? '/assets/moon/jab/rizzquake.glb';
+  const [loaded, wool] = await Promise.all([instantiate(modelUrl), woolTexture()]);
+  styleCastMaterials(loaded.entity, wool, castShadows);
+  return { id: resolvedId, profile, model: loaded.entity, asset: loaded.asset };
+}
+
+export async function createCastActor(
+  scene: Scene,
+  id: string,
+  opts: { x?: number; y?: number; z?: number; scale?: number } = {},
+): Promise<CastActor | null> {
+  const profile = castOf(id);
+  const modelUrl = resolvePlayableModelUrl(profile.id);
+  if (!modelUrl || !profile.boneMap) return null;
+
+  let disposed = false;
+  scene.cleanup(() => {
+    disposed = true;
+  });
+
+  const { model, asset } = await loadCastMesh(profile.id, true);
+  if (disposed) {
+    model.destroy();
+    return null;
+  }
+
+  const holder = node(scene.root);
+  holder.name = `cast-${profile.id}`;
+  const cx = opts.x ?? 0;
+  const cy = opts.y ?? -2.4;
+  const cz = opts.z ?? 0;
+  const scale = opts.scale ?? 1.25;
+  holder.setLocalPosition(cx, cy, cz);
+  holder.setLocalScale(scale, scale, scale);
+  holder.addChild(model);
 
   const bm = profile.boneMap;
   const spine = model.findByName(bm.spine) as Entity;
@@ -165,7 +183,7 @@ export async function createCastActor(
   const earring = bm.earringL ? (model.findByName(bm.earringL) as Entity | null) : null;
 
   const animations = (
-    (loaded.asset.resource as ContainerResource & { animations?: Asset[] }).animations ?? []
+    (asset.resource as ContainerResource & { animations?: Asset[] }).animations ?? []
   ).map((a) => a.resource as AnimTrack);
   const clipByName = new Map(animations.map((track) => [track.name, track]));
   const clipNames = animations.map((track) => track.name);

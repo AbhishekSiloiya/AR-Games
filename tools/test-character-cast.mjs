@@ -96,8 +96,30 @@ try {
   assert.match(await page.locator('.moon-crew-status').textContent(), /Kip.*Already halfway there/);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('romp.v1')).avatars['Player 1']), 'kip');
 
+  // 3. Verify cast models propagate into real games (Shape Up Sway, Jab Kip, Goalie Sway)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${baseUrl}/tools/shape-proof.html?sim&character=sway`);
+  await page.waitForFunction(() => window.__shapeup?.actor.state().character === 'sway');
+  await page.evaluate(() => window.__shapeup.advance(3500));
+  assert.equal(await page.evaluate(() => !!window.__pc.root.findByName('shape-sway')), true, 'Shape Up loads Sway 3D GLB');
+  assert.match(await page.locator('.shape-coach-caption').textContent(), /SWAY/);
+  await page.screenshot({ path: `${out}/06-shapeup-sway.png` });
+
+  await page.goto(`${baseUrl}/tools/jab-proof.html?character=kip`);
+  await page.waitForFunction(() => window.__jabProof?.state().character === 'kip');
+  await page.evaluate(() => window.__jabProof.setMode('present'));
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => !!window.__app.root.findByName('jab-kip-0')), true, 'Jab loads Kip 3D GLB');
+  await page.screenshot({ path: `${out}/07-jab-kip.png` });
+
+  await page.goto(`${baseUrl}/tools/goalie-proof.html?sim&character=sway`);
+  await page.waitForFunction(() => window.__goalie?.actors?.[0]?.state().character === 'sway');
+  await page.evaluate(() => window.advanceTime(3200));
+  assert.equal(await page.evaluate(() => !!window.__pc.root.findByName('goalie-sway-0')), true, 'Goalie loads Sway 3D GLB');
+  await page.screenshot({ path: `${out}/08-goalie-sway.png` });
+
   assert.deepEqual(errors, []);
-  console.log('PASS character-cast: Rizzquake 9 sockets/GLB, Kip/Sway honest readiness, isolated portraits, Home Quick Crew & Meet-the-Crew picker pass');
+  console.log('PASS character-cast: Rizzquake/Kip/Sway 3D models, sockets, Meet-the-Crew picker & live in-game cast integration pass');
 } catch (err) {
   await page.screenshot({ path: `${out}/failure.png` });
   throw err;

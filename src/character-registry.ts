@@ -276,3 +276,19 @@ export function castOf(id?: string): CharacterProfile {
 export function resolvePlayableModelUrl(id?: string): string | null {
   return castOf(id).modelUrl;
 }
+
+// Resolves a selected profile badge or standalone proof URL parameter to an active playable 3D cast member.
+export function resolveActiveCastId(avatar?: string): MoonCharacterId {
+  if (isCastId(avatar)) return avatar;
+  if (typeof location !== 'undefined') {
+    const param = new URLSearchParams(location.search).get('character') ?? undefined;
+    if (isCastId(param)) return param;
+  }
+  return 'rizzquake';
+}
+
+export function stylePowerColors(id?: string): { primary: string; secondary: string } {
+  if (id === 'kip') return { primary: '#219F9B', secondary: '#E98943' };
+  if (id === 'sway') return { primary: '#EA927C', secondary: '#A58BC4' };
+  return { primary: '#e3b84d', secondary: '#65bda3' };
+}

@@ -13,11 +13,11 @@ import {flat,lit,node,shapes,show} from '../engine.ts';
 import {bursts,hitStop,round,zoneX,swept,music,hitSound,sfx,type Game} from '../kit.ts';
 import {applySportJuice,resolveJuiceCue} from '../sport-juice.ts';
 export const view={position:[0,0,11] as [number,number,number],fov:44.5,near:.1,far:80};
-export default async function jab({n,stage,onEnd,hud,scene}:Game){
+export default async function jab({n,stage,cast,onEnd,hud,scene}:Game){
  const settings=jabSettings(),reach=jabReachFactor(settings.reach);
  const ui=jabCoach(scene,n,stage),states=ui.states;
  const world=jabStage(stage),layout=jabSpace(n);
- const [arena,actors]=await Promise.all([jabArena(scene,stage),Promise.all(Array.from({length:n},(_,p)=>jabActor(scene,p,n)))]);
+ const [arena,actors]=await Promise.all([jabArena(scene,stage),Promise.all(Array.from({length:n},(_,p)=>jabActor(scene,p,n,cast?.[p])))]);
  if(!arena||actors.some(actor=>!actor))return ()=>{};
  const gloves=jabGloves(scene,n),sparks=bursts(scene.root);
  const practiceSeats=Array.from({length:n},newPractice);let practicing=settings.practice,practiceTime=0;

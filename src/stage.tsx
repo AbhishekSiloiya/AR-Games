@@ -19,7 +19,7 @@ export type Playable = FC<GameProps> & { warm: () => void };
 export const play = (load: () => Promise<GameModule>): Playable =>
   Object.assign((props: GameProps) => <Stage {...props} load={load} />, { warm: () => { void import('./engine.ts'); void load(); } });
 
-function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: () => Promise<GameModule> }) {
+function Stage({ n, stage, mode, team, best, cast, onEnd, load }: GameProps & { load: () => Promise<GameModule> }) {
   const engine = useRef<typeof import('./engine.ts') | null>(null), paused = useRef(false);
   const loop=useRef<GameLoop|null>(null),pauseState=useRef<PauseChange>({paused:false,reason:null});
   const els = useRef<Record<string, HTMLElement | null>>({}), shown = useRef<Record<string, string>>({});
@@ -63,7 +63,7 @@ function Stage({ n, stage, mode, team, best, onEnd, load }: GameProps & { load: 
       mountedEngine = engine.current = pc;
       pc.mount(host);
       scene = pc.begin(game.view);
-      const tick = await game.default({ n, stage, mode, team, best, hud, scene, onEnd: (scores, notes, details) => { if (!gone) finish.current(scores, notes, details); }, cleanup: lifetime.add });
+      const tick = await game.default({ n, stage, mode, team, best, cast, hud, scene, onEnd: (scores, notes, details) => { if (!gone) finish.current(scores, notes, details); }, cleanup: lifetime.add });
       if (gone) return;
       loop.current=tick;tick.onPauseChange?.(pauseState.current);
       pc.run(tick, scene);
