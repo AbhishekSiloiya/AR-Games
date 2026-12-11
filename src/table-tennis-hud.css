@@ -1,6 +1,18 @@
-.tt-stage > .hud,
-.tt-stage > .pops {
+.tt-stage > .hud:not(.flash) {
   display: none !important;
+}
+
+.tt-stage > .hud.flash,
+.tt-stage > .pops {
+  z-index: 4;
+}
+
+.tt-stage > .pops span {
+  font-family: var(--moon-display, sans-serif);
+  font-size: clamp(1.35rem, 2.2vw, 2.2rem);
+  letter-spacing: 0.03em;
+  -webkit-text-stroke: 0.36rem rgba(25, 18, 67, 0.94);
+  text-shadow: 0 3px 0 rgba(25, 18, 67, 0.95);
 }
 
 .tt-hud {

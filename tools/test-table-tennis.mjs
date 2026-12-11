@@ -360,8 +360,17 @@ try {
     const { state: s, paddle } = window.__tabletennis;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let sawPower = false;
+    const popTexts = [];
+    let sawStageShake = false;
+    let sawFlashAnim = false;
     for (let i = 0; i < 650; i++) {
       if (s.powerReady || s.powerShotInFlight) sawPower = true;
+      for (const sp of document.querySelectorAll('.tt-stage > .pops span')) {
+        const txt = sp.textContent?.trim();
+        if (txt && !popTexts.includes(txt)) popTexts.push(txt);
+      }
+      if (document.querySelector('.tt-stage')?.getAnimations().length) sawStageShake = true;
+      if (document.querySelector('.tt-stage > .hud.flash')?.getAnimations().length) sawFlashAnim = true;
       if (s.phase === 'tossHold' && s.age >= 0.25) window.__ttFixture.left.y = 0.78;
       else if (s.phase !== 'tossHold') window.__ttFixture.left.y = 0;
       if (s.phase === 'tossFlight' || s.phase === 'toBounce' || s.phase === 'toStrike') {
@@ -375,14 +384,23 @@ try {
       window.__ttPushPose(performance.now());
       if (!window.__tabletennis || document.querySelector('.tt-results')) break;
       window.__tabletennis.advance(32);
+      if (document.querySelector('.tt-stage')?.getAnimations().length) sawStageShake = true;
+      if (document.querySelector('.tt-stage > .hud.flash')?.getAnimations().length) sawFlashAnim = true;
+      for (const sp of document.querySelectorAll('.tt-stage > .pops span')) {
+        const txt = sp.textContent?.trim();
+        if (txt && !popTexts.includes(txt)) popTexts.push(txt);
+      }
       if (!window.__tabletennis || document.querySelector('.tt-results')) break;
       await sleep(10);
     }
-    window.__setChecks = { sawPower, playerPoints: s.playerPoints, opponentPoints: s.opponentPoints, winner: s.matchWinner };
+    window.__setChecks = { sawPower, popTexts, sawStageShake, sawFlashAnim, playerPoints: s.playerPoints, opponentPoints: s.opponentPoints, winner: s.matchWinner };
   });
   await page.waitForSelector('.tt-results', { timeout: 10000 });
   const setChecks = await page.evaluate(() => window.__setChecks);
   assert.ok(setChecks.winner === 'player' && setChecks.playerPoints >= 5, `Player won First-to-5 Set (${JSON.stringify(setChecks)})`);
+  assert.ok(setChecks.popTexts.length > 0, `Table Tennis spawns visible 3D world-space popups (${JSON.stringify(setChecks.popTexts)})`);
+  assert.ok(setChecks.sawStageShake, 'Table Tennis smash/ace hits trigger visible stage shake animation');
+  assert.ok(setChecks.sawFlashAnim, 'Table Tennis heavy hits/aces trigger visible edge flash animation');
   await page.screenshot({ path: `${OUT}/06-results.png` });
 
   // Advance to Stage 2 (vs Momo) via Results -> Next stage -> verify backhand return & Ace cross-court.
@@ -482,7 +500,7 @@ try {
     window.__tabletennis.advance(3300);
     const { state: s, paddle } = window.__tabletennis;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    for (let i = 0; i < 650; i++) {
+    for (let i = 0; i < 950; i++) {
       if (!window.__tabletennis || document.querySelector('.moon-results')) break;
       if (s.phase === 'tossHold' && s.age >= 0.25) window.__ttFixture.left.y = 0.78;
       else if (s.phase !== 'tossHold') window.__ttFixture.left.y = 0;

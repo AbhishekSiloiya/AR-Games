@@ -370,7 +370,7 @@ export default async function tableTennis({
         extra: { points?: number; label?: string; accentHex?: string } = {},
       ) => {
         const cue = resolveJuiceCue(action, {
-          effectsOn: effects.on && !pace.lean,
+          effectsOn: effects.on,
           reducedMotion: reduced,
           streak: state.streak,
           ...extra,

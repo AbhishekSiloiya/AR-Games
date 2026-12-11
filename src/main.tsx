@@ -10,7 +10,7 @@ import {trackingRecoveryStatus,type RecoveryStatus} from './tracking-recovery-st
 import {HandCursor,menuSelectionView} from './hand-cursor.tsx';
 import { PlayerPicker } from './player-picker.tsx';
 import { CREW, crewOf, updateIdentity } from './moon-profile.ts';
-import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonBuddy, moonCardArt } from './moon-catalog.ts';
+import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonCardArt } from './moon-catalog.ts';
 import {JabOptions} from './jab-options.tsx';
 import {GoalieOptions} from './goalie-options.tsx';
 import { PartyOptions } from './party-options.tsx';
@@ -267,10 +267,35 @@ function App() {
   }, [screen,n,paused,trackingLost,playerView]);
 
   const update = (next: typeof db) => { save(next); setDb(next); };
-  const quickCrew = (avatarId: string, idx: number) => {
+  const burstUi = (el: HTMLElement | null, hex: string) => {
+    if (!el || !effects.on || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect();
+    const box = document.createElement('div');
+    box.className = 'moon-ui-sparks';
+    box.style.left = `${r.left + r.width / 2}px`;
+    box.style.top = `${r.top + r.height / 2}px`;
+    for (let i = 0; i < 7; i++) {
+      const sp = document.createElement('i');
+      const ang = (Math.PI * 2 * i) / 7 + Math.random() * 0.4;
+      const dist = 24 + Math.random() * 22;
+      sp.style.background = i % 2 ? hex : '#deff75';
+      sp.animate(
+        [
+          { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+          { transform: `translate(calc(-50% + ${Math.cos(ang) * dist}px), calc(-50% + ${Math.sin(ang) * dist}px)) scale(0.2)`, opacity: 0 },
+        ],
+        { duration: 380, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)', fill: 'forwards' },
+      );
+      box.append(sp);
+    }
+    document.body.append(box);
+    setTimeout(() => box.remove(), 420);
+  };
+  const quickCrew = (avatarId: string, idx: number, target?: HTMLElement | null) => {
     const res = updateIdentity(db, name(0), name(0), avatarId);
     if (!res.ok) return;
     playUiCue('pick', idx);
+    burstUi(target ?? null, crewOf(avatarId).tone);
     update(res.db);
   };
   const go = (s: Screen) => {
@@ -348,7 +373,7 @@ function App() {
     else if (scores.length === 2 && scores[0] === scores[1] && !team && run.game.id!=='freeze') say('its_a_tie');
     else if (rewards.some((r) => r.stars === 3)) say('congratulations');
   };
-  const play=(game:Game,stage:number,gameMode:string)=>{pace.game=game.id;pace.stage=stage;go({at:'setup',game,stage,mode:gameMode,turn:0,scores:[],points:[],rewards:[],notes:[]});};
+  const play=(game:Game,stage:number,gameMode:string)=>{playUiCue('confirm');pace.game=game.id;pace.stage=stage;go({at:'setup',game,stage,mode:gameMode,turn:0,scores:[],points:[],rewards:[],notes:[]});};
 
 
   const slots = mode === 'solo' ? [0] : [0, 1];
@@ -365,18 +390,18 @@ function App() {
           <header className="moon-masthead"><Logo /><span className="moon-eyebrow">MOVE ON / FEEL SOMETHING</span><span className="moon-edition">MOVE TOGETHER. PLAY YOUR WAY.</span></header>
           <div className="moon-welcome">
             <div className="moon-welcome-copy"><p className="moon-eyebrow">SEVEN WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Pick your character, step into full-body motion worlds, and feel every hit, burst, and rally.</p><div className="moon-journey-steps" aria-label="Arcade loop"><span><b>1</b> Pick Crew</span><i>→</i><span><b>2</b> Pick World</span><i>→</i><span><b>3</b> Step In</span><i>→</i><span><b>4</b> Juice Play</span></div><button className="primary giant" onClick={start}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
-            <div className="moon-welcome-art" aria-label="Original artwork for the MOON movement arcade"><img className="moon-cover-main" src={moonArt('freeze')} alt="Freeze club environment" fetchPriority="high" /><img className="moon-cover-slice" src={moonArt('slice')} alt="Slice fruit world" /><img className="moon-cover-goalie" src={moonArt('goalie')} alt="Goalie stadium world" /><img className="moon-cover-tabletennis" src={moonCardArt('tabletennis')} alt="Table Tennis championship hall" /><img className="moon-cover-buddy" src={moonBuddy('freeze')} alt="Rizzquake, your crew anchor" /><span className="moon-art-stamp">MOVE<br />LIKE YOU<br />MEAN IT.</span></div>
+            <div className="moon-welcome-art" aria-label="Original artwork for the MOON movement arcade"><img className="moon-cover-main" src={moonCardArt('freeze')} alt="Freeze dance world with Rizzquake" fetchPriority="high" /><img className="moon-cover-slice" src={moonCardArt('slice')} alt="Slice fruit world" /><img className="moon-cover-goalie" src={moonCardArt('goalie')} alt="Goalie stadium world" /><img className="moon-cover-tabletennis" src={moonCardArt('tabletennis')} alt="Table Tennis championship hall" /><span className="moon-art-stamp">MOVE<br />LIKE YOU<br />MEAN IT.</span></div>
           </div>
           <footer className="moon-start-footer"><span>SLICE / GOALIE / FREEZE / SHAPE UP / JACK ATTACK / JAB / TABLE TENNIS</span><span>REAL MOVES. GOOD ENERGY.</span></footer>
         </div>
       )}
       {screen.at === 'home' && (
         <div className="screen library moon-playroom">
-          <header className="moon-masthead"><Logo /><span className="moon-eyebrow">1 CREW → 2 GAMES → 3 JUICE PLAY</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => go({ at: 'tracking' })}>Tracking</button><button className="ghost" onClick={() => go({ at: 'badges' })}>Badges</button><button className="ghost" onClick={() => go({ at: 'stats' })}>Stats</button></nav></header>
-          <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{n===1&&<div className="moon-quick-crew" role="group" aria-label="Quick crew switch">{CREW.slice(0,4).map((c,idx)=>{const on=crewOf(db.avatars?.[name(0)]).id===c.id;return <button key={c.id} type="button" aria-pressed={on} title={`${c.name} — ${c.tag}`} style={{'--crew-tone':c.tone} as CSSProperties} onClick={()=>quickCrew(c.id,idx)}><img src={c.art} alt="" /><span>{c.name.split(' ')[0]}</span></button>;})}</div>}{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>{playUiCue('tap');setEditingPlayer(i);}} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
+          <header className="moon-masthead"><Logo /><span className="moon-eyebrow">1 CREW → 2 GAMES → 3 JUICE PLAY</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'tracking' }); }}>Tracking</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'badges' }); }}>Badges</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'stats' }); }}>Stats</button></nav></header>
+          <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{n===1&&<div className="moon-quick-crew" role="group" aria-label="Quick crew switch">{CREW.slice(0,4).map((c,idx)=>{const on=crewOf(db.avatars?.[name(0)]).id===c.id;return <button key={c.id} type="button" aria-pressed={on} title={`${c.name} — ${c.tag}`} style={{'--crew-tone':c.tone} as CSSProperties} onClick={e=>quickCrew(c.id,idx,e.currentTarget)}><img src={c.art} alt="" /><span>{c.name.split(' ')[0]}</span></button>;})}</div>}{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>{playUiCue('tap');setEditingPlayer(i);}} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
           <div className="moon-selection-label"><h2>THE MOON SEVEN</h2><span className="moon-crew-status"><b>{crewOf(db.avatars?.[name(0)]).name}</b> · {crewOf(db.avatars?.[name(0)]).tag} · RIGHT HAND TO CHOOSE</span></div>
           <div className="moon-posters">
-            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={()=>{playUiCue('pick',i);go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''});}} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
+            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={e=>{playUiCue('pick',i);burstUi(e.currentTarget,g.tone[0]);go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''});}} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
               <div className="moon-poster-art"><img src={moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
               <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>{g.id==='freeze'?'Five stops · Star Coins':`Stage ${open(g)} / ${STAGES}`}</small></span></div>
             </button>)}
@@ -390,15 +415,15 @@ function App() {
         const { game } = screen, team = teamOf(game), variant = scoreVariant(game.id,screen.mode,team,n), opened = open(game, screen.mode);
         return (
           <div className={`screen moon-brief ${game.id==='freeze'?'moon-party-brief':''}`} data-game={game.id} style={toneOf(game)}>
-            <header className="moon-masthead"><Logo /><span className="moon-eyebrow">THE MOON SEVEN / {game.name}</span><button className="ghost" onClick={() => go({ at: 'home' })}>← Back</button></header>
+            <header className="moon-masthead"><Logo /><span className="moon-eyebrow">THE MOON SEVEN / {game.name}</span><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'home' }); }}>← Back</button></header>
             <div className="brief">
               <div className="moon-brief-art"><img src={moonArt(game.id,screen.stage)} alt={`${game.name} game environment`} /><div><p className="moon-eyebrow">{MOON_CATALOG[game.id].world}</p><h1>{game.name}</h1><p>{MOON_CATALOG[game.id].hook}</p></div><span className="moon-key-art-label">YOUR NEXT ROUND</span></div>
               <div className="col session-brief-content">
                 <div className="moon-how"><p className="moon-eyebrow">THE MOVES / HOW TO PLAY</p>{MOON_CATALOG[game.id].steps.map((step,i)=><p key={step}><span>0{i+1}</span>{step}</p>)}</div>
                 {(game.modes || (n === 2 && game.team && !game.crew)) && (
                   <div className="row session-modes">
-                    {game.modes && <div className="seg">{game.modes.map((m) => <button key={m.id} aria-pressed={screen.mode === m.id} onClick={() => go({ ...screen, mode: m.id, stage: Math.min(screen.stage, open(game, m.id)) })}>{m.name}</button>)}</div>}
-                    {n === 2 && game.team && !game.crew && <div className="seg"><button aria-pressed={coop} onClick={() => setCoop(true)}>🤝 Team</button><button aria-pressed={!coop} onClick={() => setCoop(false)}>⚔️ Versus</button></div>}
+                    {game.modes && <div className="seg">{game.modes.map((m) => <button key={m.id} aria-pressed={screen.mode === m.id} onClick={() => { playUiCue('toggle'); go({ ...screen, mode: m.id, stage: Math.min(screen.stage, open(game, m.id)) }); }}>{m.name}</button>)}</div>}
+                    {n === 2 && game.team && !game.crew && <div className="seg"><button aria-pressed={coop} onClick={() => { playUiCue('toggle'); setCoop(true); }}>🤝 Team</button><button aria-pressed={!coop} onClick={() => { playUiCue('toggle'); setCoop(false); }}>⚔️ Versus</button></div>}
                     <span className="dim">{[game.modes?.find((m) => m.id === screen.mode)?.blurb, n === 2 && game.team ? (team ? 'One shared score: you win or lose together' : 'Highest score wins') : ''].filter(Boolean).join(' · ')}</span>
                   </div>
                 )}
@@ -406,7 +431,7 @@ function App() {
                   {Array.from({ length: game.id==='freeze'?1:STAGES }, (_, k) => k + 1).map((st) => (
                     <span key={st} className="row" style={{ gap: 0 }}>
                       {st > 1 && <span className={st <= opened ? 'link open' : 'link'} />}
-                      <button className="node" aria-pressed={screen.stage === st} disabled={st > opened} onClick={() => go({ ...screen, stage: st })}>
+                      <button className="node" aria-pressed={screen.stage === st} disabled={st > opened} onClick={() => { playUiCue('tap', st - 1); go({ ...screen, stage: st }); }}>
                         {st > opened ? '🔒' : st}
                         {st <= opened && <small><Stars n={bestStars(db.sessions, name(0), game.id, st, variant)} /></small>}
                       </button>
@@ -434,9 +459,9 @@ function App() {
             <h1>Paused</h1>
             <p className="muted">{screen.game.id==='freeze'?'Your coins are kept. Continue here or return to fullscreen.':<>Leave {screen.game.name} and go back to home? This round will not be saved.</>}</p>
             <div className="row" style={{ justifyContent: 'center' }}>
-              <button className="primary" onClick={resume}>Keep playing</button>
-              {screen.game.id==='freeze'&&<button onClick={()=>{void toggleFullscreen(true);resume();}}>Fullscreen &amp; resume</button>}
-              <button onClick={() => { resume(); go({ at: 'home' }); }}>Back to home</button>
+              <button className="primary" onClick={() => { playUiCue('confirm'); resume(); }}>Keep playing</button>
+              {screen.game.id==='freeze'&&<button onClick={()=>{playUiCue('confirm');void toggleFullscreen(true);resume();}}>Fullscreen &amp; resume</button>}
+              <button onClick={() => { playUiCue('tap'); resume(); go({ at: 'home' }); }}>Back to home</button>
             </div>
           </div>
         </div>
@@ -498,7 +523,7 @@ function App() {
           <div className="row session-result-actions" style={{ justifyContent: 'center' }}>
             <button className="primary session-action session-replay" onClick={() => play(screen.game, screen.stage, screen.mode)}><span aria-hidden="true">↻</span>Play again</button>
             {screen.stage < open(screen.game, screen.mode) && <button className="session-action session-next" onClick={() => play(screen.game, screen.stage + 1, screen.mode)}><span aria-hidden="true">★</span>Next stage →</button>}
-            <button className="session-action session-home" onClick={() => go({ at: 'home' })}><span aria-hidden="true">⌂</span>Home</button>
+            <button className="session-action session-home" onClick={() => { playUiCue('tap'); go({ at: 'home' }); }}><span aria-hidden="true">⌂</span>Home</button>
           </div>
         </div>
       )}

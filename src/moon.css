@@ -283,5 +283,7 @@ th,td {padding:10px;}
 .moon-quick-crew button img {width:30px;height:30px;border-radius:50%;object-fit:cover;}
 .moon-quick-crew button[aria-pressed='true'] {border-color:var(--crew-tone,var(--moon-acid));background:var(--moon-card);color:var(--moon-chalk);box-shadow:0 0 0 1px var(--crew-tone,var(--moon-acid));}
 .moon-crew-status b {color:var(--moon-acid);}
+.moon-ui-sparks {position:fixed;width:0;height:0;pointer-events:none;z-index:100;}
+.moon-ui-sparks i {position:absolute;width:9px;height:9px;border-radius:50%;display:block;}
 @media(max-width:1180px){.moon-quick-crew button span {display:none;}.moon-quick-crew button {padding:4px;}}
-@media(max-width:767px){.moon-quick-crew {display:none;}.moon-cover-tabletennis {display:none;}.moon-journey-steps {font-size:10px;gap:5px;padding:6px 10px;}}
+@media(max-width:767px){.moon-quick-crew {gap:4px;}.moon-quick-crew button {min-height:36px;}.moon-quick-crew button img {width:26px;height:26px;}.moon-cover-tabletennis {width:46%;height:32%;left:-4%;top:2%;}.moon-journey-steps {font-size:10px;gap:5px;padding:6px 10px;}}
