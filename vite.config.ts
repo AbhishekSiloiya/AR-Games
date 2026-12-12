@@ -10,6 +10,7 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         tabletennis: resolve(__dirname, 'table-tennis-proof.html'),
         characterProof: resolve(__dirname, 'tools/character-proof.html'),
+        swayArt: resolve(__dirname, 'tools/sway-art.html'),
       },
     },
   },

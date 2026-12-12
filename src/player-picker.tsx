@@ -14,8 +14,7 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
   useEffect(()=>{const d=dialog.current!;d.showModal();return()=>d.close();},[]);
   useEffect(()=>{
     if(tourIndex===null)return;
-    const member=MOON_CAST[tourIndex];
-    if(member){setAvatar(member.id);playUiCue('pick',tourIndex);}
+    playUiCue('pick',tourIndex);
     if(reducedMotion)return;
     const timer=window.setTimeout(()=>{
       if(tourIndex+1<MOON_CAST.length)setTourIndex(tourIndex+1);
@@ -23,8 +22,12 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
     },3200);
     return()=>window.clearTimeout(timer);
   },[tourIndex,reducedMotion]);
-  const selectedCrew=crewOf(avatar);
-  const selectedCast=isCastId(avatar)?castOf(avatar):null;
+  const previewId=tourIndex===null?avatar:MOON_CAST[tourIndex].id;
+  const selectedCrew=crewOf(previewId);
+  const selectedCast=isCastId(previewId)?castOf(previewId):null;
+  const previewArt=tourIndex!==null&&previewId==='sway'&&!reducedMotion
+    ? '/assets/characters/sway/intro-pilot.webp'
+    : selectedCrew.art;
   const pickAvatar=(id:string,idx:number)=>{setTourIndex(null);playUiCue('pick',idx);setAvatar(id);};
   const save=()=>{const result=updateIdentity(db,current,nickname,avatar);if(!result.ok){setError(result.error);return;}playUiCue('confirm');onSave(result.db);onClose();};
   return <dialog ref={dialog} className="moon-player-picker" aria-labelledby="picker-title" onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>e.stopPropagation()}>
@@ -43,7 +46,7 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
       </header>
       <div className="moon-identity-main">
         <figure data-cutout={String(!!selectedCast)} data-tour={String(tourIndex!==null)} style={{'--crew-tone':selectedCrew.tone} as React.CSSProperties}>
-          <img src={selectedCrew.art} alt={selectedCrew.name} />
+          <img src={previewArt} alt={selectedCrew.name} />
           <figcaption>
             <div className="moon-cast-status-row">
               <b>{selectedCrew.name}</b>

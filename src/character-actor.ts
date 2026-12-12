@@ -76,16 +76,20 @@ function feltNormalTexture(): Texture {
     }
   }
   ctx.putImageData(pixels, 0, 0);
-  fabricAsset = own(
-    new Texture(app.graphicsDevice, {
-      name: 'moon-cast-felt-normal',
-      mipmaps: true,
-      addressU: ADDRESS_REPEAT,
-      addressV: ADDRESS_REPEAT,
-    }),
-  );
-  fabricAsset.setSource(weave);
-  return fabricAsset;
+  // This texture is shared by every round on the same graphics device.
+  const texture = new Texture(app.graphicsDevice, {
+    name: 'moon-cast-felt-normal',
+    mipmaps: true,
+    addressU: ADDRESS_REPEAT,
+    addressV: ADDRESS_REPEAT,
+  });
+  texture.setSource(weave);
+  app.once('destroy', () => {
+    texture.destroy();
+    fabricAsset = undefined;
+  });
+  fabricAsset = texture;
+  return texture;
 }
 
 export function styleCastMaterials(model: Entity, wool: Texture, castShadows = true) {
@@ -114,8 +118,10 @@ export function styleCastMaterials(model: Entity, wool: Texture, castShadows = t
         m.gloss = shiny ? 0.65 : 0.08;
         if (!shiny) {
           wool.addressU = wool.addressV = ADDRESS_REPEAT;
-          m.diffuseMap = wool;
-          m.diffuseMapTiling = new Vec2(2, 2);
+          if (!m.diffuseMap) {
+            m.diffuseMap = wool;
+            m.diffuseMapTiling = new Vec2(2, 2);
+          }
           m.normalMap = fabric;
           m.normalMapTiling = new Vec2(8, 8);
           m.bumpiness = 0.11;

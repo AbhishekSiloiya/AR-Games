@@ -230,11 +230,11 @@ export const MOON_CAST: readonly CharacterProfile[] = [
     power: {
       id: 'afterbeat',
       name: 'Afterbeat',
-      detail: 'Warm coral-and-lilac ring lands on confirmed groove highlights — flair only, no timing buff.',
+      detail: 'In Freeze, Sway celebrates your clean hold with a coral-and-lilac ring.',
     },
     palette: { body: '#EA927C', secondary: '#A58BC4', accent: '#F6E4C5' },
     tone: '#f5a898',
-    art: '/assets/characters/sway/portrait.webp',
+    art: '/assets/characters/sway/portrait-pilot.webp',
     turnaroundArt: '/assets/characters/sway/turnaround.webp',
     modelUrl: '/assets/characters/sway/character.glb',
     verifiedClips: ['Idle', 'SelectedIntro', 'Confirm', 'Run', 'Jump', 'Celebrate', 'Recover'],

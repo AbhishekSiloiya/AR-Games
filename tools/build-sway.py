@@ -3,8 +3,10 @@
 Reference: characters/sway/art/turnaround-v1.png & personality-v2.png
 Regenerate with python3 tools/build-sway.py
 """
+import argparse
+import math
 from pathlib import Path
-from gltf_builder import CharacterBuilder, smooth, add, q_euler, qz, qx, qy
+from gltf_builder import CharacterBuilder, smooth, q_euler, qz, qx, qy
 
 b = CharacterBuilder('Sway', 'Sway.Rig')
 
@@ -35,15 +37,16 @@ earring_bone = b.bone('Earring.L', [0.46, 0.28, 0.02], head)
 
 # Materials matching characters/sway/art/personality-v2.png
 coral = b.material('Sway / coral felt', '#EA927C', 0.92)
-coral_cheek = b.material('Sway / soft peach cheek', '#F0A48F', 0.92)
 coral_inner = b.material('Sway / warm coral inner ear', '#DE7C66', 0.94)
-lilac = b.material('Sway / romper & bob lilac', '#A58BC4', 0.90)
-lilac_deep = b.material('Sway / hair wave shadow', '#8B6FB0', 0.92)
+lilac = b.material('Sway / lilac romper', '#9972B7', 0.90)
+hair = b.material('Sway / lilac curl', '#B589CB', 0.92)
+lilac_deep = b.material('Sway / hair wave shadow', '#9568B3', 0.92)
 cream = b.material('Sway / cream sash & shoes', '#F6E4C5', 0.88)
 gold = b.material('Sway / gold clasp & star hoop', '#EBB842', 0.26, 0.84)
 white = b.material('Sway / eye ivory', '#FFF8EC', 0.22)
 iris = b.material('Sway / warm brown iris', '#553018', 0.24)
 black = b.material('Sway / pupil lid & smile', '#1E1719', 0.28)
+mouth = b.material('Sway / warm mouth seam', '#612F2A', 0.80)
 shine = b.material('Sway / eye catchlight', '#FFFFFF', 0.08)
 
 def body_weight(p):
@@ -68,55 +71,71 @@ b.lathe(
     body_weight, 48, 36, texture=0.002,
 )
 
-# Lilac sleeveless short romper + diagonal cream sash + tiny gold shoulder clasp
-b.lathe(
-    lilac,
-    [
-        [1.37, 0.43, 0.32, 0],
-        [1.56, 0.44, 0.33, 0],
-        [1.82, 0.34, 0.27, 0.01],
-        [2.08, 0.35, 0.27, 0.01],
-        [2.32, 0.39, 0.29, 0.01],
-        [2.41, 0.27, 0.23, 0.01],
-        [2.44, 0.01, 0.01, 0],
-    ],
-    body_weight, 44, 24, texture=0.002,
-)
-# Clean fitted shoulder straps flush against torso collarbone
+# The cream panel uses the garment's surface and weights to keep both layers
+# together as the waist bends. Each half meets its strap at the shoulder.
+romper = [
+    [1.35, 0.34, 0.29, 0],
+    [1.56, 0.45, 0.34, 0],
+    [1.82, 0.37, 0.30, 0.01],
+    [2.08, 0.36, 0.29, 0.01],
+    [2.32, 0.41, 0.31, 0.01],
+    [2.41, 0.36, 0.29, 0.01],
+    [2.45, 0.24, 0.23, 0.01],
+]
+b.lathe(lilac, romper, body_weight, 44, 40)
+
+def diagonal_panel(u, v, back=False):
+    f = 1.12 + v * 4.70
+    i = int(f)
+    t = f - i
+    a, c, d, e = romper[i - 1], romper[i], romper[i + 1], romper[min(i + 2, len(romper) - 1)]
+    y, rx, rz, cz = [
+        c[k] + .5 * ((d[k] - a[k]) * t + (2 * a[k] - 5 * c[k] + 4 * d[k] - e[k]) * t*t
+                     + (-a[k] + 3 * c[k] - 3 * d[k] + e[k]) * t*t*t)
+        for k in range(4)
+    ]
+    angle = -.78 + 1.48 * v + (u - .5) * .40
+    z = math.cos(angle) * (rz + .010)
+    return [(rx + .010) * math.sin(angle), y, cz + (-z if back else z)]
+
+b.grid(cream, diagonal_panel, 8, 36, body_weight)
+b.grid(cream, lambda u, v: diagonal_panel(1 - u, v, True), 8, 36, body_weight)
 for sign in (-1, 1):
-    b.tube(lilac, [[sign * 0.21, 2.34, 0.19], [sign * 0.23, 2.49, 0.02], [sign * 0.20, 2.34, -0.19]], 0.055, b.rigid(spine), 10, 12)
-# Cream diagonal front-to-back seam/sash + gold clasp on her left strap (+X)
-b.tube(cream, [[-0.31, 1.82, 0.25], [-0.08, 2.02, 0.29], [0.13, 2.25, 0.26], [0.23, 2.46, 0.05], [0.10, 2.22, -0.24], [-0.26, 1.86, -0.24]], 0.062, b.rigid(spine), 12, 24)
-b.sphere(gold, [0.22, 2.41, 0.22], [0.060, 0.060, 0.030], b.rigid(spine), 14, 10, 0.35)
+    b.tube(lilac, [[sign * .22, 2.37, .23], [sign * .27, 2.53, .10],
+                   [sign * .27, 2.53, -.10], [sign * .22, 2.37, -.22]],
+           .067, body_weight, 16, 20, True, squeeze=.73)
+b.sphere(gold, [0.23, 2.43, 0.23], [0.067, 0.055, 0.024], body_weight, 14, 10, 0.35)
 
 # Softly heart-shaped head + subtle warm-peach cheek glow + integrated coral nose
 b.lathe(
     coral,
     [
         [2.76, 0.08, 0.08, 0],
-        [2.88, 0.34, 0.32, 0.02],
-        [3.04, 0.48, 0.43, 0.03],
-        [3.24, 0.50, 0.45, 0.02],
-        [3.44, 0.45, 0.41, 0],
+        [2.88, 0.33, 0.32, 0.045],
+        [3.04, 0.51, 0.455, 0.035],
+        [3.24, 0.52, 0.45, 0.02],
+        [3.44, 0.47, 0.41, 0],
         [3.60, 0.30, 0.28, -0.02],
         [3.66, 0.01, 0.01, 0],
     ],
     b.rigid(head), 48, 32, texture=0.002,
 )
-for sign in (-1, 1):
-    b.sphere(coral_cheek, [sign * 0.22, 3.04, 0.34], [0.14, 0.10, 0.10], b.rigid(head), 18, 12)
-b.sphere(coral_inner, [0.0, 3.09, 0.455], [0.075, 0.062, 0.075], b.rigid(head), 20, 14)
+b.sphere(coral, [0.0, 3.075, 0.474], [0.072, 0.045, 0.059], b.rigid(head), 20, 14)
 
 # Eyes, warm lashes/rims, arched eyebrow, crooked smiling dimple mouth
 for idx, sign in enumerate((-1, 1)):
     ex = sign * 0.21
-    b.sphere(coral_inner, [ex, 3.18, 0.34], [0.165, 0.145, 0.10], b.rigid(head), 22, 16, sign * -0.14)
-    b.sphere(white, [ex, 3.18, 0.365], [0.15, 0.125, 0.09], b.rigid(eye_bones[idx]), 28, 18, sign * -0.12)
-    b.sphere(iris, [ex - sign * 0.01, 3.175, 0.435], [0.088, 0.095, 0.04], b.rigid(eye_bones[idx]), 22, 16)
-    b.sphere(black, [ex - sign * 0.01, 3.175, 0.466], [0.052, 0.06, 0.024], b.rigid(eye_bones[idx]), 18, 12)
-    b.sphere(shine, [ex - 0.028, 3.215, 0.482], [0.026, 0.028, 0.012], b.rigid(eye_bones[idx]), 12, 8)
-    # Upper eye rim
-    b.tube(black, [[ex - sign * 0.14, 3.21, 0.40], [ex, 3.29, 0.425], [ex + sign * 0.13, 3.23, 0.38]], 0.018, b.rigid(eye_bones[idx]), 8, 14)
+    pupil_y = 3.175 + idx * .012
+    eyelid = .080 + idx * .017
+    anchor = b.rigid(eye_bones[idx])
+    b.sphere(white, [ex, pupil_y, .402], [.162, eyelid, .097], anchor, 32, 20, sign * .16)
+    b.sphere(iris, [ex + .018, pupil_y, .477], [.075, eyelid * .88, .032], anchor, 24, 16)
+    b.sphere(black, [ex + .021, pupil_y, .503], [.043, eyelid * .62, .018], anchor, 20, 12)
+    b.sphere(shine, [ex - .006, pupil_y + .030, .519], [.020, .019, .010], anchor, 12, 8)
+    b.tube(black, [[ex - sign * .148, pupil_y + .015, .441],
+                   [ex - sign * .061, pupil_y + eyelid * .86, .468],
+                   [ex + sign * .065, pupil_y + eyelid * .96, .467],
+                   [ex + sign * .161, pupil_y + .042, .411]], .022, anchor, 10, 22, True)
     # Left brow slightly higher & arched for cheeky confidence
     arch = 0.045 if sign == 1 else 0.0
     b.tube(black, [[ex - sign * 0.12, 3.39 + arch, 0.37], [ex, 3.45 + arch, 0.39], [ex + sign * 0.11, 3.41 + arch * 0.4, 0.35]], 0.026, b.rigid(brow_bones[idx]), 8, 14)
@@ -125,34 +144,47 @@ for idx, sign in enumerate((-1, 1)):
     b.sphere(coral_inner, [sign * 0.51, 3.15, 0.065], [0.055, 0.085, 0.035], b.rigid(head), 14, 10, sign * -0.25)
 
 # Crooked grin + subtle cheek dimple
-b.tube(black, [[-0.18, 2.93, 0.38], [-0.07, 2.89, 0.42], [0.06, 2.895, 0.42], [0.21, 2.97, 0.37]], 0.016, b.rigid(smile_bone), 8, 22)
+b.tube(mouth, [[-.20, 2.971, .405], [-.104, 2.938, .453], [.025, 2.933, .458],
+               [.127, 2.955, .444], [.234, 3.008, .417]], .022, b.rigid(smile_bone), 10, 26, True)
 
 # Single gold hoop + cream star charm on HER LEFT ear (+X, bound to Earring.L!)
-b.torus(gold, [0.47, 2.99, 0.02], 0.075, 0.020, b.rigid(earring_bone), axis='x', nu=22, nv=10)
+b.torus(gold, [0.51, 3.01, 0.094], 0.073, 0.017, b.rigid(earring_bone), axis='z', nu=26, nv=12)
 for k in range(5):
     ang = k * 2 * 3.14159 / 5
-    import math
     sx, sy = math.sin(ang) * 0.048, math.cos(ang) * 0.048
-    b.sphere(cream, [0.47 + sx * 0.25, 2.88 + sy, 0.02 + sx * 0.9], [0.026, 0.030, 0.026], b.rigid(earring_bone), 10, 8)
-b.sphere(cream, [0.47, 2.88, 0.02], [0.042, 0.042, 0.032], b.rigid(earring_bone), 14, 10)
+    b.sphere(cream, [0.52 + sx, 2.883 + sy, .104], [0.023, 0.025, 0.020], b.rigid(earring_bone), 10, 8)
+b.sphere(cream, [0.52, 2.883, .104], [0.041, 0.040, 0.025], b.rigid(earring_bone), 16, 12)
 
 # Sculpted asymmetric lilac S-curve bob: sweeping wave over screen-left (-X), exposing left ear (+X)
-b.sphere(lilac, [-0.05, 3.55, -0.02], [0.54, 0.28, 0.48], b.rigid(head), 32, 20, 0.12, texture=0.002)
-# Flowing sweeping front wave & tucked curl on -X
-b.tube(lilac, [[-0.08, 3.69, 0.16], [-0.36, 3.58, 0.24], [-0.52, 3.30, 0.18], [-0.46, 3.00, 0.12], [-0.26, 2.94, 0.10]], 0.21, b.rigid(head), 16, 22)
-b.tube(lilac_deep, [[-0.20, 3.64, -0.10], [-0.48, 3.44, -0.18], [-0.50, 3.06, -0.16], [-0.32, 2.90, -0.10]], 0.22, b.rigid(head), 14, 18)
-# Back bob volume
-for bx, bz, rad in [(-0.22, -0.34, 0.24), (0.04, -0.37, 0.24), (0.28, -0.30, 0.22)]:
-    b.sphere(lilac, [bx, 3.24, bz], [rad, 0.36, rad], b.rigid(head), 20, 14)
-    b.sphere(lilac_deep, [bx * 1.1, 2.94, bz * 0.95], [rad * 0.88, 0.18, rad * 0.88], b.rigid(head), 16, 12)
-# Smaller tucked wave behind right side (+X), stopping cleanly behind the exposed left ear
-b.tube(lilac, [[0.14, 3.63, 0.10], [0.36, 3.52, -0.08], [0.42, 3.24, -0.22], [0.30, 2.96, -0.22]], 0.16, b.rigid(head), 14, 16)
+head_weight = b.rigid(head)
+b.sphere(hair, [-.04, 3.35, -.195], [.57, .55, .395], head_weight, 30, 24, .03)
+b.sphere(hair, [.22, 3.57, -.11], [.35, .25, .34], head_weight, 26, 20, -.25)
+for bx, tip_x, tip_y in [(-.43, -.62, 3.17), (-.23, -.49, 2.96), (.01, -.16, 2.82),
+                          (.23, .19, 2.83), (.44, .39, 2.92)]:
+    b.tube(hair, [[bx * .40, 3.81, -.08], [bx, 3.49, -.48],
+                  [bx * 1.14, 3.10, -.43], [tip_x, tip_y, -.27]],
+           .18, head_weight, 16, 24, True)
+# Main S-wave runs in front of the crown and ends outside the cheek.
+b.tube(hair, [[.29, 3.58, .22], [.15, 3.776, .24], [-.14, 3.776, .36],
+              [-.36, 3.58, .42], [-.47, 3.32, .38], [-.64, 3.22, .28],
+              [-.74, 3.33, .19]], .184, head_weight, 22, 40, True)
+b.tube(lilac_deep, [[-.39, 3.46, .18], [-.57, 3.24, .13], [-.61, 3.012, .09],
+                    [-.49, 2.895, .22], [-.33, 2.955, .29], [-.32, 3.070, .25]],
+       .142, head_weight, 16, 30, True)
+b.tube(hair, [[-.46, 3.31, .19], [-.56, 3.117, .23], [-.55, 2.976, .25],
+              [-.437, 2.93, .29], [-.337, 3.045, .27]], .10, head_weight, 14, 26, True)
 
 # Expressive arms + palm + fingers along +-X bind pose (for universal IK compatibility)
 for side, (ua, la, ha) in enumerate(arms):
     sign = -1 if side == 0 else 1
     w = b.limb_weight((ua, la, ha), 0)
-    b.tube(coral, [[sign * 0.34, 2.46, 0], [sign * 0.68, 2.46, 0.01], [sign * 1.00, 2.46, 0.02], [sign * 1.32, 2.46, 0.02], [sign * 1.56, 2.46, 0.02]], 0.115, w, 14, 26)
+    def arm_weight(p):
+        shoulder = 1.0 - smooth(.32, .52, abs(p[0]))
+        return [(spine, shoulder)] + [(j, amount * (1 - shoulder)) for j, amount in w(p)]
+    b.tube(coral, [[sign * .24, 2.45, 0], [sign * .42, 2.46, 0],
+                   [sign * .68, 2.46, .01], [sign * 1.00, 2.46, .02],
+                   [sign * 1.32, 2.46, .02], [sign * 1.58, 2.46, .02]],
+           .125, arm_weight, 16, 28)
     # Palm + thumb + 4 soft felt fingers
     b.sphere(coral, [sign * 1.66, 2.46, 0.02], [0.14, 0.15, 0.09], b.rigid(ha), 20, 14)
     b.sphere(coral, [sign * 1.60, 2.34, 0.09], [0.06, 0.11, 0.06], b.rigid(ha), 14, 10, sign * 0.35)
@@ -165,11 +197,17 @@ for side, (th, sh, ft) in enumerate(legs):
     x = sign * 0.24
     w = b.limb_weight((th, sh, ft), 1)
     # Lilac romper shorts thigh sleeve
-    b.lathe(lilac, [[1.15, 0.21, 0.22, 0], [1.22, 0.23, 0.24, 0], [1.46, 0.22, 0.24, 0]], b.rigid(th), 26, 12, offset=(x, 0, 0))
-    # Coral legs from hip (1.42) to ankle (0.16)
-    b.tube(coral, [[x, 0.16, 0.05], [x, 0.45, 0.02], [x, 0.78, 0.01], [x, 1.15, 0], [x, 1.40, 0]], 0.145, w, 16, 24)
+    b.lathe(lilac, [[1.155, .179, .205, .018], [1.185, .193, .22, .014],
+                   [1.23, .211, .245, .007], [1.38, .213, .27, 0],
+                   [1.48, .180, .25, 0], [1.58, .11, .14, 0]],
+            b.rigid(th), 30, 22, offset=(x, 0, 0))
+    b.lathe(coral, [[.15, .139, .133, .050], [.29, .115, .115, .029],
+                   [.49, .131, .140, .010], [.75, .134, .134, .020],
+                   [.88, .139, .146, .025], [1.09, .165, .179, .021],
+                   [1.26, .181, .193, .005], [1.43, .161, .175, 0]],
+            w, 28, 28, offset=(x, 0, 0))
     # Rounded cream shoe + sole grounded flush at y=0
-    b.sphere(cream, [x, 0.10, 0.12], [0.17, 0.10, 0.27], b.rigid(ft), 24, 16, texture=0.002)
+    b.sphere(cream, [x, 0.114, 0.145], [0.199, 0.114, 0.292], b.rigid(ft), 28, 20, texture=0.002)
 
 # Starter animations matching characters/sway/movements.json (plus shared Ready/Celebrate compatibility)
 b.animation('Idle', 2.4, [
@@ -241,8 +279,11 @@ b.animation('Recover', 0.75, [
     (arms[1][0], 'rotation', [qz(v) for v in [-45, -52, -58, -60, -62]]),
 ])
 
+parser = argparse.ArgumentParser(description="Export Sway's rigged model")
+parser.add_argument('--review-output', type=Path, help='Export to a separate path for review')
+review_output = parser.parse_args().review_output
 root_dir = Path(__file__).resolve().parents[1]
-b.export_glb([
+b.export_glb([review_output] if review_output else [
     root_dir / 'public/assets/characters/sway/character.glb',
     root_dir / 'characters/sway/model/character.glb',
 ])

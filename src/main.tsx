@@ -378,6 +378,8 @@ function App() {
 
 
   const slots = mode === 'solo' ? [0] : [0, 1];
+  const swayInFreeze = (mode === 'together' ? slots : [0]).some(i => db.avatars?.[name(i)] === 'sway');
+  const swayFreezePoster = '/assets/moon/cards/freeze-sway-pilot.webp';
   const clash = slots.length === 2 && who[0] === who[1];
   // A stage is open if any of the people about to play has opened it.
   const open = (game: Game, gameMode = '') => game.id==='freeze'?1:Math.max(...slots.map((i) => unlockedStage(db.sessions, name(i), game.id, scoreVariant(game.id,gameMode,teamOf(game),n))));
@@ -403,7 +405,7 @@ function App() {
           <div className="moon-selection-label"><h2>THE MOON SEVEN</h2><span className="moon-crew-status"><b>{crewOf(db.avatars?.[name(0)]).name}</b> · {crewOf(db.avatars?.[name(0)]).tag} · RIGHT HAND TO CHOOSE</span></div>
           <div className="moon-posters">
             {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={e=>{playUiCue('pick',i);burstUi(e.currentTarget,g.tone[0]);go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''});}} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
-              <div className="moon-poster-art"><img src={moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
+              <div className="moon-poster-art"><img src={g.id==='freeze'&&swayInFreeze?swayFreezePoster:moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
               <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>{g.id==='freeze'?'Five stops · Star Coins':`Stage ${open(g)} / ${STAGES}`}</small></span></div>
             </button>)}
           </div>
@@ -418,7 +420,7 @@ function App() {
           <div className={`screen moon-brief ${game.id==='freeze'?'moon-party-brief':''}`} data-game={game.id} style={toneOf(game)}>
             <header className="moon-masthead"><Logo /><span className="moon-eyebrow">THE MOON SEVEN / {game.name}</span><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'home' }); }}>← Back</button></header>
             <div className="brief">
-              <div className="moon-brief-art"><img src={moonArt(game.id,screen.stage)} alt={`${game.name} game environment`} /><div><p className="moon-eyebrow">{MOON_CATALOG[game.id].world}</p><h1>{game.name}</h1><p>{MOON_CATALOG[game.id].hook}</p></div><span className="moon-key-art-label">YOUR NEXT ROUND</span></div>
+              <div className="moon-brief-art"><img src={game.id==='freeze'&&swayInFreeze?swayFreezePoster:moonArt(game.id,screen.stage)} alt={`${game.name} game environment`} /><div><p className="moon-eyebrow">{MOON_CATALOG[game.id].world}</p><h1>{game.name}</h1><p>{game.id==='freeze'&&swayInFreeze?'Dance with Sway. Hold still when the music stops.':MOON_CATALOG[game.id].hook}</p></div><span className="moon-key-art-label">YOUR NEXT ROUND</span></div>
               <div className="col session-brief-content">
                 <div className="moon-how"><p className="moon-eyebrow">THE MOVES / HOW TO PLAY</p>{MOON_CATALOG[game.id].steps.map((step,i)=><p key={step}><span>0{i+1}</span>{step}</p>)}</div>
                 {(game.modes || (n === 2 && game.team && !game.crew)) && (
