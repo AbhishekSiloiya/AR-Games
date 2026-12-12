@@ -15,11 +15,11 @@ export const Shell = createContext<PauseChange&{pause:()=>void}>({ paused: false
 
 // The shell mounts a game as a component; its code and models are only fetched when it is first played.
 // `warm()` starts fetching both ahead of time (the shell calls it on the briefing screen), so "Play" never waits on the network.
-export type Playable = FC<GameProps> & { warm: () => void };
+export type Playable = FC<GameProps & { gameId?: string }> & { warm: () => void };
 export const play = (load: () => Promise<GameModule>): Playable =>
-  Object.assign((props: GameProps) => <Stage {...props} load={load} />, { warm: () => { void import('./engine.ts'); void load(); } });
+  Object.assign((props: GameProps & { gameId?: string }) => <Stage {...props} load={load} />, { warm: () => { void import('./engine.ts'); void load(); } });
 
-function Stage({ n, stage, mode, team, best, cast, onEnd, load }: GameProps & { load: () => Promise<GameModule> }) {
+function Stage({ gameId, n, stage, mode, team, best, cast, onEnd, load }: GameProps & { gameId?: string; load: () => Promise<GameModule> }) {
   const engine = useRef<typeof import('./engine.ts') | null>(null), paused = useRef(false);
   const loop=useRef<GameLoop|null>(null),pauseState=useRef<PauseChange>({paused:false,reason:null});
   const els = useRef<Record<string, HTMLElement | null>>({}), shown = useRef<Record<string, string>>({});
@@ -52,7 +52,17 @@ function Stage({ n, stage, mode, team, best, cast, onEnd, load }: GameProps & { 
   finish.current = onEnd;
   useEffect(() => { paused.current = shell.paused;pauseState.current={paused:shell.paused,reason:shell.reason};loop.current?.onPauseChange?.(pauseState.current);engine.current?.pause(shell.paused); }, [shell.paused,shell.reason]);
   useEffect(() => {
-    let gone = false;
+    let gone = false, started = false, finished = false;
+    const live = location.origin === 'https://ar-games-gamma.vercel.app';
+    const round = live ? crypto.randomUUID() : '';
+    const log = (event: 'started' | 'finished' | 'exited' | 'startup_failed') => {
+      if (!live || !gameId) return;
+      const input = new URLSearchParams(location.search).has('sim') ? 'simulator' : 'camera';
+      void fetch('/api/game-log', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ event, game: gameId, cast, input, round }),
+      }).catch(() => {});
+    };
     const lifetime = roundLifetime();
     let mountedEngine: typeof import('./engine.ts') | null = null, scene: import('./engine.ts').Scene | null = null;
     const host = els.current.stage!;
@@ -63,13 +73,15 @@ function Stage({ n, stage, mode, team, best, cast, onEnd, load }: GameProps & { 
       mountedEngine = engine.current = pc;
       pc.mount(host);
       scene = pc.begin(game.view);
-      const tick = await game.default({ n, stage, mode, team, best, cast, hud, scene, onEnd: (scores, notes, details) => { if (!gone) finish.current(scores, notes, details); }, cleanup: lifetime.add });
+      const tick = await game.default({ n, stage, mode, team, best, cast, hud, scene, onEnd: (scores, notes, details) => { if (!gone && !finished) { finished = true; log('finished'); finish.current(scores, notes, details); } }, cleanup: lifetime.add });
       if (gone) return;
       loop.current=tick;tick.onPauseChange?.(pauseState.current);
       pc.run(tick, scene);
       pc.pause(paused.current);
-    })().catch((err) => console.error('game failed to start', err));
+      started = true; log('started');
+    })().catch((err) => { if (!gone) log('startup_failed'); console.error('game failed to start', err); });
     return () => {
+      if (started && !finished) log('exited');
       gone = true;loop.current=null; hudActive.current = false; clearTimeout(bannerTimer.current);
       host.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
       music.stop(); lifetime.close();
