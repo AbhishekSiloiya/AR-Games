@@ -310,8 +310,26 @@ function App() {
   // Tracker settings live in localStorage and are read when the tracker starts, so changing one restarts the app.
   const setTracker = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } location.reload(); };
   const toggleFx = () => { playUiCue('toggle'); effects.on = !fx; setFx(!fx); try { localStorage.setItem('romp.fx', fx ? 'off' : 'on'); } catch { /* private mode */ } };
-  const start = async () => {
+  useEffect(() => {
+    if (screen.at === 'play') return;
+    let lastButton: HTMLButtonElement | null = null;
+    const onOver = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const btn = (e.target as HTMLElement | null)?.closest('button') as HTMLButtonElement | null;
+      if (!btn || btn.disabled || btn === lastButton) return;
+      lastButton = btn;
+      playUiCue('hover');
+    };
+    const onOut = (e: PointerEvent) => {
+      if (lastButton && !(e.relatedTarget instanceof Node && lastButton.contains(e.relatedTarget))) lastButton = null;
+    };
+    document.addEventListener('pointerover', onOver);
+    document.addEventListener('pointerout', onOut);
+    return () => { document.removeEventListener('pointerover', onOver); document.removeEventListener('pointerout', onOut); };
+  }, [screen.at]);
+  const start = async (target?: HTMLElement | null) => {
     playUiCue('confirm');
+    burstUi(target ?? null, '#deff75');
     // Fullscreen first: it needs the tap's user-activation, which is gone once the camera prompt and model load finish.
     try { void document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not supported — play windowed */ }
     void setAudioPaused(false); // same reason: games are later started by a hand-dwell, which is not a user gesture
@@ -374,7 +392,7 @@ function App() {
     else if (scores.length === 2 && scores[0] === scores[1] && !team && run.game.id!=='freeze') say('its_a_tie');
     else if (rewards.some((r) => r.stars === 3)) say('congratulations');
   };
-  const play=(game:Game,stage:number,gameMode:string)=>{playUiCue('confirm');pace.game=game.id;pace.stage=stage;go({at:'setup',game,stage,mode:gameMode,turn:0,scores:[],points:[],rewards:[],notes:[]});};
+  const play=(game:Game,stage:number,gameMode:string,target?:HTMLElement|null)=>{playUiCue('confirm');burstUi(target??null,game.tone[0]);pace.game=game.id;pace.stage=stage;go({at:'setup',game,stage,mode:gameMode,turn:0,scores:[],points:[],rewards:[],notes:[]});};
 
 
   const slots = mode === 'solo' ? [0] : [0, 1];
@@ -392,7 +410,7 @@ function App() {
         <div className="screen moon-start">
           <header className="moon-masthead"><Logo /><span className="moon-eyebrow">MOVE ON / FEEL SOMETHING</span><span className="moon-edition">MOVE TOGETHER. PLAY YOUR WAY.</span></header>
           <div className="moon-welcome">
-            <div className="moon-welcome-copy"><p className="moon-eyebrow">SEVEN WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Pick your character, step into full-body motion worlds, and feel every hit, burst, and rally.</p><div className="moon-journey-steps" aria-label="Arcade loop"><span><b>1</b> Pick Crew</span><i>→</i><span><b>2</b> Pick World</span><i>→</i><span><b>3</b> Step In</span><i>→</i><span><b>4</b> Juice Play</span></div><button className="primary giant" onClick={start}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
+            <div className="moon-welcome-copy"><p className="moon-eyebrow">SEVEN WORLDS. ONE YOU.</p><h1>YOUR BODY.<br /><span>THE CONTROLLER.</span></h1><p className="moon-intro">Pick your character, step into full-body motion worlds, and feel every hit, burst, and rally.</p><div className="moon-journey-steps" aria-label="Arcade loop"><span><b>1</b> Pick Crew</span><i>→</i><span><b>2</b> Pick World</span><i>→</i><span><b>3</b> Step In</span><i>→</i><span><b>4</b> Juice Play</span></div><button className="primary giant" onClick={(e) => start(e.currentTarget)}>Start <span aria-hidden="true">↗</span></button><p className="moon-camera-note">Camera on. Step back. Make your move.<br />Play on your Mac or tablet · no controller needed</p>{error && <p className="error">{error}</p>}</div>
             <div className="moon-welcome-art" aria-label="Original artwork for the MOON movement arcade"><img className="moon-cover-main" src={moonCardArt('freeze')} alt="Freeze dance world with Rizzquake" fetchPriority="high" /><img className="moon-cover-slice" src={moonCardArt('slice')} alt="Slice fruit world" /><img className="moon-cover-goalie" src={moonCardArt('goalie')} alt="Goalie stadium world" /><img className="moon-cover-tabletennis" src={moonCardArt('tabletennis')} alt="Table Tennis championship hall" /><span className="moon-art-stamp">MOVE<br />LIKE YOU<br />MEAN IT.</span></div>
           </div>
           <footer className="moon-start-footer"><span>SLICE / GOALIE / FREEZE / SHAPE UP / JACK ATTACK / JAB / TABLE TENNIS</span><span>REAL MOVES. GOOD ENERGY.</span></footer>
@@ -446,7 +464,7 @@ function App() {
                   <span className="dim">{game.id==='freeze'?'Five stops · Star Coins per player':'Two stars open the next stage'} · best here {bestScore(db.sessions, name(0), game.id, screen.stage, variant)}</span>
                 </div>
                 </section>
-                <div className="moon-launch"><button className="primary giant" onClick={() => play(game, Math.min(screen.stage, opened), screen.mode)}>Play</button>{['freeze','jab','goalie','tabletennis'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}{game.id==='tabletennis'&&<TableTennisOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
+                <div className="moon-launch"><button className="primary giant" onClick={(e) => play(game, Math.min(screen.stage, opened), screen.mode, e.currentTarget)}>Play</button>{['freeze','jab','goalie','tabletennis'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}{game.id==='tabletennis'&&<TableTennisOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
               </div>
             </div>
           </div>

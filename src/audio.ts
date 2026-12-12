@@ -224,11 +224,18 @@ function scheduleClub(step:number,at:number,length:number,level:number,root:numb
   if(note.lead!==null)clubVoice(root+12+chord[0]+note.lead,at,length*.8,.055,'lead');
 }
 
-/** Lightweight sound feedback for menu taps, character selection, and setting toggles ("a sound for every action"). */
-export function playUiCue(kind: 'tap' | 'pick' | 'confirm' | 'toggle' = 'tap', pitchStep = 0) {
+let lastHoverCueAt = -Infinity;
+
+/** Lightweight sound feedback for menu taps, hover ticks, character selection, and setting toggles ("a sound for every action"). */
+export function playUiCue(kind: 'tap' | 'pick' | 'confirm' | 'toggle' | 'hover' = 'tap', pitchStep = 0) {
   try {
     const rate = Math.max(0.8, Math.min(1.5, 1 + pitchStep * 0.08));
-    if (kind === 'confirm') {
+    if (kind === 'hover') {
+      const now = performance.now();
+      if (now - lastHoverCueAt < 70) return;
+      lastHoverCueAt = now;
+      sfx('tick', { vol: 0.14, rate: 1.25 * rate, jitter: 0.04 }) || blip(820 * rate, 0.025, 'sine', undefined, 0.035);
+    } else if (kind === 'confirm') {
       sfx('confirmation', { vol: 0.4, rate, jitter: 0.03 }) || blip(780 * rate, 0.1, 'triangle', undefined, 0.12);
     } else if (kind === 'pick') {
       sfx('select', { vol: 0.42, rate: 1.05 * rate, jitter: 0.04 }) || blip(660 * rate, 0.08, 'triangle', undefined, 0.12);
