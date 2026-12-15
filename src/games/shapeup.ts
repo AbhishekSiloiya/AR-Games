@@ -50,7 +50,7 @@ export default async function shapeUp({n,stage,cast,onEnd,hud,scene}:Game){
   });
   sparks.update(Math.min(.05,dt));
   if(quest.done){ended=true;music.stop();onEnd(quest.seats.map((s,p)=>s.score+speedEarned[p]),quest.seats.map((s,p)=>[`Stage ${stage} · ${quest.stageName}`,`${shapeRank(s.stars).medal} · ${shapeRank(s.stars).rank}`,`${s.stars}/24 pose stars`,`${s.path.filter(v=>v>=2).length}/8 poses matched`,`Best chain ×${s.bestCombo}`,...(speedEarned[p]>0?[`Speed bonus +${speedEarned[p]}`]:[])]));return;}
-  const motion=effects.on&&!pace.lean&&!reduced;music.intensity(quest.phase==='match'?.42:.18);actor.update(quest.phase==='countdown'?SHAPE_STAND:quest.poses[Math.min(quest.poses.length-1,quest.index+(quest.phase==='rest'?1:0))][1],Math.min(.05,dt),t,quest.serial,motion);world.update(guidance.map(s=>s.groups),valid,quest.seats.map(s=>s.locked),target,quest.phase!=='countdown');coach.update(quest,quest.poses[quest.index][0],guidance,valid,motion,speedLabels,speedEarned);hud('clock',String(Math.ceil(quest.remaining)));
+  const motion=effects.on&&!pace.lean&&!reduced;music.intensity(quest.phase==='match'?.42:.18);actor.update(quest.phase==='countdown'?SHAPE_STAND:quest.poses[Math.min(quest.poses.length-1,quest.index+(quest.phase==='rest'?1:0))][1],Math.min(.05,dt),t,quest.serial,motion);world.update(guidance.map(s=>s.groups),valid,quest.seats.map(s=>s.locked),target,quest.phase!=='countdown',motion?Math.max(0,t):0);coach.update(quest,quest.poses[quest.index][0],guidance,valid,motion,speedLabels,speedEarned);hud('clock',String(Math.ceil(quest.remaining)));
  };
  return update;
 }
