@@ -1,36 +1,36 @@
 import {shapeSeat,stepShape,type ShapePhase,type ShapeSeat} from './shapeup-rules.ts';
 const D=Math.PI/180,LEGS=[-95,-90,-85,-90];
 export const SHAPE_POSES:[string,number[]][]=([
- ['Arms out',[180,180,0,0,...LEGS]],['Reach for the sky',[135,135,45,45,...LEGS]],
- ['Goalposts',[180,90,0,90,...LEGS]],['Hands high',[100,95,80,85,...LEGS]],
- ['One high. One wide.',[100,95,0,0,...LEGS]],['Switch sides',[180,180,80,85,...LEGS]],
- ['Make a star',[150,150,30,30,-120,-115,-60,-65]],['Go diagonal',[135,135,-45,-45,...LEGS]],
+ ['T-Pose Wings',[180,180,0,0,...LEGS]],['Touchdown!',[135,135,45,45,...LEGS]],
+ ['Strongman Flex',[180,90,0,90,...LEGS]],['Reach Skyward',[100,95,80,85,...LEGS]],
+ ['Left Wing High',[100,95,0,0,...LEGS]],['Right Wing High',[180,180,80,85,...LEGS]],
+ ['Super Star',[150,150,30,30,-120,-115,-60,-65]],['Power X',[135,135,-45,-45,...LEGS]],
 ] as [string,number[]][]).map(([name,pose])=>[name,pose.map(a=>a*D)]);
 export type ShapePose=[string,number[]];
 const pose=(name:string,angles:number[]):ShapePose=>[name,angles.map(a=>a*D)];
-const straight=[-95,-90,-85,-90],wide=[-110,-100,-70,-80];
+const straight=[-95,-90,-85,-90],wide=[-115,-105,-65,-75];
 const SHAPE_STAGES=[
- {name:'Find your flow',focus:'Open shapes · steady feet',poses:SHAPE_POSES},
- {name:'Bend the beat',focus:'Bent arms · new combinations',poses:[
-  pose('Frame your face',[150,90,30,90,...straight]),pose('Open the window',[175,180,5,85,...straight]),
-  pose('Reach and fold',[135,145,0,90,...straight]),pose('Fold and reach',[180,90,45,35,...straight]),
-  pose('Sky elbows',[120,80,60,100,...straight]),pose('Side brackets',[170,110,10,70,...straight]),
-  pose('One up. One bent.',[100,100,5,95,...straight]),pose('Victory frame',[140,85,40,95,...straight])]},
- {name:'Break the symmetry',focus:'Uneven arms · wider stance',poses:[
-  pose('Lightning left',[135,90,-10,20,...wide]),pose('Lightning right',[190,160,45,90,...wide]),
-  pose('Open the gate',[160,110,15,5,...wide]),pose('Reach across the sky',[115,100,40,85,...wide]),
-  pose('Corner to corner',[145,130,-20,-10,...wide]),pose('High-low switch',[190,185,65,90,...wide]),
-  pose('Tilted crown',[130,80,65,105,...wide]),pose('Diagonal frame',[155,100,30,55,...wide])]},
- {name:'Shift your stance',focus:'Shallow side bends · stay comfortable',poses:[
-  pose('Left lightning lunge',[140,95,5,25,-115,-90,-75,-90]),pose('Right lightning lunge',[175,155,45,90,-105,-90,-65,-90]),
-  pose('Wide cactus',[170,100,10,80,-115,-95,-65,-85]),pose('Left side reach',[145,145,0,80,-120,-95,-75,-90]),
-  pose('Right side reach',[180,100,35,35,-105,-90,-60,-85]),pose('Bent star',[150,40,30,60,-115,-90,-65,-90]),
-  pose('Open left gate',[165,90,15,10,-120,-95,-75,-85]),pose('Open right gate',[165,170,15,90,-105,-95,-60,-85])]},
- {name:'Own the pose',focus:'Asymmetric combos · controlled stance',poses:[
-  pose('Electric crown',[135,75,60,110,-115,-90,-70,-90]),pose('Left power frame',[165,155,0,25,-125,-95,-80,-90]),
-  pose('Right power frame',[145,105,15,85,-100,-90,-55,-85]),pose('Split lightning',[130,150,-15,40,-115,-90,-65,-90]),
-  pose('Switch the current',[195,145,50,80,-110,-95,-60,-85]),pose('Left orbit',[125,90,10,-10,-120,-90,-75,-90]),
-  pose('Right orbit',[170,190,55,90,-105,-90,-60,-90]),pose('Final power pose',[155,95,25,85,-120,-90,-60,-90])]}
+ {name:'Find your flow',focus:'Arcade classics · big easy shapes',poses:SHAPE_POSES},
+ {name:'Bend the beat',focus:'Hero stances · flex those elbows',poses:[
+  pose('Flex & Frame',[165,90,15,90,...straight]),pose('Shield Cross',[225,35,-45,145,...straight]),
+  pose('Left Uppercut',[140,145,-25,85,...straight]),pose('Right Uppercut',[205,95,45,35,...straight]),
+  pose('Boxer Guard',[215,95,-35,85,...straight]),pose('Champion Brackets',[175,105,5,75,...straight]),
+  pose('Bow & Arrow',[115,100,0,95,...straight]),pose('Victory Frame',[140,85,40,95,...straight])]},
+ {name:'Break the symmetry',focus:'Dance groove · remix both arms',poses:[
+  pose('Disco Point Left',[130,110,-25,-15,...wide]),pose('Disco Point Right',[205,195,50,70,...wide]),
+  pose('Dab Left',[145,145,25,165,...wide]),pose('Dab Right',[155,15,35,35,...wide]),
+  pose('Airplane Left',[145,130,-20,-10,...wide]),pose('Airplane Right',[190,185,65,90,...wide]),
+  pose('Rockstar V',[130,80,65,105,...wide]),pose('Robot Switch',[160,100,25,55,...wide])]},
+ {name:'Shift your stance',focus:'Sport & martial · widen the base',poses:[
+  pose('Surfer Left',[155,135,10,25,-120,-90,-70,-90]),pose('Surfer Right',[175,160,40,70,-110,-90,-60,-90]),
+  pose('Crane Wings',[150,105,30,75,-125,-95,-55,-85]),pose('Archer Aim Left',[180,180,10,165,-120,-95,-70,-90]),
+  pose('Archer Aim Right',[170,15,-5,0,-110,-90,-60,-85]),pose('Karate Chop',[150,55,25,70,-120,-90,-60,-90]),
+  pose('Goalie Reach L',[165,90,15,10,-125,-95,-70,-85]),pose('Goalie Reach R',[165,170,15,90,-110,-95,-55,-85])]},
+ {name:'Own the pose',focus:'Mascot finale · pro combos',poses:[
+  pose('Crown Salute',[135,75,60,110,-120,-90,-65,-90]),pose('Kip Dash Left',[165,155,0,30,-125,-95,-75,-90]),
+  pose('Kip Dash Right',[145,105,15,85,-105,-90,-55,-85]),pose('Ninja Guard',[130,150,-15,40,-120,-90,-60,-90]),
+  pose('Sway Encore',[195,145,50,80,-115,-95,-55,-85]),pose('Thunder Bolt L',[125,90,10,-10,-125,-90,-70,-90]),
+  pose('Thunder Bolt R',[170,190,55,90,-110,-90,-55,-90]),pose('Rizzquake Stomp',[155,95,25,85,-125,-90,-55,-90])]}
 ];
 export function shapeStage(stage:number){return SHAPE_STAGES[Math.max(0,Math.min(4,Math.round(stage)-1))]??SHAPE_STAGES[0];}
 export const SHAPE_STAND=[-100,-95,-80,-85,...LEGS].map(a=>a*D);

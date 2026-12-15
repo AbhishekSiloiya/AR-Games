@@ -59,9 +59,9 @@ export async function shapeArena(scene:Scene,n:number){
   node(scene.root,shapes.quad(W,H),m,[0,0,-4]).name='shape-camera-unavailable';
  }
 
- // Soft dark backdrop disc on the right lane so the 3D Coach reads clearly over any room feed.
- const coachHalo=node(scene.root,shapes.circle(2.5,40),flat('#0d1412',{opacity:.42}),[5.35,-.65,-1.5]);
- coachHalo.setLocalScale(.95,1.65,1);coachHalo.name='shape-coach-halo';
+ // Subtle floor grounding under the right-lane 3D Coach without blocking the live camera room.
+ const coachHalo=node(scene.root,shapes.ring(.9,1.25,36),flat('#deff75',{opacity:.14}),[5.55,-3.12,-.15]);
+ coachHalo.setLocalScale(1.15,.22,1);coachHalo.name='shape-coach-halo';
 
  // Live player skeleton (mapped 1:1 onto the player's body) + target pose outline anchored to real limb lengths.
  const overlays=Array.from({length:n},(_,p)=>{
@@ -118,7 +118,9 @@ export async function shapeArena(scene:Scene,n:number){
     const pts:Record<number,[number,number]>={};
     for(const j of LIVE_JOINTS){const pt=toStage(body[j]);if(pt)pts[j]=pt;}
     const trackingOk=visible[p]&&pts[11]&&pts[12]&&pts[23]&&pts[24];
-    const sw=pts[11]&&pts[12]?Math.max(.55,Math.hypot(pts[12][0]-pts[11][0],pts[12][1]-pts[11][1])):(n===2?1.25:1.65);
+    const measuredSw=pts[11]&&pts[12]?Math.hypot(pts[12][0]-pts[11][0],pts[12][1]-pts[11][1]):0;
+    // Keep guide proportions readable even if the player turns side-on while stepping back.
+    const sw=measuredSw>.85?Math.min(2.6,measuredSw):(n===2?1.25:1.65);
 
     // 1. Draw the player's actual tracked skeleton directly over their live camera body.
     ov.liveBones.forEach((bone,i)=>{
@@ -143,13 +145,16 @@ export async function shapeArena(scene:Scene,n:number){
      }
     });
 
-    // 2. Project the target pose guide anchored at the player's own shoulders/hips and measured limb lengths.
-    const fallbackX=n===2?(p===0?-3.8:1.1):-1.15;
+    // 2. Project the target pose guide anchored at the player's own torso frame and measured limb lengths.
+    const fallbackX=n===2?(p===0?-3.8:1.1):-1.05;
+    const midShoulder=pts[11]&&pts[12]?[(pts[11][0]+pts[12][0])/2,(pts[11][1]+pts[12][1])/2]:[fallbackX,.75];
+    const midHip=pts[23]&&pts[24]?[(pts[23][0]+pts[24][0])/2,(pts[23][1]+pts[24][1])/2]:[midShoulder[0],midShoulder[1]-sw*.96];
+    const useMeasuredShoulders=trackingOk&&measuredSw>.85;
     const anchor:Record<number,[number,number]>={
-     11:pts[11]??[fallbackX-sw*.5,.75],
-     12:pts[12]??[fallbackX+sw*.5,.75],
-     23:pts[23]??[fallbackX-sw*.34,-.85],
-     24:pts[24]??[fallbackX+sw*.34,-.85],
+     11:useMeasuredShoulders?pts[11]:[midShoulder[0]-sw*.5,midShoulder[1]],
+     12:useMeasuredShoulders?pts[12]:[midShoulder[0]+sw*.5,midShoulder[1]],
+     23:useMeasuredShoulders?pts[23]:[midHip[0]-sw*.34,midHip[1]],
+     24:useMeasuredShoulders?pts[24]:[midHip[0]+sw*.34,midHip[1]],
     };
     [[11,12],[11,23],[12,24],[23,24]].forEach(([a,b],i)=>{
      const pa=anchor[a],pb=anchor[b],line=ov.ghostTorso[i];
@@ -191,7 +196,7 @@ export async function shapeArena(scene:Scene,n:number){
       fade(ring,on?.95:.82);
      }
      const dist=live?Math.hypot(pt[0]-live[0],pt[1]-live[1]):0;
-     if(show(guide,showGhost&&!locked[p]&&!on&&!!live&&dist>.25)){
+     if(show(guide,showGhost&&!locked[p]&&!!trackingOk&&!on&&!!live&&dist>.25)){
       guide.setLocalPosition((live![0]+pt[0])/2,(live![1]+pt[1])/2,.05);
       guide.setLocalScale(dist,1,1);
       guide.setLocalEulerAngles(0,0,Math.atan2(pt[1]-live![1],pt[0]-live![0])*180/Math.PI);
