@@ -17,6 +17,7 @@ import {GoalieOptions} from './goalie-options.tsx';
 import { PartyOptions } from './party-options.tsx';
 import { TableTennisOptions } from './table-tennis-options.tsx';
 import { ShapeUpOptions } from './shapeup-options.tsx';
+import { SliceOptions } from './slice-options.tsx';
 import { shapeUpSettings, shapeUpVariant } from './shapeup-settings.ts';
 import { tableTennisSettings } from './table-tennis-settings.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
@@ -466,7 +467,7 @@ function App() {
                   <span className="dim">{game.id==='freeze'?'Five stops · Star Coins per player':'Two stars open the next stage'} · best here {bestScore(db.sessions, name(0), game.id, screen.stage, variant)}</span>
                 </div>
                 </section>
-                <div className="moon-launch"><button className="primary giant" onClick={(e) => play(game, Math.min(screen.stage, opened), screen.mode, e.currentTarget)}>Play</button>{['freeze','jab','goalie','shapeup','tabletennis'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}{game.id==='shapeup'&&<ShapeUpOptions stage={screen.stage} onChange={mode=>go({...screen,mode})}/>}{game.id==='tabletennis'&&<TableTennisOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
+                <div className="moon-launch"><button className="primary giant" onClick={(e) => play(game, Math.min(screen.stage, opened), screen.mode, e.currentTarget)}>Play</button>{['freeze','slice','jab','goalie','shapeup','tabletennis'].includes(game.id)&&<SessionDetails label="Game settings">{game.id==='freeze'&&<PartyOptions musicOnly/>}{game.id==='slice'&&<SliceOptions stage={screen.stage}/>}{game.id==='jab'&&<JabOptions stage={screen.stage}/>}{game.id==='goalie'&&<GoalieOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}{game.id==='shapeup'&&<ShapeUpOptions stage={screen.stage} onChange={mode=>go({...screen,mode})}/>}{game.id==='tabletennis'&&<TableTennisOptions stage={screen.stage} mode={screen.mode} onChange={mode=>go({...screen,mode})}/>}</SessionDetails>}</div>
               </div>
             </div>
           </div>

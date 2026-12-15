@@ -1,0 +1,10 @@
+.slice-options{display:grid;gap:14px;}
+.slice-options-stage{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:#ffffff0d;border:1px solid #ffffff1c;}
+.slice-options-stage small{font-size:10px;font-weight:800;letter-spacing:.1em;color:#7ef7df;}
+.slice-options-stage strong{font-size:13px;font-weight:700;color:#fff;}
+.slice-options fieldset{border:0;margin:0;padding:0;display:grid;gap:8px;}
+.slice-options legend{font-size:12px;font-weight:700;color:#d6ddd9;margin-bottom:4px;}
+.slice-options-note{margin:0;font-size:12px;color:#9eb3aa;}
+.slice-blitz-choice{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;font-weight:600;color:#f3f1e8;}
+.slice-blitz-choice input{margin-top:3px;}
+.slice-blitz-choice small{display:block;font-size:11px;font-weight:500;color:#9eb3aa;margin-top:2px;}

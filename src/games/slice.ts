@@ -7,20 +7,22 @@
 // Two players are a team by default (one score, a multiplier as strong as the weaker streak, a bonus for cutting in
 // sync) or rivals. Either way each player is quietly helped when fruit keeps getting past them: never shown, never said.
 import { Quat, Vec3, type Entity } from 'playcanvas';
-import {sliceArena} from '../slice-arena.ts';
-import {sliceFruit} from '../slice-fruit.ts';
-import {sliceHeroFruit} from '../slice-hero-fruit.ts';
-import {sliceInputGate} from '../slice-input.ts';
-import {sliceSpread,sliceArc} from '../slice-launch.ts';
+import { sliceArena } from '../slice-arena.ts';
+import { sliceFruit } from '../slice-fruit.ts';
+import { sliceHeroFruit } from '../slice-hero-fruit.ts';
+import { sliceInputGate } from '../slice-input.ts';
+import { sliceSpread, sliceArc } from '../slice-launch.ts';
+import { SLICE_TUNING, sliceSettings } from '../slice-settings.ts';
+import { applySportJuice, resolveJuiceCue, type JuiceAction } from '../sport-juice.ts';
 import { moonSlice } from '../moon-slice.ts';
 import { hardness } from '../meta.ts';
+import { effects } from '../pace.ts';
 import { cameraReach, players, sim, trackingSeen } from '../pose.ts';
 import { cameraLaunchArea } from '../calibration.ts';
 import { clippable, fitted, flat, instanced, mirrorOn, node, setClip, shapes, show, tint } from '../engine.ts';
 import { H, PLAYER_COLORS, bestLine, bursts as makeBursts, comboText, divider, hands as makeHands, hitSound, hitStop, music, round, say, scoreHud, segDist, sfx, swept, zoneHalf, zoneX, type Game, type StageHand } from '../kit.ts';
 
 const R = 0.75, GRAVITY = -9, FRENZY = 10, FINALE = 4.5, DEG = 180 / Math.PI;
-const SLICE_SPEED = 5, CRIT_SPEED = 12.5; // stage units/s a hand must move to cut, and to cut hard — tune on device
 const FRUIT = [
   { url: 'apple', flesh: '#fef9c3', size: 2 }, { url: 'orange', flesh: '#fdba74', size: 2 }, { url: 'watermelon', flesh: '#fb7185', size: 2.6 },
   { url: 'pear', flesh: '#fef08a', size: 2.2 }, { url: 'lemon', flesh: '#fef9c3', size: 1.8 }, { url: 'coconut', flesh: '#fafafa', size: 2 },
@@ -66,13 +68,16 @@ const pick = <T,>(mix: [T, number][]) => { let r = Math.random() * mix.reduce((a
 
 export default async function slice({ n, stage, mode, team, best, onEnd, hud, scene }: Game) {
   let disposed=false;scene.cleanup(()=>{disposed=true;});
+  const settings = sliceSettings(), tune = SLICE_TUNING[settings.difficulty];
   const hard = hardness(stage), rules = RULES[mode as keyof typeof RULES] ?? RULES[''], length = rules.length;
+  const gravityRule = rules.gravity * tune.gravityScale, sliceSpeed = tune.sliceSpeed, critSpeed = tune.critSpeed;
+  const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion:reduce)').matches;
   const [fruit, bomb, star, banana] = await Promise.all([
     Promise.all(FRUIT.map((f,i) => i<3?sliceHeroFruit(f.url,R*f.size):fitted(`/assets/food/${f.url}.glb`,R*f.size))), fitted('/assets/kit/bomb.glb', R * 2.1), fitted('/assets/kit/star.glb', R * 1.8), fitted('/assets/food/banana.glb', R * 2.4),
   ]);
   if(disposed)return()=>{};
   const arena=await sliceArena(scene);if(disposed||!arena)return()=>{};
-  const experience=await moonSlice(scene,n,team,stage);if(disposed||!experience)return()=>{};
+  const experience=await moonSlice(scene,n,team,stage,settings.difficulty,settings.blitzBounty);if(disposed||!experience)return()=>{};
   fruit.forEach((e,i)=>sliceFruit(e,FRUIT[i].url));
   // Juice stays on the wall: every cut leaves a stain and a few drops that soak away over some seconds.
   const SPLATS = 72, stains = instanced(scene.root, shapes.blob(1), SPLATS, 0.999), wet = Array.from({ length: SPLATS }, () => ({ life: 0, x: 0, y: 0, size: 0 }));
@@ -115,24 +120,57 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
   const g = {
     spawnIn: [0.4, 0.7], scores: [0, 0], combo: [0, 0], bestCombo: [0, 0], crits: [0, 0], bestSlash: [0, 0], cut: [0, 0], lives: rules.lives * (team ? 2 : 1) - (team && rules.lives ? 1 : 0),
     assist: [0, 0], // 0..1, how much each player is quietly being helped
-    power: { frenzy: [0, 0], double: [0, 0], freeze: [0, 0] } as Record<Power, number[]>, powersLeft: 3, twist: '', lastCut: [-9, -9], over: false, finale: false,
+    difficulty: settings.difficulty,
+    blitzBounty: settings.blitzBounty,
+    blitzBonus: [0, 0],
+    blitzBanner: '',
+    power: { frenzy: [0, 0], double: [0, 0], freeze: [0, 0] } as Record<Power, number[]>, powersLeft: 3, twist: '', lastCut: [-9, -9], lastCritPop: [-9, -9], over: false, finale: false,
     chain: [0, 1, 2, 3].map(() => ({ n: 0, until: 0, x: 0, y: 0 })), // per hand: fruit cut in one continuous swing
     inside: [0, 1, 2, 3].map(() => false), burst: -1,
   };
   const hands = makeHands(scene, n, { cx: (p) => zoneX(n,p), hw: zoneHalf(n), hh: H/2, camera: true },5,['#f5c04e','#57c9b4']), bursts = makeBursts(scene.root), passed = bestLine(hud, best);
+  const fireJuice = (
+    action: JuiceAction,
+    opts: { streak?: number; points?: number; label?: string; accentHex?: string; x?: number; y?: number; sound?: boolean; stopMs?: number },
+  ) => {
+    const cue = resolveJuiceCue(action, {
+      effectsOn: effects.on && mode !== 'zen',
+      reducedMotion,
+      streak: opts.streak,
+      points: opts.points,
+      label: opts.label,
+      accentHex: opts.accentHex,
+    });
+    if (opts.stopMs !== undefined) cue.hitStopMs = mode === 'zen' ? 0 : opts.stopMs;
+    applySportJuice(cue, {
+      hud,
+      burst: bursts.burst,
+      hitStop: hitStop,
+      playSound: opts.sound ? (s) => sfx(s.family, { vol: s.vol, rate: s.rate }) : undefined,
+      pos: opts.x !== undefined && opts.y !== undefined ? { x: opts.x, y: opts.y, z: 0.4 } : undefined,
+    });
+  };
   let time=-3,lastWall=performance.now(),handState:StageHand[]=[];const gates=Array.from({length:n*2},()=>sliceInputGate());
   const reset=()=>{gates.forEach(gate=>gate.reset(performance.now()));};window.addEventListener('keydown',reset,true);window.addEventListener('click',reset,true);
-  const snapshot=()=>({time,stage,mode,team,arena,hands:handState.map(h=>({x:h.x,y:h.y,on:h.on,speed:h.speed})),score:g.scores.slice(0,team?1:n).map(Math.round),cut:g.cut.slice(0,n),combo:g.combo.slice(0,n),lives:g.lives,finale:g.finale,over:g.over,feedback:experience.state(),pieces:pieces.filter(pc=>pc.state==='whole'||pc.state==='cut').map(pc=>({kind:pc.kind,state:pc.state,x:pc.x,y:pc.y,zone:pc.zone,age:pc.age}))});
+  const snapshot=()=>({time,stage,mode,team,difficulty:settings.difficulty,blitzBounty:settings.blitzBounty,arena,hands:handState.map(h=>({x:h.x,y:h.y,on:h.on,speed:h.speed})),score:g.scores.slice(0,team?1:n).map(Math.round),cut:g.cut.slice(0,n),combo:g.combo.slice(0,n),blitzBonus:g.blitzBonus.slice(0,n),lives:g.lives,finale:g.finale,over:g.over,feedback:experience.state(),pieces:pieces.filter(pc=>pc.state==='whole'||pc.state==='cut').map(pc=>({kind:pc.kind,state:pc.state,x:pc.x,y:pc.y,zone:pc.zone,age:pc.age}))});
   const advance=(ms:number)=>{for(let f=0;f<Math.ceil(ms/(1000/60));f++)update(1/60);};Object.assign(window,{__slice:{pieces,state:g,snapshot,advance,actor:experience.actor}});
   scene.cleanup(()=>{window.removeEventListener('keydown',reset,true);window.removeEventListener('click',reset,true);delete(window as Window&{__slice?:unknown}).__slice;});
   const total = () => (team ? g.scores[0] : Math.max(g.scores[0], g.scores[1]));
-  const notes = () => Array.from({ length: n }, (_, p) => [g.bestSlash[p] >= 3 ? `Best slash: ${g.bestSlash[p]} fruit` : '', g.bestCombo[p] >= 5 ? `Longest combo ×${g.bestCombo[p]}` : '', g.crits[p] ? `${g.crits[p]} critical${g.crits[p] > 1 ? 's' : ''}` : ''].filter(Boolean));
+  const notes = () => Array.from({ length: n }, (_, p) => [g.bestSlash[p] >= 3 ? `Best slash: ${g.bestSlash[p]} fruit` : '', g.bestCombo[p] >= 5 ? `Longest combo ×${g.bestCombo[p]}` : '', g.crits[p] ? `${g.crits[p]} critical${g.crits[p] > 1 ? 's' : ''}` : '', g.blitzBonus[p] > 0 ? `+${g.blitzBonus[p]} Blitz bounty` : ''].filter(Boolean));
   const finish = () => { g.over = true; music.stop(); onEnd(team ? [g.scores[0], g.scores[0]] : g.scores.slice(0, n), notes()); };
   const tick = round(hud, length, finish, rules.finale ? FINALE : 0);
   music.start(rules.music, undefined, mode === 'zen' ? 0.5 : 0.3);
   // In a team the score is shared and multiplied by the weaker of the two streaks: you are as strong as your partner.
   const teamBoost = () => 1 + Math.min(10, Math.min(g.combo[0], g.combo[1])) / 10;
   const award = (p: number, points: number) => { g.scores[team ? 0 : p] += points * (g.power.double[team ? 0 : p] > 0 ? 2 : 1) * (team ? teamBoost() : 1); };
+  const claimBlitz = (p: number, x: number, y: number, reason: string) => {
+    if (!(settings.blitzBounty && n === 2 && !team)) return;
+    g.blitzBonus[p] += 10;
+    award(p, 10);
+    g.blitzBanner = `⚡ P${p + 1} +10 BLITZ · ${reason}`;
+    experience.impact(x, y, 10, 'blitz');
+    fireJuice('pickup', { accentHex: '#fde047', x, y, stopMs: 0, sound: true });
+  };
   const lose = (x: number) => { // Classic: a life gone
     if (!rules.lives || g.over) return;
     g.lives--; hud.flash('#ef4444'); hud.shake(1); sfx('error', { vol: 0.8 }); hud.pop(x, -H / 2 + 0.8, '−♥', '#ef4444');
@@ -141,7 +179,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
 
   let launchSeat=0;const phraseSeat=[0,0];
   const launch = (piece: Piece, z: number, shot: Shot, gravityScale:number) => {
-    const side = shot.at, floaty = rules.gravity, help = 1 - 0.18 * g.assist[z]; // helped players get slower, higher-hanging fruit
+    const side = shot.at, floaty = gravityRule, help = 1 - 0.18 * g.assist[z]; // helped players get slower, higher-hanging fruit
     const owner=team?launchSeat++%n:z, reach=cameraReach[owner];
     const area=mirrorOn()&&reach ? cameraLaunchArea(reach.left,reach.right,players[owner].frame.aspect,R*.35) : {centre:team?0:zoneX(n,z),half:(team?H*.8:zoneHalf(n))-R*.6};
     const vy=((piece.kind === 'star' ? 11.5 : 10)+Math.random()*1.6)*(shot.lift??1)*Math.sqrt(floaty)*(.96+.04*help);
@@ -176,13 +214,15 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
       const slowed = g.power.freeze[own] > 0 ? 0.4 : 1;
       if (t < 0 || ending || (g.spawnIn[z] -= real * slowed) > 0) continue;
       const rush = g.power.frenzy[own] > 0;
-      g.spawnIn[z] = (rush ? 0.3 : frenzy ? 0.34 : act[1] * (1 - 0.25 * progress) * (mode === 'zen' ? 1.25 : 1) * (rules.lives ? Math.max(0.45, 1 - t / 200) : 1) + Math.random() * 0.3) / hard; // Classic only ever gets faster
+      g.spawnIn[z] = ((rush ? 0.3 : frenzy ? 0.34 : act[1] * (1 - 0.25 * progress) * (mode === 'zen' ? 1.25 : 1) * (rules.lives ? Math.max(0.45, 1 - t / 200) : 1) + Math.random() * 0.3) / hard) / tune.spawnScale; // Classic only ever gets faster
       const name = rush ? (Math.random() < 0.5 ? 'fountain' : 'fan') : storm && Math.random() < 0.45 ? (Math.random() < 0.5 ? 'dare' : 'bomb') : pick(act[2]);
       // Now and then a power-up rides along instead (Arcade only, three a round, never in the last act).
       const power = rules.powers && g.powersLeft > 0 && progress > 0.2 && progress < 0.8 && Math.random() < 0.09 && !rush;
       const phrase=power ? [{ at: Math.random() * 1.2 - 0.6, delay: 0, kind: 'power' as Kind, lift: 1.1 }] : PHRASES[name]();
       for (const shot of sliceSpread(phrase,phraseSeat[z]++)) {
-        const piece = take(shot.kind ?? 'fruit', rules.bombs && !rush && !frenzy && t > 6);
+        const wantBomb = shot.kind === 'bomb' || (tune.bombRate > 1 && shot.kind === undefined && rules.bombs && !rush && !frenzy && t > 6 && Math.random() < (tune.bombRate - 1) * 0.35);
+        const kind: Kind = wantBomb && (tune.bombRate >= 1 || Math.random() < tune.bombRate) ? 'bomb' : shot.kind === 'bomb' ? 'fruit' : (shot.kind ?? 'fruit');
+        const piece = take(kind, rules.bombs && !rush && !frenzy && t > 6);
         if (!piece) continue;
         if (piece.kind === 'power') g.powersLeft--;
         launch(piece, z, shot,moon?.45:1);
@@ -204,12 +244,13 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
           if ((!team || liveCamera) && h.p !== k) return;
           const near = h.on && Math.hypot(h.x - m.x, h.y - m.y) < R * 3.4;
           // One hit per pass: the hand has to leave the melon (or stop) before it can score again. Flailing in place earns nothing.
-          if (near && !g.inside[i] && h.speed > SLICE_SPEED && g.burst < 0 && rise === 1) {
+          if (near && !g.inside[i] && h.speed > sliceSpeed && g.burst < 0 && rise === 1) {
             m.hits++; m.wobble = 1; award(h.p, 1);
             hitSound('impactSoft_heavy', Math.min(24, m.hits), 0.8); bursts.burst(h.x, h.y, 1, '#fb7185', 10, 9); hud.pop(h.x, h.y + 0.6, `+${m.hits}`, PLAYER_COLORS[h.p]);
+            fireJuice('hit', { streak: m.hits, accentHex: '#fb7185', stopMs: 0 });
             if (m.hits % 5 === 0) hud.shake(0.5);
           }
-          g.inside[i] = near && h.speed > SLICE_SPEED * 0.5;
+          g.inside[i] = near && h.speed > sliceSpeed * 0.5;
         });
       });
       if (g.burst < 0 && into > FINALE - 0.9) { // it goes off: everything it soaked up, at once, in slow motion
@@ -220,7 +261,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
 
     // ---- cutting ---------------------------------------------------------------------------------------------------
     const cutBy = (h: StageHand, i: number, pc: Piece, t: number) => {
-      const p = h.p, own = team ? 0 : p, crit = h.speed > CRIT_SPEED && mode !== 'zen'; // Zen has no jolts: no criticals, no hit-stop
+      const p = h.p, own = team ? 0 : p, crit = h.speed > critSpeed && mode !== 'zen'; // Zen has no jolts: no criticals, no hit-stop
       if (pc.kind === 'bomb') {
         hitStop(130);
         experience.impact(pc.x,pc.y,0,'bomb');
@@ -234,7 +275,8 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
         const power = POWERS[pc.power];
         experience.impact(pc.x,pc.y,0,'power');
         pc.state = 'off'; g.power[pc.power][own] = power.time;
-        hud.banner(power.name, 1300); hud.flash(power.hex); sfx('powerUp', { vol: 0.9 }); say('power_up'); hitStop(90);
+        hud.banner(power.name, 1300); fireJuice('power', { label: power.name.replace('!', '').toUpperCase(), accentHex: power.hex, x: pc.x, y: pc.y, stopMs: 90, sound: true });
+        hud.flash(power.hex); sfx('powerUp', { vol: 0.9 }); say('power_up');
         bursts.burst(pc.x, pc.y, 0.5, power.hex, 40, 10);
         return;
       }
@@ -243,17 +285,34 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
       experience.impact(pc.x,pc.y,g.combo[p],'cut',Math.atan2(h.y-h.py,h.x-h.px)*-180/Math.PI);
       g.cut[p]++; g.bestCombo[p] = Math.max(g.bestCombo[p], g.combo[p]); g.assist[p] = Math.max(0, g.assist[p] - 0.04);
       hitSound(pc.kind === 'star' ? 'powerUp' : 'impactSoft_heavy', g.combo[p], crit ? 0.8 : 0.5);
+      if (pc.kind === 'fruit') {
+        const showCritPop = crit && t - g.lastCritPop[p] > 0.18;
+        if (showCritPop) g.lastCritPop[p] = t;
+        fireJuice(crit ? 'spin' : 'hit', {
+          streak: g.combo[p],
+          points: showCritPop ? points : undefined,
+          label: showCritPop ? 'CRIT!' : undefined,
+          accentHex: pc.flesh,
+          x: pc.x,
+          y: pc.y,
+          stopMs: 0,
+        });
+        if (g.combo[p] > 0 && g.combo[p] % 5 === 0) claimBlitz(p, pc.x, pc.y, `${g.combo[p]}× STREAK`);
+      }
       // (No hit-stop on ordinary cuts or criticals: a fast player lands several a second, and the game stuttered.
       // The clock only catches its breath for the rare things — a star, a power-up, a bomb, the melon going off.)
       if (crit) g.crits[p]++;
-      if (pc.kind === 'star') hitStop(70);
+      if (pc.kind === 'star') {
+        fireJuice('target', { points: 5, label: 'STAR', accentHex: '#fde047', x: pc.x, y: pc.y, stopMs: 70 });
+        claimBlitz(p, pc.x, pc.y, 'GOLD STAR');
+      }
       // One swing, several fruit: the chain stays open for a moment after each cut and pays when it closes.
       const chain = g.chain[i];
       chain.n = t < chain.until ? chain.n + 1 : 1; chain.until = t + 0.28; chain.x = pc.x; chain.y = pc.y;
       // Cutting within a breath of your partner: a team thing.
       if (team && t - g.lastCut[1 - p] < 0.35 && t - g.lastCut[p] > 0.35) { award(p, 2); hud.pop(0, pc.y, 'Sync! +2', '#fde047'); sfx('select', { vol: 0.5 }); }
       g.lastCut[p] = t;
-      if (pc.kind === 'star') { pc.state = 'off'; bursts.burst(pc.x, pc.y, 0.5, '#fde047', 36, 9); hud.pop(pc.x, pc.y, '+5', '#fde047'); return; }
+      if (pc.kind === 'star') { pc.state = 'off'; bursts.burst(pc.x, pc.y, 0.5, '#fde047', 36, 9); return; }
       // The cut: `along` is the swipe direction; each half keeps one side of the plane through the fruit's centre.
       const len = Math.hypot(h.x - h.px, h.y - h.py) || 1;
       pc.along.set((h.x - h.px) / len, (h.y - h.py) / len, 0);
@@ -271,11 +330,18 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
     at.forEach((h, i) => {
       const chain = g.chain[i];
       if (chain.n && t >= chain.until) { // the swing is over: pay the chain
-        if (chain.n >= 3) { experience.impact(chain.x,chain.y,chain.n,'slash');award(h.p, chain.n); g.bestSlash[h.p] = Math.max(g.bestSlash[h.p], chain.n); sfx('confirmation', { vol: 0.6 }); }
+        if (chain.n >= 3) {
+          experience.impact(chain.x,chain.y,chain.n,'slash');
+          award(h.p, chain.n);
+          g.bestSlash[h.p] = Math.max(g.bestSlash[h.p], chain.n);
+          sfx('confirmation', { vol: 0.6 });
+          fireJuice('smash', { points: chain.n, label: `${chain.n}× SLASH`, accentHex: '#fde047', x: chain.x, y: chain.y, stopMs: 0 });
+          claimBlitz(h.p, chain.x, chain.y, `${chain.n}× SLASH`);
+        }
         chain.n = 0;
       }
-      if (t < 0 || ending || !h.on || h.speed < SLICE_SPEED) return;
-      const reach = R * (1.25 + 0.4 * g.assist[h.p]);
+      if (t < 0 || ending || !h.on || h.speed < sliceSpeed) return;
+      const reach = R * (1.25 + 0.4 * g.assist[h.p]) * tune.reachMult;
       for (const pc of pieces) {
         // Fruit is judged kindly (anywhere along the last ~100ms of the swing); a bomb only if this very step went through its core.
         if (pc.state !== 'whole' || (!team && pc.zone !== h.p) || !(pc.kind === 'bomb' ? segDist(pc.x, pc.y, h.px, h.py, h.x, h.y) < R * 0.9 : swept(h, pc.x, pc.y, reach))) continue;
@@ -286,7 +352,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
 
     // ---- everything in the air ---------------------------------------------------------------------------------------
     for (const pc of pieces) {
-      const own = team ? 0 : pc.zone, dt = real * (g.power.freeze[own] > 0 ? 0.4 : 1), grav = GRAVITY * rules.gravity * (moon ? 0.45 : 1);
+      const own = team ? 0 : pc.zone, dt = real * (g.power.freeze[own] > 0 ? 0.4 : 1), grav = GRAVITY * gravityRule * (moon ? 0.45 : 1);
       if (pc.state === 'wait' && (pc.wait -= dt) <= 0) pc.state = 'whole';
       if (show(pc.whole, pc.state === 'whole')) {
         pc.vy += grav * dt; pc.x += pc.vx * dt; pc.y += pc.vy * dt;
@@ -320,7 +386,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
     stains.commit();
     bursts.update(real);
     const activePowers=Array.from({length:n},(_,p)=>{const own=team?0:p,key=(Object.keys(POWERS) as Power[]).find(k=>g.power[k][own]>0);return key?{name:POWERS[key].name,seconds:g.power[key][own]}:null;});
-    experience.update(real,t,mode,g.combo,activePowers,ending);
+    experience.update(real,t,mode,g.combo,activePowers,ending,g.scores,g.blitzBanner);
     passed(total());
     music.intensity(mode === 'zen' ? 0.35 : frenzy || ending ? 1 : 0.3 + Math.max(g.combo[0], g.combo[1]) / 16);
     if (rules.lives) hud('clock', '♥'.repeat(Math.max(0, g.lives)) || '0');
