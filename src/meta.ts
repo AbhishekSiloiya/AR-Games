@@ -1,6 +1,7 @@
 // Progression: stars, stages, XP and levels, achievements, daily challenges.
 // Everything is *derived* from the list of sessions — there is no second copy of progress to fall out of sync.
 import {keeperFromVariant,keeperStageStars} from './goalie-settings.ts';
+import {shapeStageStars} from './shapeup-settings.ts';
 import { MOON_GAME_IDS } from './moon-catalog.ts';
 import { FREEZE_RULES, validFreezeFacts } from './freeze-session.ts';
 import { DAY_GOAL, summary, type Session } from './stats.ts';
@@ -33,11 +34,11 @@ export const bestScore = (sessions: Session[], who: string, game: string, stage:
 // Stage n opens after two stars. Goalie shares access across setups; bests remain per exact variant.
 export function unlockedStage(sessions: Session[], who: string, game: string, variant = '') {
   let stage = 1;
-  while (stage < STAGES && (game==='goalie'?keeperStageStars(sessions,who,stage):game==='freeze'&&(variant===''||variant==='studio')?Math.max(bestStars(sessions,who,game,stage,''),bestStars(sessions,who,game,stage,'studio')):bestStars(sessions, who, game, stage, variant)) >= 2) stage++;
+  while (stage < STAGES && (game==='goalie'?keeperStageStars(sessions,who,stage):game==='shapeup'?shapeStageStars(sessions,who,stage):game==='freeze'&&(variant===''||variant==='studio')?Math.max(bestStars(sessions,who,game,stage,''),bestStars(sessions,who,game,stage,'studio')):bestStars(sessions, who, game, stage, variant)) >= 2) stage++;
   return stage;
 }
 export const totalStars = (sessions: Session[], who: string) =>
-  Object.keys(STARS).reduce((sum, game) => sum + Array.from({ length: STAGES }, (_, i) => game==='goalie'?keeperStageStars(sessions,who,i+1):game==='freeze'?Math.max(0,...mine(sessions,who).filter(s=>s.game===game&&(s.stage??1)===i+1).map(s=>s.stars??0)):bestStars(sessions, who, game, i + 1)).reduce((a, b) => a + b, 0), 0);
+  Object.keys(STARS).reduce((sum, game) => sum + Array.from({ length: STAGES }, (_, i) => game==='goalie'?keeperStageStars(sessions,who,i+1):game==='shapeup'?shapeStageStars(sessions,who,i+1):game==='freeze'?Math.max(0,...mine(sessions,who).filter(s=>s.game===game&&(s.stage??1)===i+1).map(s=>s.stars??0)):bestStars(sessions, who, game, i + 1)).reduce((a, b) => a + b, 0), 0);
 
 // XP: moving pays, stars pay, harder stages pay, beating yourself pays.
 export const sessionXp = (s: { points: number; stars: number; stage: number; newBest: boolean }) =>

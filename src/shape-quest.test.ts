@@ -24,3 +24,28 @@ console.log('PASS target direction mapping, limb-specific guidance, invalid angl
 const {starsFor,starGoals}=await import('./meta.ts');for(let stage=1;stage<=5;stage++)assert.equal(starsFor('shapeup',stage,1165),3,'perfect eight-pose round can earn three stage stars');assert.deepEqual(starGoals('jab',5),[44,88,143]);
 
 for(const fps of [15,30,60,120]){const paced=newShapeQuest(1,1);for(let f=0;f<Math.ceil(.46*fps);f++)stepShapeQuest(paced,1/fps,f/fps,[good]);assert.equal(paced.seats[0].locked,true,`stable hold locks within half a second at ${fps}fps`);}
+
+// Animal / plant / object reference library + difficulty tuning + 2P Speed Duel race tests
+const {shapeStage,shapePoseMeta}=await import('./shape-quest.ts');
+const {shapeUpVariant,shapeUpFromVariant}=await import('./shapeup-settings.ts');
+const seenCats=new Set<string>();
+for(let st=1;st<=5;st++){
+ for(const [poseName] of shapeStage(st).poses){
+  const meta=shapePoseMeta(poseName);
+  assert.ok(meta.emoji.length>0&&meta.cue.length>8,`pose ${poseName} has visual reference & cue`);
+  seenCats.add(meta.category);
+ }
+}
+assert.deepEqual([...seenCats].sort(),['animal','object','plant'],'all 3 playful reference categories are represented');
+
+const chill=newShapeQuest(1,1,{difficulty:'chill'}),pro=newShapeQuest(1,1,{difficulty:'pro'});
+assert.ok(chill.matchSeconds>pro.matchSeconds&&chill.showGuides===true&&pro.showGuides===false,'Chill gives more time & guides; Pro tightens clock & disables body outline');
+assert.deepEqual(shapeUpFromVariant(shapeUpVariant({difficulty:'pro',duelSpeedRace:false})),{difficulty:'pro',duelSpeedRace:false});
+
+const duel=newShapeQuest(1,2,{difficulty:'sport',duelSpeedRace:true});
+for(let f=0;f<31;f++)stepShapeQuest(duel,1/60,f/60,[good,bad]);
+assert.equal(duel.duelFirstSeat,0,'first player to lock claims the duel bonus');
+assert.equal(duel.duelBonus[0],25,'first-lock awards +25 duel points');
+assert.equal(duel.hurryTriggered,true,'lagging rival enters hurry crunch clock');
+assert.ok(duel.remaining<=2.8+1e-6,'hurry crunch caps rival window at 2.8s');
+console.log('PASS references (animals/plants/objects), Chill/Sport/Pro presets, and 2P competitive speed duel');
