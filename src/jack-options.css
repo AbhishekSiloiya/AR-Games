@@ -1,0 +1,10 @@
+.jack-options{display:grid;gap:14px;}
+.jack-options-stage{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:#38bdf814;border:1px solid #38bdf83d;}
+.jack-options-stage small{font-size:10px;font-weight:800;letter-spacing:.1em;color:#7ef7df;}
+.jack-options-stage strong{font-size:13px;font-weight:700;color:#fff;}
+.jack-options fieldset{border:0;margin:0;padding:0;display:grid;gap:8px;}
+.jack-options legend{font-size:12px;font-weight:700;color:#d6ddd9;margin-bottom:4px;}
+.jack-options-note{margin:0;font-size:12px;color:#a5b4cf;}
+.jack-bounty-choice{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;font-weight:600;color:#f4fafb;}
+.jack-bounty-choice input{margin-top:3px;}
+.jack-bounty-choice small{display:block;font-size:11px;font-weight:500;color:#a5b4cf;margin-top:2px;}
