@@ -24,7 +24,12 @@ export function assessPose(id: string, sample: PoseSample, now: number, framing 
   const { joints } = gameSetup(id);
   // Head/elbows are useful feedback, but noisy intermediate joints should not block play.
   const essential=joints.filter(j=>j!==0&&j!==13&&j!==14);
-  const missing = essential.filter(j => !visibleJoint(sample.body, j, framing ? -.025 : -.15));
+  const rawMissing = essential.filter(j => !visibleJoint(sample.body, j, framing ? -.025 : -.15));
+  // During live upper-body arcade play ('jacks'), keeping shoulders + at least one active arm in view stays playable while seated.
+  const missing =
+    !framing && id === 'jacks'
+      ? rawMissing.filter((j) => j < 15 || (rawMissing.includes(15) && rawMissing.includes(16)))
+      : rawMissing;
   if (!sample.present || now - sample.seenAt > 600 || sample.seenAt <= 0) return { ok: false, missing: joints, message: 'Step into view of the camera' };
   if (missing.length) return { ok: false, missing, message: missing.some(j => j >= 27) ? 'Step back or tilt the camera so your feet are visible' : missing.some(j => j === 0) ? 'Step back so your head fits in the frame' : 'Bring both arms into view' };
   const b = sample.body, width = Math.abs(b[11][0] - b[12][0]), mid = (b[11][0] + b[12][0]) / 2;

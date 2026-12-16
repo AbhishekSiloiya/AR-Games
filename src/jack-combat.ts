@@ -123,16 +123,63 @@ export function jackFormation(
 
 export const JACK_PULSE_SPEED = 17;
 
-/** A telegraphed invader commits to its crew's pilot. Clamping keeps its final contact on the pilot. */
+/**
+ * Dynamic Galaga squadron weave offset applied around base formation positions.
+ * Cycles between Sweep-Matrix, Figure-8 Counter-Weave, and V-Chevron Dip per wave phase!
+ */
+export function jackWaveOffset(
+  t: number,
+  wave: number,
+  row: number,
+  col: number,
+  boss: boolean,
+): { dx: number; dy: number; mode: string } {
+  if (boss) {
+    return {
+      dx: Math.sin(t * 1.45) * 1.75,
+      dy: Math.sin(t * 2.1) * 0.18,
+      mode: 'MOTHERSHIP SIEGE',
+    };
+  }
+  const phase = (Math.floor(Math.max(0, t) / 7) + wave) % 3;
+  if (phase === 0) {
+    // Interlocking Galaga sweep + vertical pulse
+    return {
+      dx: Math.sin(t * 1.35 + row * 1.1) * 0.95,
+      dy: Math.cos(t * 2.0 + col * 0.45) * 0.18,
+      mode: 'SWEEP MATRIX',
+    };
+  }
+  if (phase === 1) {
+    // Figure-8 opposing row helix weave
+    const dir = row % 2 === 0 ? 1 : -1;
+    return {
+      dx: Math.sin(t * 1.85) * 1.15 * dir + Math.cos(t * 2.6 + col * 0.5) * 0.28,
+      dy: Math.sin(t * 2.9 + col * 0.65) * 0.28,
+      mode: 'HELIX WEAVE',
+    };
+  }
+  // V-Chevron attack dip
+  const wing = Math.abs(col - 2.5);
+  return {
+    dx: Math.sin(t * 1.6) * 0.85,
+    dy: -0.22 + wing * 0.12 + Math.sin(t * 3.1 + row) * 0.14,
+    mode: 'CHEVRON SWOOP',
+  };
+}
+
+/** A telegraphed invader commits to its crew's pilot with a dramatic Galaga loop curve (ending strictly on target). */
 export function jackDivePoint(
   from: { x: number; y: number },
   target: { x: number; y: number },
   age: number,
+  swerve = 0,
 ) {
   const u = Math.max(0, Math.min(1, age));
   const ease = u * u * (3 - 2 * u);
+  const loopOffset = u <= 0 || u >= 1 ? 0 : swerve * Math.sin(u * Math.PI);
   return {
-    x: from.x + (target.x - from.x) * ease,
+    x: from.x + (target.x - from.x) * ease + loopOffset,
     y: from.y + (target.y - from.y) * ease,
   };
 }

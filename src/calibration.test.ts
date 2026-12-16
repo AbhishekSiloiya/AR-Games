@@ -26,6 +26,10 @@ assert.equal(gate.lost, false);
 gate = trackingGate(gate.since, false, 1800); assert.equal(gate.lost, true);
 assert.equal(trackingGate(gate.since, true, 1801).since, null);
 assert.equal(assessPose('run', edge, 1000, false).ok, true, 'normal motion outside the setup margins is allowed during play');
+const oneHandJacks = pose(); oneHandJacks.body[16][2] = 0;
+assert.equal(assessPose('jacks', oneHandJacks, 1000, false).ok, true, 'seated one-hand Jacks play is not paused when off-hand rests');
+oneHandJacks.body[15][2] = 0;
+assert.equal(assessPose('jacks', oneHandJacks, 1000, false).ok, false, 'losing both hands during play triggers recovery');
 
 
 assert.equal(supportedView('slice',1,'cutout'), 'live');

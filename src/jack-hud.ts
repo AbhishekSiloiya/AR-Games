@@ -98,33 +98,33 @@ export function jackHud(
       text(wave, `STAGE ${stage} · WAVE ${String(Math.max(...crews.map((c) => c.wave)) + 1).padStart(2, '0')}`);
 
       const messageText = powers.some((p) => p.active > 0)
-        ? '⚡ HYPER OVERDRIVE ⚡'
+        ? '⚡ HYPER-JET TRANSFORM! ⚡'
         : rapid.some((p) => p.remaining > 0)
           ? '🔱 TRIPLE SPREAD ACTIVE!'
           : t < 0
-            ? `${stageTitle} · READY`
+            ? `${stageTitle} · MECH READY`
             : !fresh.some(Boolean)
               ? 'STEP BACK INTO VIEW'
               : t < until
                 ? message
                 : !active
                   ? 'WARP TO NEXT WAVE'
-                  : 'AIM. BLAST. DODGE.';
+                  : 'STRAFE. SWEEP. DODGE.';
 
       text(cue.querySelector('b')!, messageText);
       text(
         cue.querySelector('span')!,
         powers.some((p) => p.active > 0)
-          ? 'Warp speed engaged! Auto-homing beams unleashed!'
+          ? 'Wings locked back! Auto-homing lasers blazing!'
           : rapid.some((p) => p.remaining > 0)
-            ? '3-Way Neon Fan Lasers firing — keep hands up!'
+            ? '3-Way Neon Fan Lasers firing — hold or sweep!'
             : t < 0
-              ? 'Raise a hand to blast · Lean side-to-side to steer.'
+              ? 'Lean to strafe · flick or sweep hand to fire · duck to barrel-roll!'
               : !fresh.some(Boolean)
-                ? 'Tracking paused · step into camera frame'
+                ? 'Tracking paused · shoulders + 1 hand needed'
                 : !active
                   ? 'Next alien squadron warping in...'
-                  : 'Hit Purple/Gold UFOs for Triple Spread · catch coins!',
+                  : 'Lean left/right to dodge shots & grab coins · sweep hand to fire!',
       );
 
       const attack = root.querySelector('.jack-attack-clock')!;

@@ -8,4 +8,6 @@ rig[16][1]=0;assert.equal(sample().length,1,'hands fire independently');let powe
 sample(true,false);for(let i=0;i<20;i++)assert.equal(sample(true).length,0,'reacquired raised hands must lower, even while boosted');rig[15][1]=-.8;sample(true);rig[15][1]=0;assert.equal(sample(true).length,1);c.reset();assert.equal(sample(true).length,0,'pause discards the old raised-hand latch');
 rig[15][1]=-.8;sample();rig[15][1]=0;rig[15][2]=0;assert.equal(sample().length,0);rig[15][2]=1;assert.equal(sample().length,0,'hidden hands require a new real raise');
 for(const fps of [15,30,60,120]){const g=jackInput(),r=rig.map(j=>[...j]);r[15][1]=-.8;g.sample(r,0,true);r[15][1]=0;assert.equal(g.sample(r,1/fps,true).filter(s=>s.hand===0).length,1,`immediate at${fps}fps`);}
-console.log('PASS immediate single shots per raise, rapid repeated gestures, pickup-only held fire, bounded cadence and stale/pause/visibility guards');
+// Desk-comfortable chest dip + lateral sweep-fire
+{const g=jackInput(),r=rig.map(j=>[...j]);let gt=0;r[15]=[-.5,-.22,1];g.sample(r,gt+=1/60,true);r[15]=[-.5,0,1];assert.equal(g.sample(r,gt+=1/60,true).length,1,'chest-level raise fires comfortably');for(let i=0;i<12;i++)g.sample(r,gt+=1/60,true);r[15]=[.1,0,1];assert.equal(g.sample(r,gt+=1/60,true).length,1,'lateral sweep while raised fires seamlessly');}
+console.log('PASS immediate single shots per raise, sweep-fire, rapid repeated gestures, pickup-only held fire, bounded cadence and stale/pause/visibility guards');

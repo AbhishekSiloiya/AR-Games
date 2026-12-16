@@ -15,3 +15,8 @@ assert.equal(diving.pilotContact(from,halfway,pilot),false,'early descent cannot
 assert.equal(diving.pilotContact(halfway,arrived,pilot),true,'real swept contact damages the pilot');
 assert.equal(diving.pilotContact({x:5,y:0},{x:5,y:-4},pilot),false,'other sector cannot damage this pilot');
 assert.equal(diving.JACK_PULSE_SPEED,17,'normal pulses reach aim targets more promptly');
+const w0 = diving.jackWaveOffset(1, 0, 0, 1, false);
+const w1 = diving.jackWaveOffset(8, 0, 1, 2, false);
+const w2 = diving.jackWaveOffset(15, 0, 2, 0, false);
+assert.equal(new Set([w0.mode, w1.mode, w2.mode]).size, 3, 'three distinct dynamic squadron wave patterns cycle cleanly');
+assert.deepEqual(diving.jackDivePoint(from, pilot, 1, 1.5), pilot, 'curved loop dive lands strictly on pilot target');

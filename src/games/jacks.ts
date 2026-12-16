@@ -10,6 +10,7 @@ import {
   jackFormation,
   pulseContact,
   jackDivePoint,
+  jackWaveOffset,
   pilotContact,
   JACK_DIVE_LINE,
   jackDescentSpeed,
@@ -41,6 +42,7 @@ type Drone = {
   y: number;
   hp: number;
   row: number;
+  col: number;
   boss: boolean;
   kind: DroneKind;
   bonus: boolean;
@@ -52,6 +54,7 @@ type Drone = {
   entryY: number;
   toX: number;
   toY: number;
+  baseY: number;
   e: Entity;
   body: Entity;
   badge: Entity;
@@ -60,6 +63,7 @@ type Drone = {
   home: Home[];
 };
 type Pickup = { on: boolean; x: number; y: number; vy: number; spin: number; zone: number; p: number; kind: 'coin' | 'heart'; e: Entity };
+type EnemyShot = { on: boolean; x: number; y: number; vx: number; vy: number; zone: number; e: Entity };
 
 export default async function jacks({ n, stage, team, best, onEnd, hud, scene }: Game) {
   let disposed = false;
@@ -156,6 +160,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       y: 0,
       hp: 1,
       row: 0,
+      col: 0,
       boss: false,
       kind,
       hurt: 0,
@@ -166,6 +171,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       entryY: 0,
       toX: 0,
       toY: 0,
+      baseY: 0,
       e,
       skin,
       home,
@@ -200,6 +206,18 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     e.enabled = false;
     return { on: false, x: 0, y: 0, vy: -2.6, spin: 0, zone: 0, p: 0, kind: 'coin', e };
   });
+
+  // Incoming alien plasma bolts that players dodge by strafing or Duck Barrel-Roll!
+  const enemyOrbMat = flat('#ff4d4d');
+  const enemyCoreMat = flat('#fde047');
+  const enemyShots: EnemyShot[] = Array.from({ length: 18 }, (_, i) => {
+    const e = node(scene.root, shapes.sphere(0.14, 10), enemyOrbMat);
+    e.name = `jack-enemy-shot-${i}`;
+    node(e, shapes.sphere(0.07, 8), enemyCoreMat);
+    e.enabled = false;
+    return { on: false, x: 0, y: 0, vx: 0, vy: -3.6, zone: 0, e };
+  });
+  let fireClock = 1.8;
 
   const markers = Array.from({ length: n * 2 }, (_, i) => {
     const root = node(scene.root);
@@ -396,18 +414,21 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     c.kills = 0;
     c.size = formation.length;
     overlay.cue(formation.some((v) => v.boss) ? '⚠️ MOTHERSHIP APPROACHING' : `WAVE ${c.wave + 1} · READY`, t);
-    formation.forEach((f, row) => {
+    formation.forEach((f, idx) => {
       const v = invaders.find((q) => !q.on && q.dead <= 0 && q.kind === f.kind) ?? invaders.find((q) => !q.on && q.dead <= 0);
       if (!v) return;
+      const col = idx % (team ? 8 : n === 2 ? 4 : stage >= 4 ? 7 : 6);
+      const row = Math.floor(idx / (team ? 8 : n === 2 ? 4 : stage >= 4 ? 7 : 6));
       Object.assign(v, {
         diving: false,
         diveAge: 0,
-        targetP: c.who[row % c.who.length],
+        targetP: c.who[idx % c.who.length],
         on: true,
         zone: k,
         x: f.entryX,
         y: f.entryY,
         row,
+        col,
         boss: f.boss,
         bonus: f.bonus,
         hp: f.boss ? 8 : 1,
@@ -419,6 +440,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         entryY: f.entryY,
         toX: f.x,
         toY: f.y,
+        baseY: f.y,
       });
     });
   };
@@ -541,7 +563,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     const motion = effects.on && !pace.lean && !reduced;
     const warp = me.some((m) => m.power.active > 0) ? 2.8 : me.some((m) => m.rapid.remaining > 0) ? 1.7 : 1;
     arena.update(dt, t, warp, motion);
-    bodies.forEach((b, p) => b.update(players[p].rig, fresh[p], dt, t, motion, players[p].lift));
+    bodies.forEach((b, p) => {
+      b.setOverdrive(me[p].power.active > 0);
+      b.update(players[p].rig, fresh[p], dt, t, motion, players[p].lift);
+    });
 
     crews.forEach((c, k) => {
       const mine = invaders.filter((v) => v.on && v.zone === k);
@@ -572,33 +597,41 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       for (const v of mine) {
         if (v.diving) {
           if (!fresh[v.targetP]) continue;
-          const target = bodies[v.targetP].shieldTarget(),
+          const pilot = bodies[v.targetP];
+          const target = pilot.shieldTarget(),
             before = { x: v.x, y: v.y };
           v.diveAge += dt;
-          const next = jackDivePoint({ x: v.diveX, y: v.diveY }, target, v.diveAge / tune.diveDuration);
+          const swerve = v.row % 2 ? 1.2 : -1.2;
+          const next = jackDivePoint({ x: v.diveX, y: v.diveY }, target, v.diveAge / tune.diveDuration, swerve);
           v.x = next.x;
           v.y = next.y;
           if (pilotContact(before, next, target)) {
             destroy(v);
-            bodies[v.targetP].react('shield', t);
-            if (c.invulnerable <= 0) {
-              me[v.targetP].streak = 0;
-              c.shields = Math.max(0, c.shields - 1);
-              c.hits++;
-              c.lastHit = t;
-              c.hitPlayer = v.targetP;
-              c.invulnerable = 1.25;
-              overlay.hit(v.targetP, t, c.shields);
-              overlay.cue(c.shields ? `HULL HIT · ${c.shields} HEARTS LEFT` : 'SHIELDS BROKEN · REBOOTING', t, 1.5);
-              sfx('impactMetal_heavy', { vol: 0.3 });
-              fireJuice('miss', { motion, stopMs: 0, sound: false });
-              if (motion) bursts.burst(target.x, target.y, 1.6, '#ff2e93', 14, 3.2);
-              if (c.shields <= 0) {
-                mine.forEach(destroy);
-                c.inWave = false;
-                c.score = Math.max(0, c.score - 5);
-                c.rest = 2.5;
-                break;
+            if (pilot.isDodging()) {
+              c.score += 2;
+              hud.pop(target.x, target.y + 0.5, 'BARREL DODGE! +2', '#38f9ff');
+              fireJuice('pickup', { motion, accentHex: '#38f9ff', x: target.x, y: target.y, stopMs: 0, sound: true });
+            } else {
+              pilot.react('shield', t);
+              if (c.invulnerable <= 0) {
+                me[v.targetP].streak = 0;
+                c.shields = Math.max(0, c.shields - 1);
+                c.hits++;
+                c.lastHit = t;
+                c.hitPlayer = v.targetP;
+                c.invulnerable = 1.25;
+                overlay.hit(v.targetP, t, c.shields);
+                overlay.cue(c.shields ? `HULL HIT · ${c.shields} HEARTS LEFT` : 'SHIELDS BROKEN · REBOOTING', t, 1.5);
+                sfx('impactMetal_heavy', { vol: 0.3 });
+                fireJuice('miss', { motion, stopMs: 0, sound: false });
+                if (motion) bursts.burst(target.x, target.y, 1.6, '#ff2e93', 14, 3.2);
+                if (c.shields <= 0) {
+                  mine.forEach(destroy);
+                  c.inWave = false;
+                  c.score = Math.max(0, c.score - 5);
+                  c.rest = 2.5;
+                  break;
+                }
               }
             }
           }
@@ -610,9 +643,14 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           const u = 1 - (1 - entry) ** 3;
           v.x = v.entryX + (v.toX - v.entryX) * u;
           v.y = v.entryY + (v.toY - v.entryY) * u;
+          v.baseY = v.toY;
         } else {
-          v.y -= jackDescentSpeed(c.wave, hard, v.boss) * tune.descentScale * dt;
-          v.x += Math.sin(t * 1.6 + v.row * 0.7) * 0.28 * dt;
+          // Living dynamic Galaga formation choreography + steady vertical pressure!
+          v.baseY -= jackDescentSpeed(c.wave, hard, v.boss) * tune.descentScale * dt;
+          const weave = jackWaveOffset(t, c.wave, v.row, v.col, v.boss);
+          const rawX = v.toX + weave.dx;
+          v.x = Math.max(c.x - c.half + 0.4, Math.min(c.x + c.half - 0.4, rawX));
+          v.y = v.baseY + weave.dy;
         }
         if (v.age >= 1 + v.delay && v.y < JACK_DIVE_LINE) {
           const ready = c.who.filter((p) => fresh[p]);
@@ -621,7 +659,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           v.diveAge = 0;
           v.diveX = v.x;
           v.diveY = v.y;
-          overlay.cue('⚠️ DIVER INCOMING · BLAST IT!', t, 1);
+          overlay.cue('⚠️ DIVER SWOOP · STRAFE OR DUCK!', t, 1.1);
         }
       }
 
@@ -660,6 +698,60 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       });
       hud.p('s', team ? 0 : k, String(c.score));
     });
+
+    // Periodic alien counter-fire orbs (Crimson Aces & Bosses fire readable red plasma down into lanes!)
+    if (t > 1.5 && (fireClock -= dt) <= 0) {
+      fireClock = Math.max(0.85, (2.2 - stage * 0.22) / tune.descentScale);
+      crews.forEach((c, k) => {
+        if (c.shields <= 0) return;
+        const shooters = invaders.filter((v) => v.on && v.zone === k && !v.diving && v.age >= 1 + v.delay && (v.boss || v.kind === 'orb' || v.kind === 'dart'));
+        if (!shooters.length) return;
+        const s = shooters[Math.floor(Math.random() * shooters.length)];
+        const shot = enemyShots.find((q) => !q.on);
+        if (!shot) return;
+        const ready = c.who.filter((p) => fresh[p]);
+        const target = ready.length ? bodies[ready[0]].shieldTarget() : { x: c.x, y: -3 };
+        const dx = target.x - s.x;
+        const vx = Math.max(-1.2, Math.min(1.2, dx * 0.28));
+        Object.assign(shot, { on: true, x: s.x, y: s.y - 0.3, vx, vy: -3.4 * tune.descentScale, zone: k });
+        shot.e.enabled = true;
+      });
+    }
+
+    for (const shot of enemyShots) {
+      if (!show(shot.e, shot.on)) continue;
+      shot.x += shot.vx * dt;
+      shot.y += shot.vy * dt;
+      shot.e.setLocalPosition(shot.x, shot.y, 1.4);
+      const scalePulse = 1 + 0.18 * Math.sin(t * 20);
+      shot.e.setLocalScale(scalePulse, scalePulse, scalePulse);
+      const ownerC = crews[team ? 0 : shot.zone];
+      const victim = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - shot.x, shot.y - bodies[p].shieldTarget().y) < 0.72);
+      if (victim !== undefined) {
+        shot.on = false;
+        const pilot = bodies[victim];
+        if (pilot.isDodging()) {
+          ownerC.score += 2;
+          hud.pop(shot.x, shot.y + 0.3, 'DODGED! +2', '#38f9ff');
+          fireJuice('pickup', { motion, accentHex: '#38f9ff', x: shot.x, y: shot.y, stopMs: 0, sound: true });
+        } else if (ownerC.invulnerable <= 0) {
+          pilot.react('shield', t);
+          me[victim].streak = 0;
+          ownerC.shields = Math.max(0, ownerC.shields - 1);
+          ownerC.hits++;
+          ownerC.lastHit = t;
+          ownerC.hitPlayer = victim;
+          ownerC.invulnerable = 1.25;
+          overlay.hit(victim, t, ownerC.shields);
+          overlay.cue(ownerC.shields ? '⚠️ PLASMA HIT · STRAFE OR DUCK!' : 'SHIELDS BROKEN · REBOOTING', t, 1.5);
+          sfx('impactMetal_heavy', { vol: 0.28 });
+          fireJuice('miss', { motion, stopMs: 0, sound: false });
+          if (motion) bursts.burst(shot.x, shot.y, 1.5, '#ff4d4d', 12, 3);
+        }
+      } else if (shot.y < -4.8) {
+        shot.on = false;
+      }
+    }
 
     // Update falling coins / hearts
     for (const pk of pickups) {
