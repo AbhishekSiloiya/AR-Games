@@ -10,6 +10,15 @@ const text = (el: Element, value: string) => {
 
 const padScore = (n: number) => String(Math.max(0, Math.floor(n))).padStart(5, '0');
 
+export type GunKind = 'pulse' | 'spread' | 'laser' | 'homing';
+
+const GUN_META: Record<GunKind, { title: string; hint: string }> = {
+  pulse: { title: '⚡ WEAPON: PULSE', hint: 'Catch drops or hit UFO to upgrade' },
+  spread: { title: '🔱 3-WAY SPREAD', hint: 'Wide 3-beam fan lasers active!' },
+  laser: { title: '💠 HYPER RAIL LASER', hint: 'Pierces straight through 2 rows!' },
+  homing: { title: '🚀 SEEKER MISSILES', hint: 'Auto-tracking golden missiles!' },
+};
+
 export function jackHud(
   n: number,
   team: boolean,
@@ -34,17 +43,17 @@ export function jackHud(
     `<div class="jack-identity"><span>${n > 1 ? '1UP / 2UP ARCADE' : '1UP · GALAXIA MODE'}</span><strong>JACK ATTACK</strong><b class="jack-score"><span class="jack-score-value">00000</span> <small>SCORE</small></b></div>` +
     `<div class="jack-status"><span>${stageTitle} ${diffTag}</span><strong class="jack-wave">WAVE 01</strong><b class="jack-time"><span class="jack-time-value">70</span><small> SEC</small></b></div>` +
     `</header>` +
-    `<div class="jack-cue" role="status"><b>LAUNCHING STARFIGHTER...</b><span>Raise hand to fire · Lean left or right to steer.</span></div>` +
+    `<div class="jack-cue" role="status"><b>LAUNCHING MECH...</b><span>Lean to strafe · raise/sweep hand to fire · duck = barrel-roll.</span></div>` +
     `<div class="jack-attack-clock" role="timer" aria-live="off" aria-label="Fleet attack countdown"></div>` +
     `<div class="jack-duel-bar" hidden></div>` +
     `<footer>${Array.from(
       { length: n },
       (_, p) =>
         `<div class="jack-seat" data-seat="${p}">` +
-        `<div class="jack-seat-head"><span>${n > 1 ? `${p + 1}UP · ` : ''}${team ? 'CO-OP ♥' : 'LIVES'} <b class="jack-shields">♥ ♥ ♥</b></span><em class="jack-streak" hidden></em></div>` +
+        `<div class="jack-seat-head"><span>${n > 1 ? `${p + 1}UP · ` : ''}${team ? 'CO-OP ♥' : '5 LIVES'} <b class="jack-shields">♥ ♥ ♥ ♥ ♥</b></span><em class="jack-streak" hidden></em></div>` +
         `<strong class="jack-hit" role="status" hidden></strong>` +
-        `<strong class="jack-hands">↓ Lower hands to load laser</strong>` +
-        `<div class="jack-rapid"><b>⚡ TRIPLE SPREAD</b><span>Shoot glowing UFO</span></div>` +
+        `<strong class="jack-hands">↑ Raise or sweep hand to blast</strong>` +
+        `<div class="jack-rapid"><b>⚡ WEAPON: PULSE</b><span>Catch drops or hit UFO to upgrade</span></div>` +
         `<div class="jack-power"><span>OVERDRIVE <b class="jack-charge">0 / 8</b></span><progress max="8" value="0" aria-label="Starfall charge"></progress><small class="jack-power-action">Blast aliens to charge</small></div>` +
         `<div class="jack-seat-boss" hidden><span>MOTHERSHIP</span><progress max="8" value="8" aria-label="Commander health"></progress></div>` +
         `</div>`,
@@ -61,7 +70,7 @@ export function jackHud(
   let message = '';
   let bountyUntil = 0;
   let lastBounty = '';
-  const hits = Array.from({ length: n }, () => ({ until: -Infinity, shields: 3 }));
+  const hits = Array.from({ length: n }, () => ({ until: -Infinity, shields: 5 }));
 
   return {
     hit(p: number, t: number, shields: number) {
@@ -89,6 +98,7 @@ export function jackHud(
       rapid: JackRapid[],
       streaks: number[] = [],
       bountyBanner = '',
+      guns: { kind: GunKind; remaining: number }[] = [],
     ) {
       text(root.querySelector('.jack-time-value')!, String(Math.max(0, Math.ceil(70 - Math.max(0, t)))));
       text(
@@ -97,10 +107,11 @@ export function jackHud(
       );
       text(wave, `STAGE ${stage} · WAVE ${String(Math.max(...crews.map((c) => c.wave)) + 1).padStart(2, '0')}`);
 
+      const anyGun = guns.find((g) => g.remaining > 0 && g.kind !== 'pulse');
       const messageText = powers.some((p) => p.active > 0)
         ? '⚡ HYPER-JET TRANSFORM! ⚡'
-        : rapid.some((p) => p.remaining > 0)
-          ? '🔱 TRIPLE SPREAD ACTIVE!'
+        : rapid.some((p) => p.remaining > 0) || anyGun
+          ? GUN_META[anyGun?.kind ?? 'spread'].title
           : t < 0
             ? `${stageTitle} · MECH READY`
             : !fresh.some(Boolean)
@@ -115,16 +126,16 @@ export function jackHud(
       text(
         cue.querySelector('span')!,
         powers.some((p) => p.active > 0)
-          ? 'Wings locked back! Auto-homing lasers blazing!'
-          : rapid.some((p) => p.remaining > 0)
-            ? '3-Way Neon Fan Lasers firing — hold or sweep!'
+          ? 'Wings locked back! Auto-homing beams active!'
+          : rapid.some((p) => p.remaining > 0) || anyGun
+            ? GUN_META[anyGun?.kind ?? 'spread'].hint
             : t < 0
-              ? 'Lean to strafe · flick or sweep hand to fire · duck to barrel-roll!'
+              ? 'Lean to glide left/right · sweep hand to fire · duck = barrel-roll!'
               : !fresh.some(Boolean)
                 ? 'Tracking paused · shoulders + 1 hand needed'
                 : !active
                   ? 'Next alien squadron warping in...'
-                  : 'Lean left/right to dodge shots & grab coins · sweep hand to fire!',
+                  : 'Glide into floating capsules for Spread, Rail Laser, or Seekers!',
       );
 
       const attack = root.querySelector('.jack-attack-clock')!;
@@ -191,12 +202,15 @@ export function jackHud(
 
       root.querySelectorAll('.jack-seat').forEach((seat, p) => {
         const boost = rapid[p];
+        const gun = guns[p] ?? { kind: 'pulse' as GunKind, remaining: 0 };
+        const activeGunKind: GunKind = gun.remaining > 0 ? gun.kind : boost.remaining > 0 ? 'spread' : 'pulse';
+        const activeRemaining = Math.max(boost.remaining, gun.remaining);
         const rapidEl = seat.querySelector('.jack-rapid') as HTMLElement;
-        rapidEl.dataset.active = String(boost.remaining > 0);
-        text(rapidEl.querySelector('b')!, boost.remaining > 0 ? '🔱 3-WAY SPREAD' : '⚡ TRIPLE SPREAD');
+        rapidEl.dataset.active = String(activeRemaining > 0);
+        text(rapidEl.querySelector('b')!, GUN_META[activeGunKind].title);
         text(
           rapidEl.querySelector('span')!,
-          boost.remaining > 0 ? boost.remaining.toFixed(1) + 's · keep hands up!' : 'Destroy UFO to unlock',
+          activeRemaining > 0 ? `${activeRemaining.toFixed(1)}s · auto-fire ON` : GUN_META.pulse.hint,
         );
 
         const power = powers[p];
@@ -241,21 +255,23 @@ export function jackHud(
         bar.hidden = c.bossHp <= 0;
         (bar.querySelector('progress') as HTMLProgressElement).value = c.bossHp;
 
+        const maxLives = 5;
+        const clamped = Math.max(0, Math.min(maxLives, c.shields));
         text(
           seat.querySelector('.jack-shields')!,
-          '♥ '.repeat(c.shields).trimEnd() + (c.shields < 3 ? ' ' + '♡ '.repeat(3 - c.shields).trimEnd() : ''),
+          '♥ '.repeat(clamped).trimEnd() + (clamped < maxLives ? ' ' + '♡ '.repeat(maxLives - clamped).trimEnd() : ''),
         );
         text(
           seat.querySelector('.jack-hands')!,
           !fresh[p]
             ? 'Step into frame'
-            : boost.remaining > 0
-              ? 'Hold hands up = 3-Way Laser!'
+            : activeRemaining > 0
+              ? 'Hold hands up = rapid weapon!'
               : raised[p].every(Boolean)
-                ? '↓ Lower hands to reload'
+                ? 'Sweep sideways or dip to reload'
                 : raised[p].some(Boolean)
-                  ? '↓ Reload · ↑ other turret ready'
-                  : '↑ Raise hand to fire!',
+                  ? 'Sweep to blast · other arm ready'
+                  : '↑ Raise or flick hand to fire!',
         );
       });
     },

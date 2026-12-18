@@ -1,4 +1,4 @@
-// Tracked Twin-Thruster Galaxia Starfighters, voxel alien squadrons, spread lasers & Overdrive beams.
+// Tracked Transformer Cyber-Mech Fighters, dynamic Galaga waves, 5-Heart Survival & Multi-Weapon Capsules.
 import type { Entity, Vec3 } from 'playcanvas';
 import { players, sim, trackingSeen } from '../pose.ts';
 import { hardness } from '../meta.ts';
@@ -21,14 +21,16 @@ import { JACK_TUNING, jackSettings } from '../jack-settings.ts';
 import { applySportJuice, resolveJuiceCue, type JuiceAction } from '../sport-juice.ts';
 import { jackPilot } from '../jack-pilot.ts';
 import { jackArena } from '../jack-arena.ts';
-import { jackHud } from '../jack-hud.ts';
+import { jackHud, type GunKind } from '../jack-hud.ts';
 import { effects, pace } from '../pace.ts';
-import { flat, lit, node, shapes, show, fade } from '../engine.ts';
+import { fade, flat, lit, node, shapes, show } from '../engine.ts';
 import { bestLine, bursts as makeBursts, hitSound, hitStop, music, round, sfx, zoneHalf, zoneX, type Game } from '../kit.ts';
 
 const ROUND = 70,
-  REST = 2.6,
-  POOL = 64;
+  REST = 2.4,
+  POOL = 64,
+  MAX_LIVES = 5;
+
 type Home = { position: Vec3; scale: Vec3; rotation: Vec3 };
 type Drone = {
   diving: boolean;
@@ -62,7 +64,8 @@ type Drone = {
   skin: Entity[];
   home: Home[];
 };
-type Pickup = { on: boolean; x: number; y: number; vy: number; spin: number; zone: number; p: number; kind: 'coin' | 'heart'; e: Entity };
+type PickupKind = 'coin' | 'heart' | 'spread' | 'laser' | 'homing' | 'nova';
+type Pickup = { on: boolean; x: number; y: number; vy: number; spin: number; zone: number; kind: PickupKind; e: Entity };
 type EnemyShot = { on: boolean; x: number; y: number; vx: number; vy: number; zone: number; e: Entity };
 
 export default async function jacks({ n, stage, team, best, onEnd, hud, scene }: Game) {
@@ -82,7 +85,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
   const hard = hardness(stage),
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Crisp saturated Galaga/Pixel-Voxel alien palette (Lime Scout, Magenta Hornet, Crimson Viper, Holo UFO)
+  // Compact voxel-pixel alien silhouettes (`scale 0.72` base, `1.38` Boss) so full arena stays spacious!
   const limeHull = lit('#a3ff12', { emissive: '#3f6212', glow: 0.25 });
   const limeWing = lit('#38bdf8', { emissive: '#0369a1', glow: 0.2 });
   const magHull = lit('#ff2e93', { emissive: '#831843', glow: 0.28 });
@@ -95,10 +98,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
   const eyeCyan = flat('#38f9ff');
   const eyeGold = flat('#fde047');
 
-  const boxBody = shapes.box(0.56, 0.34, 0.26);
-  const wingBox = shapes.box(0.24, 0.32, 0.14);
-  const clawBox = shapes.box(0.14, 0.22, 0.16);
-  const eyeDot = shapes.box(0.08, 0.08, 0.04);
+  const boxBody = shapes.box(0.46, 0.28, 0.22);
+  const wingBox = shapes.box(0.2, 0.26, 0.12);
+  const clawBox = shapes.box(0.11, 0.18, 0.14);
+  const eyeDot = shapes.box(0.07, 0.07, 0.04);
 
   const invaders: Drone[] = Array.from({ length: POOL }, (_, i) => {
     const kind = (['scout', 'dart', 'orb'] as const)[i % 3];
@@ -109,34 +112,30 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     const subMat = kind === 'scout' ? limeWing : kind === 'dart' ? magWing : crimWing;
     const eyeMat = kind === 'dart' ? eyeGold : eyeCyan;
 
-    // Central pixel alien thorax
     const body = node(e, boxBody, mainMat);
     if (kind === 'dart') body.setLocalScale(1.05, 0.85, 0.9);
     else if (kind === 'orb') body.setLocalScale(0.95, 1.0, 0.95);
     const skin: Entity[] = [body];
     const wings: Entity[] = [];
 
-    // Pixel visor + dual glowing eyes + crest
-    skin.push(node(e, shapes.box(0.38, 0.12, 0.08), visorDark, [0, 0.03, 0.14]));
-    skin.push(node(e, eyeDot, eyeMat, [-0.11, 0.04, 0.18]), node(e, eyeDot, eyeMat, [0.11, 0.04, 0.18]));
-    skin.push(node(e, shapes.box(kind === 'orb' ? 0.32 : 0.18, 0.16, 0.16), mainMat, [0, 0.24, 0]));
+    skin.push(node(e, shapes.box(0.32, 0.1, 0.07), visorDark, [0, 0.025, 0.12]));
+    skin.push(node(e, eyeDot, eyeMat, [-0.09, 0.03, 0.15]), node(e, eyeDot, eyeMat, [0.09, 0.03, 0.15]));
+    skin.push(node(e, shapes.box(kind === 'orb' ? 0.26 : 0.15, 0.13, 0.14), mainMat, [0, 0.19, 0]));
 
-    // Flapping Galaga wings & bottom pincers
     for (const side of [-1, 1]) {
-      const wing = node(e, wingBox, subMat, [side * 0.36, 0.06, -0.02]);
+      const wing = node(e, wingBox, subMat, [side * 0.3, 0.05, -0.02]);
       wing.setLocalEulerAngles(0, 0, side * (kind === 'dart' ? 28 : 14));
       wings.push(wing);
       skin.push(wing);
-      skin.push(node(e, clawBox, subMat, [side * 0.18, -0.25, 0]));
+      skin.push(node(e, clawBox, subMat, [side * 0.15, -0.2, 0]));
     }
 
-    // Power UFO rotating halo badge (lightning pickup indicator)
-    const badge = node(e, shapes.ring(0.52, 0.59, 28), bonusGold, [0, 0, 0.45]);
+    const badge = node(e, shapes.ring(0.44, 0.5, 24), bonusGold, [0, 0, 0.42]);
     badge.name = `jack-power-halo-${i}`;
     badge.enabled = false;
-    const bolt = node(badge, shapes.box(0.075, 0.26, 0.02), bonusGold, [0, 0, 0.03]);
+    const bolt = node(badge, shapes.box(0.06, 0.22, 0.02), bonusGold, [0, 0, 0.03]);
     bolt.setLocalEulerAngles(0, 0, -24);
-    node(badge, shapes.box(0.18, 0.06, 0.02), bonusGold, [0, 0, 0.04]);
+    node(badge, shapes.box(0.15, 0.05, 0.02), bonusGold, [0, 0, 0.04]);
 
     const home = skin.map((part) => ({
       position: part.getLocalPosition().clone(),
@@ -178,54 +177,78 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     };
   });
 
-  // Glowing vertical arcade laser bolts (cyan P1, hot magenta P2, solar gold Starfall, electric violet Rapid)
-  const boltGeo = shapes.box(0.085, 0.42, 0.08);
-  const pulseLooks = [flat('#38f9ff'), flat('#ff2e93'), flat('#fde047'), flat('#c084fc')];
+  // Glowing weapon projectiles: 0: P1 Cyan, 1: P2 Pink, 2: Gold Overdrive/Homing, 3: Violet Spread, 4: Bright Piercing Rail Laser
+  const boltGeo = shapes.box(0.08, 0.38, 0.08);
+  const pulseLooks = [flat('#38f9ff'), flat('#ff2e93'), flat('#fde047'), flat('#c084fc'), flat('#ffffff')];
   const trailLooks = [
     flat('#7dd3fc', { opacity: 0.6 }),
     flat('#f472b6', { opacity: 0.6 }),
     flat('#f59e0b', { opacity: 0.72 }),
     flat('#a855f7', { opacity: 0.68 }),
+    flat('#38f9ff', { opacity: 0.88 }),
   ];
-  const pulses = Array.from({ length: 128 }, (_, i) => {
+  const pulses = Array.from({ length: 140 }, (_, i) => {
     const root = node(scene.root),
       e = node(root, boltGeo, pulseLooks[0]),
       trail = node(root, shapes.quad(1, 1), trailLooks[0]);
     root.name = `jack-pulse-${i}`;
     root.enabled = false;
-    return { on: false, root, e, trail, x: 0, y: 0, dx: 0, dy: 1, life: 0, p: 0, zone: 0, power: false };
+    return {
+      on: false,
+      root,
+      e,
+      trail,
+      x: 0,
+      y: 0,
+      dx: 0,
+      dy: 1,
+      life: 0,
+      p: 0,
+      zone: 0,
+      power: false,
+      pierce: 0,
+      homing: false,
+      weapon: 'pulse' as GunKind,
+    };
   });
 
-  // Falling pixel coins / heart pickups from defeated aliens
-  const coinMat = flat('#fde047');
-  const heartMat = flat('#ff2e93');
-  const pickups: Pickup[] = Array.from({ length: 12 }, (_, i) => {
-    const e = node(scene.root, shapes.cylinder(0.18, 0.06, 16), coinMat);
+  // Rich color-coded floating Power Capsules & Collectibles (catch by gliding Mech underneath!)
+  const pickupMats: Record<PickupKind, ReturnType<typeof flat>> = {
+    coin: flat('#fde047'),
+    heart: flat('#ff2e93'),
+    spread: flat('#c084fc'),
+    laser: flat('#38f9ff'),
+    homing: flat('#f97316'),
+    nova: flat('#ffffff'),
+  };
+  const pickups: Pickup[] = Array.from({ length: 16 }, (_, i) => {
+    const e = node(scene.root, shapes.cylinder(0.18, 0.14, 16), pickupMats.coin);
     e.name = `jack-pickup-${i}`;
+    node(e, shapes.ring(0.2, 0.25, 16), flat('#ffffff', { opacity: 0.75 }), [0, 0, 0]).setLocalEulerAngles(90, 0, 0);
     e.setLocalEulerAngles(90, 0, 0);
     e.enabled = false;
-    return { on: false, x: 0, y: 0, vy: -2.6, spin: 0, zone: 0, p: 0, kind: 'coin', e };
+    return { on: false, x: 0, y: 0, vy: -2.4, spin: 0, zone: 0, kind: 'coin', e };
   });
 
-  // Incoming alien plasma bolts that players dodge by strafing or Duck Barrel-Roll!
-  const enemyOrbMat = flat('#ff4d4d');
+  // Red-orange glowing Alien Counter-Fire Orbs
+  const enemyOrbMat = flat('#ff3b3b');
   const enemyCoreMat = flat('#fde047');
-  const enemyShots: EnemyShot[] = Array.from({ length: 18 }, (_, i) => {
-    const e = node(scene.root, shapes.sphere(0.14, 10), enemyOrbMat);
+  const enemyShots: EnemyShot[] = Array.from({ length: 20 }, (_, i) => {
+    const e = node(scene.root, shapes.sphere(0.12, 10), enemyOrbMat);
     e.name = `jack-enemy-shot-${i}`;
-    node(e, shapes.sphere(0.07, 8), enemyCoreMat);
+    node(e, shapes.sphere(0.06, 8), enemyCoreMat);
     e.enabled = false;
-    return { on: false, x: 0, y: 0, vx: 0, vy: -3.6, zone: 0, e };
+    return { on: false, x: 0, y: 0, vx: 0, vy: -3.2, zone: 0, e };
   });
-  let fireClock = 1.8;
+  let fireClock = 1.6;
 
   const markers = Array.from({ length: n * 2 }, (_, i) => {
     const root = node(scene.root);
     root.name = `jack-aim-${i}`;
     const look = flat(i >> 1 ? '#ff2e93' : '#38f9ff');
-    node(root, shapes.ring(0.12, 0.16, 24), look);
-    node(root, shapes.box(0.09, 0.022, 0.01), look, [-0.21, 0, 0]);
-    node(root, shapes.box(0.09, 0.022, 0.01), look, [0.21, 0, 0]);
+    node(root, shapes.ring(0.11, 0.14, 24), look);
+    node(root, shapes.box(0.08, 0.02, 0.01), look, [-0.19, 0, 0]);
+    node(root, shapes.box(0.08, 0.02, 0.01), look, [0.19, 0, 0]);
     root.enabled = false;
     return root;
   });
@@ -276,7 +299,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     x: team ? 0 : zoneX(n, k),
     half: team ? 7 : zoneHalf(n) - 0.6,
     wave: 0,
-    shields: 3,
+    shields: MAX_LIVES,
     rest: 1.2,
     score: 0,
     cleared: 0,
@@ -293,6 +316,8 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     input: jackInput(),
     rapid: newRapid(),
     power: newJackPower(),
+    weapon: 'pulse' as GunKind,
+    weaponTimer: 0,
     reps: 0,
     hits: 0,
     powerShots: 0,
@@ -348,6 +373,8 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       bestStreak: me[p].bestStreak,
       bountyBonus: me[p].bountyBonus,
       coins: me[p].coins,
+      weapon: me[p].weapon,
+      weaponTimer: me[p].weaponTimer,
       power: { ...me[p].power },
       powerShots: me[p].powerShots,
       powerHits: me[p].powerHits,
@@ -378,7 +405,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       })),
     projectiles: pulses
       .filter((p) => p.on)
-      .map((p) => ({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, player: p.p, zone: p.zone, power: p.power })),
+      .map((p) => ({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, player: p.p, zone: p.zone, power: p.power, weapon: p.weapon })),
     motion: effects.on && !pace.lean && !reduced,
   });
 
@@ -388,7 +415,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       update(1 / 60);
     }
   };
-  Object.assign(window, { __jacks: { crews, me, invaders, bodies, pulses, snapshot, advance }, advanceTime: advance });
+  Object.assign(window, { __jacks: { crews, me, invaders, bodies, pulses, pickups, snapshot, advance }, advanceTime: advance });
 
   const tick = round(hud, ROUND, () => {
     music.stop();
@@ -398,7 +425,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         [
           `${m.reps} laser blasts`,
           m.reps ? `${Math.round((100 * m.hits) / m.reps)}% accuracy` : '',
-          `${m.power.serial} Overdrive Starfalls`,
+          `${m.power.serial} Hyper-Jet Overdrives`,
           `${crews[team ? 0 : p].cleared} perfect waves`,
           m.bestStreak >= 5 ? `Best streak ${m.bestStreak}×` : '',
           m.bountyBonus > 0 ? `+${m.bountyBonus} Sector Bounty` : '',
@@ -414,11 +441,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     c.kills = 0;
     c.size = formation.length;
     overlay.cue(formation.some((v) => v.boss) ? '⚠️ MOTHERSHIP APPROACHING' : `WAVE ${c.wave + 1} · READY`, t);
+    const cols = team ? 8 : n === 2 ? 4 : stage >= 4 ? 7 : 6;
     formation.forEach((f, idx) => {
       const v = invaders.find((q) => !q.on && q.dead <= 0 && q.kind === f.kind) ?? invaders.find((q) => !q.on && q.dead <= 0);
       if (!v) return;
-      const col = idx % (team ? 8 : n === 2 ? 4 : stage >= 4 ? 7 : 6);
-      const row = Math.floor(idx / (team ? 8 : n === 2 ? 4 : stage >= 4 ? 7 : 6));
       Object.assign(v, {
         diving: false,
         diveAge: 0,
@@ -427,8 +453,8 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         zone: k,
         x: f.entryX,
         y: f.entryY,
-        row,
-        col,
+        row: Math.floor(idx / cols),
+        col: idx % cols,
         boss: f.boss,
         bonus: f.bonus,
         hp: f.boss ? 8 : 1,
@@ -450,29 +476,50 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     v.dead = 0.72;
   };
 
-  const spawnBolt = (p: number, muzzle: { x: number; y: number }, dx: number, dy: number, power: boolean, rapid: boolean) => {
+  const spawnBolt = (
+    p: number,
+    muzzle: { x: number; y: number },
+    dx: number,
+    dy: number,
+    power: boolean,
+    weapon: GunKind,
+  ) => {
     const pulse = pulses.find((q) => !q.on);
     if (!pulse) return;
     const len = Math.max(0.01, Math.hypot(dx, dy));
-    const look = power ? 2 : rapid ? 3 : p;
-    Object.assign(pulse, { on: true, x: muzzle.x, y: muzzle.y, dx: dx / len, dy: dy / len, life: 1.8, p, zone: team ? 0 : p, power });
+    const look = power ? 2 : weapon === 'laser' ? 4 : weapon === 'homing' ? 2 : weapon === 'spread' ? 3 : p;
+    Object.assign(pulse, {
+      on: true,
+      x: muzzle.x,
+      y: muzzle.y,
+      dx: dx / len,
+      dy: dy / len,
+      life: 1.85,
+      p,
+      zone: team ? 0 : p,
+      power,
+      pierce: weapon === 'laser' ? 2 : 1,
+      homing: power || weapon === 'homing',
+      weapon,
+    });
     pulse.e.render!.meshInstances[0].material = pulseLooks[look];
     pulse.trail.render!.meshInstances[0].material = trailLooks[look];
     pulse.root.enabled = true;
   };
 
-  const launch = (p: number, hand: number, dx: number, dy: number, power = false, rapid = false) => {
+  const launch = (p: number, hand: number, dx: number, dy: number, power = false, rapidActive = false) => {
+    const m = me[p];
+    const activeWeapon: GunKind = m.weaponTimer > 0 ? m.weapon : rapidActive ? 'spread' : 'pulse';
     const muzzle = bodies[p].muzzle(hand);
-    spawnBolt(p, muzzle, dx, dy, power, rapid);
-    // Triple-Spread fan volley during Rapid UFO Power-up!
-    if (rapid && !power) {
+    spawnBolt(p, muzzle, dx, dy, power, activeWeapon);
+    if (!power && (activeWeapon === 'spread' || rapidActive)) {
       const ang = Math.atan2(dy, dx);
-      for (const offset of [-0.19, 0.19]) {
-        spawnBolt(p, muzzle, Math.cos(ang + offset), Math.sin(ang + offset), false, true);
+      for (const offset of [-0.22, 0.22]) {
+        spawnBolt(p, muzzle, Math.cos(ang + offset), Math.sin(ang + offset), false, activeWeapon);
       }
     }
     bodies[p].fire(hand);
-    if (power) me[p].powerShots++;
+    if (power) m.powerShots++;
   };
 
   const awardBounty = (p: number, c: (typeof crews)[number], x: number, y: number, reason: string, amount: number, motion: boolean) => {
@@ -483,14 +530,41 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     fireJuice('pickup', { motion, label: '', accentHex: '#fde047', x, y, stopMs: 0, sound: true });
   };
 
-  const dropCoin = (x: number, y: number, zone: number, p: number, c: (typeof crews)[number]) => {
+  const dropCapsule = (x: number, y: number, zone: number, c: (typeof crews)[number], forceWeapon = false) => {
     const pk = pickups.find((q) => !q.on);
     if (!pk) return;
-    const isHeart = c.shields < 3 && Math.random() < 0.35;
-    pk.kind = isHeart ? 'heart' : 'coin';
-    pk.e.render!.meshInstances[0].material = isHeart ? heartMat : coinMat;
-    Object.assign(pk, { on: true, x, y, vy: -2.4, spin: 0, zone, p });
+    const pool: PickupKind[] = forceWeapon
+      ? ['laser', 'homing', 'spread', 'nova']
+      : c.shields < MAX_LIVES && Math.random() < 0.28
+        ? ['heart']
+        : ['coin', 'coin', 'spread', 'laser', 'homing', 'nova'];
+    const kind = pool[Math.floor(Math.random() * pool.length)];
+    pk.kind = kind;
+    pk.e.render!.meshInstances[0].material = pickupMats[kind];
+    Object.assign(pk, { on: true, x, y, vy: -2.15, spin: 0, zone });
     pk.e.enabled = true;
+  };
+
+  // Taking damage reduces shields (`5 -> 4 -> ...`), drains 3s of active weapon power & halves hot-streak!
+  const takeHit = (p: number, c: (typeof crews)[number], t: number, hitX: number, hitY: number, motion: boolean) => {
+    if (c.invulnerable > 0) return;
+    const m = me[p];
+    m.streak = Math.floor(m.streak / 2);
+    if (m.weaponTimer > 0) {
+      m.weaponTimer = Math.max(0, m.weaponTimer - 3);
+      if (m.weaponTimer <= 0) m.weapon = 'pulse';
+    }
+    m.rapid.remaining = Math.max(0, m.rapid.remaining - 2.5);
+    c.shields = Math.max(0, c.shields - 1);
+    c.hits++;
+    c.lastHit = t;
+    c.hitPlayer = p;
+    c.invulnerable = 1.5;
+    overlay.hit(p, t, c.shields);
+    overlay.cue(c.shields ? `💔 HULL HIT · ${c.shields} / 5 HEARTS & POWER DRAINED!` : '💥 SHIELDS BROKEN · REBOOTING 5 ♥', t, 1.6);
+    sfx('impactMetal_heavy', { vol: 0.3 });
+    fireJuice('miss', { motion, stopMs: 0, sound: false });
+    if (motion) bursts.burst(hitX, hitY, 1.5, '#ff3b3b', 14, 3.2);
   };
 
   const impact = (v: Drone, p: number, power: boolean, t: number, motion: boolean) => {
@@ -521,9 +595,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
 
     if (v.bonus) {
       grantRapid(m.rapid);
-      overlay.cue('⚡ TRIPLE SPREAD · 5s', t, 1.8);
+      overlay.cue('⚡ TRIPLE SPREAD · 5s!', t, 1.8);
       sfx('powerUp', { vol: 0.45 });
       fireJuice('power', { motion, points: damage.points, label: 'TRIPLE 5s!', accentHex: '#c084fc', x: v.x, y: v.y, stopMs: 0, sound: false });
+      dropCapsule(v.x, v.y, v.zone, c, true);
     } else if (v.boss) {
       fireJuice('ace', { motion, points: damage.points, label: 'BOSS KO!', accentHex: '#fde047', x: v.x, y: v.y, sound: false });
       awardBounty(p, c, v.x, v.y, 'MOTHERSHIP', 15, motion);
@@ -535,7 +610,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         stopMs: 0,
         sound: false,
       });
-      if (c.kills % 4 === 0) dropCoin(v.x, v.y, v.zone, p, c);
+      if (c.kills % 3 === 0) dropCapsule(v.x, v.y, v.zone, c, false);
     }
 
     const other = c.who.find((q) => q !== p),
@@ -561,11 +636,11 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
 
     const fresh = players.slice(0, n).map((pl, p) => pl.present && (sim || (trackingSeen[p] > 0 && now - trackingSeen[p] <= 180)) && now >= guard);
     const motion = effects.on && !pace.lean && !reduced;
-    const warp = me.some((m) => m.power.active > 0) ? 2.8 : me.some((m) => m.rapid.remaining > 0) ? 1.7 : 1;
+    const warp = me.some((m) => m.power.active > 0) ? 2.8 : me.some((m) => m.rapid.remaining > 0 || m.weaponTimer > 0) ? 1.75 : 1;
     arena.update(dt, t, warp, motion);
     bodies.forEach((b, p) => {
       b.setOverdrive(me[p].power.active > 0);
-      b.update(players[p].rig, fresh[p], dt, t, motion, players[p].lift);
+      b.update(players[p].rig, fresh[p], dt, t, motion, players[p].lift, players[p].steer);
     });
 
     crews.forEach((c, k) => {
@@ -582,10 +657,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         c.who.forEach((p) => me[p].input.reset());
         c.rest -= dt;
         if (c.rest <= 0) {
-          c.shields = 3;
-          c.invulnerable = 1.2;
+          c.shields = MAX_LIVES;
+          c.invulnerable = 1.4;
           c.rest = 1;
-          overlay.cue('SHIELDS ONLINE · BACK IN', t);
+          overlay.cue('5 ♥ SHIELDS ONLINE · BACK IN!', t);
         }
         return;
       }
@@ -601,7 +676,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           const target = pilot.shieldTarget(),
             before = { x: v.x, y: v.y };
           v.diveAge += dt;
-          const swerve = v.row % 2 ? 1.2 : -1.2;
+          const swerve = v.row % 2 ? 1.15 : -1.15;
           const next = jackDivePoint({ x: v.diveX, y: v.diveY }, target, v.diveAge / tune.diveDuration, swerve);
           v.x = next.x;
           v.y = next.y;
@@ -613,25 +688,13 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
               fireJuice('pickup', { motion, accentHex: '#38f9ff', x: target.x, y: target.y, stopMs: 0, sound: true });
             } else {
               pilot.react('shield', t);
-              if (c.invulnerable <= 0) {
-                me[v.targetP].streak = 0;
-                c.shields = Math.max(0, c.shields - 1);
-                c.hits++;
-                c.lastHit = t;
-                c.hitPlayer = v.targetP;
-                c.invulnerable = 1.25;
-                overlay.hit(v.targetP, t, c.shields);
-                overlay.cue(c.shields ? `HULL HIT · ${c.shields} HEARTS LEFT` : 'SHIELDS BROKEN · REBOOTING', t, 1.5);
-                sfx('impactMetal_heavy', { vol: 0.3 });
-                fireJuice('miss', { motion, stopMs: 0, sound: false });
-                if (motion) bursts.burst(target.x, target.y, 1.6, '#ff2e93', 14, 3.2);
-                if (c.shields <= 0) {
-                  mine.forEach(destroy);
-                  c.inWave = false;
-                  c.score = Math.max(0, c.score - 5);
-                  c.rest = 2.5;
-                  break;
-                }
+              takeHit(v.targetP, c, t, target.x, target.y, motion);
+              if (c.shields <= 0) {
+                mine.forEach(destroy);
+                c.inWave = false;
+                c.score = Math.max(0, c.score - 5);
+                c.rest = 2.2;
+                break;
               }
             }
           }
@@ -645,7 +708,6 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           v.y = v.entryY + (v.toY - v.entryY) * u;
           v.baseY = v.toY;
         } else {
-          // Living dynamic Galaga formation choreography + steady vertical pressure!
           v.baseY -= jackDescentSpeed(c.wave, hard, v.boss) * tune.descentScale * dt;
           const weave = jackWaveOffset(t, c.wave, v.row, v.col, v.boss);
           const rawX = v.toX + weave.dx;
@@ -666,8 +728,15 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       c.who.forEach((p) => {
         const m = me[p],
           pl = players[p];
-        if (fresh[p]) stepRapid(m.rapid, dt);
-        const shots = m.input.sample(pl.rig, t, fresh[p] && t >= 0, m.rapid.remaining > 0),
+        if (fresh[p]) {
+          stepRapid(m.rapid, dt);
+          if (m.weaponTimer > 0) {
+            m.weaponTimer = Math.max(0, m.weaponTimer - dt);
+            if (m.weaponTimer <= 0) m.weapon = 'pulse';
+          }
+        }
+        const rapidBoostOn = m.rapid.remaining > 0 || m.weaponTimer > 0;
+        const shots = m.input.sample(pl.rig, t, fresh[p] && t >= 0, rapidBoostOn),
           high = jackHandsHigh(pl.rig);
         for (const shot of shots) {
           const muzzle = bodies[p].muzzle(shot.hand);
@@ -682,6 +751,9 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           overlay.cue('⚡ OVERDRIVE BARRAGE!', t, 2.4);
           sfx('powerUp', { vol: 0.5 });
           fireJuice('power', { motion, accentHex: '#fde047', stopMs: 0, sound: false });
+          enemyShots.forEach((es) => {
+            if (es.zone === k) es.on = false;
+          });
         }
         m.volley -= dt;
         if (m.power.active > 0 && fresh[p] && m.volley <= 0) {
@@ -699,22 +771,25 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       hud.p('s', team ? 0 : k, String(c.score));
     });
 
-    // Periodic alien counter-fire orbs (Crimson Aces & Bosses fire readable red plasma down into lanes!)
+    // Multi-pattern readable enemy counter-fire (Single Orbs, Hornet V-Twins, Boss 3-Spread!)
     if (t > 1.5 && (fireClock -= dt) <= 0) {
-      fireClock = Math.max(0.85, (2.2 - stage * 0.22) / tune.descentScale);
+      fireClock = Math.max(0.85, (2.1 - stage * 0.2) / tune.descentScale);
       crews.forEach((c, k) => {
         if (c.shields <= 0) return;
         const shooters = invaders.filter((v) => v.on && v.zone === k && !v.diving && v.age >= 1 + v.delay && (v.boss || v.kind === 'orb' || v.kind === 'dart'));
         if (!shooters.length) return;
         const s = shooters[Math.floor(Math.random() * shooters.length)];
-        const shot = enemyShots.find((q) => !q.on);
-        if (!shot) return;
         const ready = c.who.filter((p) => fresh[p]);
         const target = ready.length ? bodies[ready[0]].shieldTarget() : { x: c.x, y: -3 };
         const dx = target.x - s.x;
-        const vx = Math.max(-1.2, Math.min(1.2, dx * 0.28));
-        Object.assign(shot, { on: true, x: s.x, y: s.y - 0.3, vx, vy: -3.4 * tune.descentScale, zone: k });
-        shot.e.enabled = true;
+        const baseVx = Math.max(-1.3, Math.min(1.3, dx * 0.25));
+        const offsets = s.boss ? [-0.9, 0, 0.9] : s.kind === 'dart' ? [-0.45, 0.45] : [0];
+        for (const off of offsets) {
+          const shot = enemyShots.find((q) => !q.on);
+          if (!shot) break;
+          Object.assign(shot, { on: true, x: s.x, y: s.y - 0.28, vx: baseVx + off, vy: -3.2 * tune.descentScale, zone: k });
+          shot.e.enabled = true;
+        }
       });
     }
 
@@ -726,7 +801,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       const scalePulse = 1 + 0.18 * Math.sin(t * 20);
       shot.e.setLocalScale(scalePulse, scalePulse, scalePulse);
       const ownerC = crews[team ? 0 : shot.zone];
-      const victim = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - shot.x, shot.y - bodies[p].shieldTarget().y) < 0.72);
+      const victim = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - shot.x, shot.y - bodies[p].shieldTarget().y) < 0.62);
       if (victim !== undefined) {
         shot.on = false;
         const pilot = bodies[victim];
@@ -736,43 +811,58 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           fireJuice('pickup', { motion, accentHex: '#38f9ff', x: shot.x, y: shot.y, stopMs: 0, sound: true });
         } else if (ownerC.invulnerable <= 0) {
           pilot.react('shield', t);
-          me[victim].streak = 0;
-          ownerC.shields = Math.max(0, ownerC.shields - 1);
-          ownerC.hits++;
-          ownerC.lastHit = t;
-          ownerC.hitPlayer = victim;
-          ownerC.invulnerable = 1.25;
-          overlay.hit(victim, t, ownerC.shields);
-          overlay.cue(ownerC.shields ? '⚠️ PLASMA HIT · STRAFE OR DUCK!' : 'SHIELDS BROKEN · REBOOTING', t, 1.5);
-          sfx('impactMetal_heavy', { vol: 0.28 });
-          fireJuice('miss', { motion, stopMs: 0, sound: false });
-          if (motion) bursts.burst(shot.x, shot.y, 1.5, '#ff4d4d', 12, 3);
+          takeHit(victim, ownerC, t, shot.x, shot.y, motion);
+          if (ownerC.shields <= 0) {
+            invaders.forEach((v) => { if (v.on && v.zone === shot.zone) destroy(v); });
+            ownerC.inWave = false;
+            ownerC.score = Math.max(0, ownerC.score - 5);
+            ownerC.rest = 2.2;
+          }
         }
-      } else if (shot.y < -4.8) {
+      } else if (shot.y < -4.8 || Math.abs(shot.x) > 9) {
         shot.on = false;
       }
     }
 
-    // Update falling coins / hearts
+    // Floating Power Capsules & Coins (`spread`, `laser`, `homing`, `heart`, `nova`, `coin`)
     for (const pk of pickups) {
       if (!show(pk.e, pk.on)) continue;
       pk.y += pk.vy * dt;
-      pk.spin += dt * 360;
+      pk.spin += dt * 260;
       pk.e.setLocalPosition(pk.x, pk.y, 1.3);
       pk.e.setLocalEulerAngles(90, pk.spin, 0);
       const ownerC = crews[team ? 0 : pk.zone];
-      const catcher = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - pk.x, pk.y - -2.8) < 1.35);
+      const catcher = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - pk.x, pk.y - -2.8) < 1.45);
       if (catcher !== undefined) {
         pk.on = false;
+        const m = me[catcher];
         if (pk.kind === 'heart') {
-          ownerC.shields = Math.min(3, ownerC.shields + 1);
-          hud.pop(pk.x, pk.y + 0.3, '+1UP ♥', '#ff2e93');
+          if (ownerC.shields < MAX_LIVES) {
+            ownerC.shields++;
+            hud.pop(pk.x, pk.y + 0.3, '+1 LIFE ♥', '#ff2e93');
+          } else {
+            ownerC.score += 10;
+            hud.pop(pk.x, pk.y + 0.3, 'MAX ♥ +10', '#fde047');
+          }
+        } else if (pk.kind === 'coin') {
+          m.coins++;
+          ownerC.score += 5;
+          hud.pop(pk.x, pk.y + 0.3, '🪙 +5 COIN', '#fde047');
+        } else if (pk.kind === 'nova') {
+          enemyShots.forEach((es) => { if (es.zone === pk.zone) es.on = false; });
+          const bombed = invaders.filter((v) => v.on && v.zone === pk.zone && !v.boss);
+          bombed.slice(0, 4).forEach((v) => impact(v, catcher, true, t, motion));
+          hud.flash('#ffffff');
+          hud.shake(1.1);
+          hud.pop(pk.x, pk.y + 0.4, '💥 NOVA BLAST!', '#fde047');
         } else {
-          me[catcher].coins++;
-          ownerC.score += 3;
-          hud.pop(pk.x, pk.y + 0.3, '🪙 +3', '#fde047');
+          m.weapon = pk.kind;
+          m.weaponTimer = pk.kind === 'laser' ? 7 : 8;
+          const tag = pk.kind === 'laser' ? '💠 RAIL LASER 7s!' : pk.kind === 'homing' ? '🚀 SEEKERS 8s!' : '🔱 3-WAY SPREAD 8s!';
+          hud.pop(pk.x, pk.y + 0.4, tag, '#38f9ff');
+          overlay.cue(tag, t, 1.5);
         }
-        fireJuice('pickup', { motion, accentHex: pk.kind === 'heart' ? '#ff2e93' : '#fde047', x: pk.x, y: pk.y, stopMs: 0, sound: true });
+        fireJuice('pickup', { motion, accentHex: '#fde047', x: pk.x, y: pk.y, stopMs: 0, sound: true });
       } else if (pk.y < -4.6) {
         pk.on = false;
       }
@@ -782,14 +872,28 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       if (!pulse.on) continue;
       const x = pulse.x,
         y = pulse.y,
-        speed = pulse.power ? 19 : tune.pulseSpeed;
+        speed = pulse.power ? 20 : pulse.weapon === 'laser' ? 24 : tune.pulseSpeed;
+
+      // Golden Homing Seeker guidance curves gently mid-flight toward nearest enemy!
+      if (pulse.homing && !pulse.power) {
+        const prey = invaders.find((v) => v.on && v.zone === pulse.zone && v.age >= 1 + v.delay);
+        if (prey) {
+          const tx = prey.x - pulse.x, ty = prey.y - pulse.y, tl = Math.hypot(tx, ty) || 1;
+          pulse.dx += ((tx / tl) - pulse.dx) * Math.min(1, dt * 6);
+          pulse.dy += ((ty / tl) - pulse.dy) * Math.min(1, dt * 6);
+          const nrm = Math.hypot(pulse.dx, pulse.dy) || 1;
+          pulse.dx /= nrm;
+          pulse.dy /= nrm;
+        }
+      }
+
       pulse.x += pulse.dx * speed * dt;
       pulse.y += pulse.dy * speed * dt;
       pulse.life -= dt;
       const hit = pulseContact(
         invaders
           .filter((v) => v.on && v.zone === pulse.zone && v.age >= 1 + v.delay)
-          .map((v) => ({ x: v.x, y: v.y, r: v.boss ? 1.05 : v.kind === 'orb' ? 0.48 : 0.58, v })),
+          .map((v) => ({ x: v.x, y: v.y, r: v.boss ? 0.85 : 0.46, v })),
         x,
         y,
         pulse.x,
@@ -797,17 +901,19 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       );
       if (hit) {
         impact(hit.v, pulse.p, pulse.power, t, motion);
-        pulse.on = false;
+        pulse.pierce--;
+        if (pulse.pierce <= 0) pulse.on = false;
       }
       if (pulse.life <= 0 || Math.abs(pulse.x) > 9 || pulse.y > 6 || pulse.y < -5) pulse.on = false;
       show(pulse.root, pulse.on);
       if (pulse.on) {
         pulse.root.setLocalPosition(pulse.x, pulse.y, 1.5);
-        pulse.e.setLocalScale(pulse.power ? 1.45 : 1, pulse.power ? 1.3 : 1, 1);
+        const yLen = pulse.weapon === 'laser' ? 1.85 : pulse.power ? 1.35 : 1;
+        pulse.e.setLocalScale(pulse.power ? 1.4 : 1, yLen, 1);
         pulse.e.setLocalEulerAngles(0, 0, (Math.atan2(pulse.dy, pulse.dx) * 180) / Math.PI - 90);
         pulse.trail.setLocalPosition(-pulse.dx * 0.25, -pulse.dy * 0.25, -0.01);
         pulse.trail.setLocalEulerAngles(0, 0, (Math.atan2(pulse.dy, pulse.dx) * 180) / Math.PI);
-        pulse.trail.setLocalScale(0.65, 0.045, 1);
+        pulse.trail.setLocalScale(0.65 * yLen, 0.045, 1);
       }
     }
 
@@ -841,7 +947,8 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       v.badge.enabled = v.on && (v.bonus || v.boss);
       if (v.badge.enabled && motion) v.badge.setLocalEulerAngles(0, 0, t * 140);
       v.hurt = Math.max(0, v.hurt - dt);
-      const s = (v.boss ? 1.85 : 1) * (1 + v.hurt * 0.42);
+      // Compact enemy scale (`0.72` base, `1.38` Boss) opens massive arena space for flying & dodging!
+      const s = (v.boss ? 1.38 : 0.72) * (1 + v.hurt * 0.4);
       v.e.setLocalPosition(v.x, v.y, 0.9);
       v.e.setLocalScale(s, s, s);
       v.e.setLocalEulerAngles(
@@ -917,6 +1024,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       me.map((m) => m.rapid),
       me.map((m) => m.streak),
       bountyBanner,
+      me.map((m) => ({ kind: m.weapon, remaining: m.weaponTimer })),
     );
     bursts.update(dt);
     passed(Math.max(...crews.map((c) => c.score)));

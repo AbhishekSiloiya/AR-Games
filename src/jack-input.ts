@@ -1,10 +1,10 @@
 import type { ArmShot } from './arm-shot.ts';
 
 /**
- * Ergonomic arcade blaster input:
- * - Immediate shot when raising/flicking a hand above chest level (seated-friendly: re-arms at y < -0.18).
- * - Seamless lateral Sweep-Fire when moving an aimed hand across enemies (stationary held hand never auto-repeats without Rapid).
- * - Sustained rapid burst fire while Rapid/Spread power-up is active.
+ * Seamless arcade blaster input (works both seated at a laptop & standing):
+ * - Immediate shot when raising/flicking a hand above shoulder threshold (`armed` resets comfortably at `y < -0.14`).
+ * - Target-sweep fire when gliding a raised hand horizontally across alien lanes (`|x - shotX| >= 0.32`).
+ * - Sustained rapid burst when any weapon pickup (`rapid`) is active OR when holding a hand high (`y >= 0.28`).
  */
 export function jackInput() {
   const state = () => ({ armed: false, engaged: false, fired: -Infinity, shotX: 0 });
@@ -41,18 +41,19 @@ export function jackInput() {
         const x = w[0] - s[0];
         const y = w[1] - s[1];
 
-        // Seated-friendly dip threshold (-0.18 shoulder width stays well above a desk bezel)
-        if (y < -0.18) {
+        // Desk-friendly dip threshold (-0.14 keeps wrists cleanly inside laptop webcam view)
+        if (y < -0.14) {
           a.armed = true;
           a.engaged = false;
         }
 
-        const raised = y >= -0.1;
+        const raised = y >= -0.08;
         const armedRaise = raised && a.armed;
-        const rapidHold = y >= -0.15 && rapid && a.engaged && t - a.fired >= 0.12;
-        const sweepFlick = raised && a.engaged && Math.abs(x - a.shotX) >= 0.36 && t - a.fired >= 0.16;
+        const powerAutoFire = y >= -0.14 && rapid && a.engaged && t - a.fired >= 0.12;
+        const highLockFire = y >= 0.28 && a.engaged && t - a.fired >= 0.22;
+        const sweepFlick = raised && a.engaged && Math.abs(x - a.shotX) >= 0.32 && t - a.fired >= 0.16;
 
-        if (!armedRaise && !rapidHold && !sweepFlick) continue;
+        if (!armedRaise && !powerAutoFire && !highLockFire && !sweepFlick) continue;
 
         a.armed = false;
         a.engaged = true;
