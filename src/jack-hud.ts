@@ -10,13 +10,12 @@ const text = (el: Element, value: string) => {
 
 const padScore = (n: number) => String(Math.max(0, Math.floor(n))).padStart(5, '0');
 
-export type GunKind = 'pulse' | 'spread' | 'laser' | 'homing';
+export type GunKind = 'pulse' | 'spread' | 'laser';
 
 const GUN_META: Record<GunKind, { title: string; hint: string }> = {
   pulse: { title: '⚡ WEAPON: PULSE', hint: 'Catch drops or hit UFO to upgrade' },
-  spread: { title: '🔱 3-WAY SPREAD', hint: 'Wide 3-beam fan lasers active!' },
-  laser: { title: '💠 HYPER RAIL LASER', hint: 'Pierces straight through 2 rows!' },
-  homing: { title: '🚀 SEEKER MISSILES', hint: 'Auto-tracking golden missiles!' },
+  spread: { title: '🔱 3-WAY SPREAD', hint: 'Wide 3-beam fan per shot!' },
+  laser: { title: '💠 RAIL LASER', hint: 'Pierces straight through 2 rows!' },
 };
 
 export function jackHud(
@@ -135,7 +134,7 @@ export function jackHud(
                 ? 'Tracking paused · shoulders + 1 hand needed'
                 : !active
                   ? 'Next alien squadron warping in...'
-                  : 'Glide into floating capsules for Spread, Rail Laser, or Seekers!',
+                  : 'Glide into falling capsules for Spread or Rail Laser!',
       );
 
       const attack = root.querySelector('.jack-attack-clock')!;
@@ -203,14 +202,21 @@ export function jackHud(
       root.querySelectorAll('.jack-seat').forEach((seat, p) => {
         const boost = rapid[p];
         const gun = guns[p] ?? { kind: 'pulse' as GunKind, remaining: 0 };
-        const activeGunKind: GunKind = gun.remaining > 0 ? gun.kind : boost.remaining > 0 ? 'spread' : 'pulse';
+        const activeGunKind: GunKind = gun.remaining > 0 ? gun.kind : 'pulse';
         const activeRemaining = Math.max(boost.remaining, gun.remaining);
         const rapidEl = seat.querySelector('.jack-rapid') as HTMLElement;
         rapidEl.dataset.active = String(activeRemaining > 0);
-        text(rapidEl.querySelector('b')!, GUN_META[activeGunKind].title);
+        text(
+          rapidEl.querySelector('b')!,
+          boost.remaining > 0 && gun.remaining <= 0 ? '⚡ NOVA RAPID' : GUN_META[activeGunKind].title,
+        );
         text(
           rapidEl.querySelector('span')!,
-          activeRemaining > 0 ? `${activeRemaining.toFixed(1)}s · auto-fire ON` : GUN_META.pulse.hint,
+          boost.remaining > 0
+            ? `${boost.remaining.toFixed(1)}s · rapid fire`
+            : gun.remaining > 0
+              ? `${gun.remaining.toFixed(1)}s · equipped`
+              : GUN_META.pulse.hint,
         );
 
         const power = powers[p];
@@ -265,8 +271,10 @@ export function jackHud(
           seat.querySelector('.jack-hands')!,
           !fresh[p]
             ? 'Step into frame'
-            : activeRemaining > 0
-              ? 'Hold hands up = rapid weapon!'
+            : boost.remaining > 0
+              ? 'Hold hands up = rapid burst!'
+              : gun.remaining > 0
+                ? 'Raise or sweep to fire upgraded gun!'
               : raised[p].every(Boolean)
                 ? 'Sweep sideways or dip to reload'
                 : raised[p].some(Boolean)

@@ -50,7 +50,7 @@ export function jackInput() {
         const raised = y >= -0.08;
         const armedRaise = raised && a.armed;
         const powerAutoFire = y >= -0.14 && rapid && a.engaged && t - a.fired >= 0.12;
-        const highLockFire = y >= 0.28 && a.engaged && t - a.fired >= 0.22;
+        const highLockFire = y >= 0.28 && a.engaged && t - a.fired >= 0.36;
         const sweepFlick = raised && a.engaged && Math.abs(x - a.shotX) >= 0.32 && t - a.fired >= 0.16;
 
         if (!armedRaise && !powerAutoFire && !highLockFire && !sweepFlick) continue;

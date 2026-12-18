@@ -95,7 +95,7 @@ export function jackFormation(
       const rowOffset = rows > 1 && row % 2 === 1 ? 0.16 : 0;
       out.push({
         x: x + ((col + 0.5) / cols - 0.5) * half * 1.65 + rowOffset,
-        y: (rows >= 3 ? 2.15 : 2.55) + row * 0.68,
+        y: (n === 2 && !team ? 2.15 : rows >= 3 ? 2.15 : 2.55) + row * (n === 2 && !team ? 0.54 : 0.68),
         kind,
         boss: false,
         bonus: isPowerUfo,

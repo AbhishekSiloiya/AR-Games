@@ -208,13 +208,17 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
       shieldHit = Math.max(0, shieldHit - dt);
       dodgeTimer = Math.max(0, dodgeTimer - dt);
 
-      // Silky-smooth analog left/right flight gliding using pose's One-Euro filtered `steer` (-1..1) + optional subtle fallback
+      // Calibrated analog left/right flight gliding (~30% calmer mid-lean sensitivity + steady 0.05 center deadzone,
+      // while cubic toe-in still preserves full corner reach on an intentional wide step/lean)
       const rawSteer = fresh ? Math.max(-1, Math.min(1, steer)) : 0;
-      smoothSteer += (rawSteer - smoothSteer) * Math.min(1, dt * 8);
+      const mag = Math.abs(rawSteer);
+      const dz = mag < 0.05 ? 0 : (mag - 0.05) / 0.95;
+      const shapedSteer = Math.sign(rawSteer) * (dz * 0.58 + dz * dz * dz * 0.42);
+      smoothSteer += (shapedSteer - smoothSteer) * Math.min(1, dt * 6.8);
       const maxStrafe = team ? 5.2 : n === 1 ? 5.6 : 2.3;
       const targetX = baseX + smoothSteer * maxStrafe;
       const prevX = curX;
-      curX += (targetX - curX) * Math.min(1, dt * 9.5);
+      curX += (targetX - curX) * Math.min(1, dt * 7.8);
       vx = dt > 0.001 ? (curX - prevX) / dt : 0;
 
       // Barrel-roll dash on quick duck (`lift < -0.45`)!
