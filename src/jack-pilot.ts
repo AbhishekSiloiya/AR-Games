@@ -1,9 +1,6 @@
 import { Quat, Vec3, type Entity } from 'playcanvas';
 import { node, lit, flat, shapes, show, fade, type Scene } from './engine.ts';
-import { jackAim, jackArmVector } from './jack-aim.ts';
-
-const LIMBS = [[11, 13], [13, 15], [12, 14], [14, 16]];
-const REST = [[-0.25, -0.85], [-0.15, -0.95], [0.25, -0.85], [0.15, -0.95]];
+import { jackAim } from './jack-aim.ts';
 
 /**
  * Custom Transformer-style Space Exo-Mech ('NOVA-MECH X1' / 'VORTEX-MECH X2').
@@ -33,7 +30,10 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
   const steelMat = lit(secondaryHex);
   const neonMat = flat(accentHex);
   const visorMat = flat(p ? '#fde047' : '#38f9ff');
-  const reactorMat = flat(p ? '#ff2e93' : '#fde047');
+  const reactorMat = flat(p ? '#ff2e93' : '#38f9ff');
+  const lowPowerMat = flat('#f97316');
+  const hitArmorMat = flat('#ff2e4c');
+  const muzzleFlashMat = flat('#fef08a');
   const flameOuter = flat('#f97316', { opacity: 0.94 });
   const flameCore = flat('#fde047', { opacity: 0.98 });
 
@@ -58,8 +58,9 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
     const vBar = node(chest, shapes.box(0.44, 0.11, 0.1), armorTrim, [s * 0.19, 0.15, 0.34]);
     vBar.setLocalEulerAngles(0, 0, s * 22);
   }
-  const reactor = node(chest, shapes.cylinder(0.17, 0.1, 8), reactorMat, [0, 0.05, 0.32]);
+  const reactor = node(chest, shapes.cylinder(0.2, 0.12, 10), reactorMat, [0, 0.05, 0.34]);
   reactor.setLocalEulerAngles(90, 0, 0);
+  const chestPowerRing = node(chest, shapes.ring(0.22, 0.29, 16), reactorMat, [0, 0.05, 0.36]);
 
   // Shoulder Pauldrons
   for (const s of [-1, 1]) {
@@ -139,22 +140,24 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
     armBones.push(upper, forearm);
   }
 
-  // Twin Wing/Wrist Plasma Cannons positioned cleanly in arena world coords (immune to body roll gimbal lock!)
+  // Twin Forearm-Mounted Wrist Plasma Cannons locked seamlessly onto the Mech's elbows/wrists!
   const gear = [0, 1].map((_, h) => {
     const e = node(scene.root);
     e.name = `jack-gauntlet-${p}-${h}`;
-    node(e, shapes.box(0.3, 0.56, 0.24), armorDark);
-    node(e, shapes.box(0.2, 0.38, 0.26), steelMat, [0, 0.1, 0.02]);
-    const tip = node(e, shapes.cylinder(0.1, 0.1, 16), neonMat, [0, 0.48, 0.02]);
+    node(e, shapes.box(0.32, 0.58, 0.26), armorDark);
+    node(e, shapes.box(0.2, 0.42, 0.28), steelMat, [0, 0.14, 0.02]);
+    const tip = node(e, shapes.cylinder(0.1, 0.12, 16), neonMat, [0, 0.46, 0.02]);
     tip.name = `jack-muzzle-${p}-${h}`;
-    const core = node(e, shapes.circle(0.14, 24), reactorMat, [0, 0.05, 0.15]);
+    const flash = node(tip, shapes.sphere(0.22, 10), muzzleFlashMat, [0, 0.14, 0.02]);
+    flash.enabled = false;
+    const core = node(e, shapes.circle(0.14, 24), reactorMat, [0, 0.05, 0.16]);
     for (const s of [-1, 1]) {
-      node(e, shapes.box(0.07, 0.4, 0.12), armorTrim, [s * 0.2, 0.05, 0]);
+      node(e, shapes.box(0.08, 0.42, 0.14), armorTrim, [s * 0.2, 0.08, 0]);
     }
-    return { root: e, tip, core, pulse: 0, dx: 0, dy: 1, wx: baseX + (h ? 0.5 : -0.5), wy: -2.9 };
+    return { root: e, tip, flash, core, pulse: 0, dx: 0, dy: 1, wx: baseX + (h ? 0.5 : -0.5), wy: -2.9 };
   });
 
-  // Hover Exhaust Energy Pool on horizon floor
+  // Hover Exhaust Energy Pool on horizon floor + Shockwave ring for hit juice
   const shadow = node(scene.root, shapes.ring(0.45, 0.95, 24), flat(accentHex, { opacity: 0.24 }), [baseX, -3.65, 0.4]);
   shadow.setLocalScale(1.3, 0.2, 1);
 
@@ -162,15 +165,21 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
   shield.name = `jack-pilot-shield-${p}`;
   shield.enabled = false;
 
+  const damageRing = node(scene.root, shapes.ring(0.38, 0.58, 24), flat('#ff2e4c', { opacity: 0.92 }));
+  damageRing.name = `jack-hit-shockwave-${p}`;
+  damageRing.enabled = false;
+
   const from = new Vec3();
   const to = new Vec3();
   const q = new Quat();
   let pulse = 0;
   let seen = false;
   let shieldHit = 0;
+  let hitFlash = 0;
   let dodgeTimer = 0;
   let dodgeDir = 1;
   let overdriveOn = false;
+  let energyPct = 1;
   let curX = baseX;
   let smoothSteer = 0;
   let vx = 0;
@@ -191,9 +200,15 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
     setOverdrive(active: boolean) {
       overdriveOn = active;
     },
+    setEnergy(pct: number) {
+      energyPct = Math.max(0, Math.min(1, pct));
+    },
     react(kind: string, _t: number) {
       pulse = 0.26;
-      if (kind === 'shield') shieldHit = 1.25;
+      if (kind === 'shield' || kind === 'hit') {
+        shieldHit = 1.25;
+        hitFlash = kind === 'hit' ? 0.48 : 0.25;
+      }
       if (kind === 'dodge') {
         dodgeTimer = 0.46;
         dodgeDir = vx >= 0 ? 1 : -1;
@@ -206,6 +221,7 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
       seen = fresh;
       pulse = Math.max(0, pulse - dt);
       shieldHit = Math.max(0, shieldHit - dt);
+      hitFlash = Math.max(0, hitFlash - dt);
       dodgeTimer = Math.max(0, dodgeTimer - dt);
 
       // Calibrated analog left/right flight gliding (~30% calmer mid-lean sensitivity + steady 0.05 center deadzone,
@@ -230,29 +246,42 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
 
       const bankDeg = Math.max(-22, Math.min(22, -vx * 2.4));
       const yawDeg = Math.max(-18, Math.min(18, vx * 1.8));
+      const recoilPitch = hitFlash > 0 && motion ? Math.sin((hitFlash / 0.48) * Math.PI) * 24 : 0;
       const rollSpin = dodgeTimer > 0 ? dodgeDir * (1 - dodgeTimer / 0.46) * 360 : 0;
-
-      // Align Mech visual arm joints cleanly using body-local directions
-      armBones.forEach((bone, i) => {
-        const [a, b] = LIMBS[i];
-        const A = rig[a];
-        const B = rig[b];
-        const valid = fresh && A?.[2] > 0.4 && B?.[2] > 0.4 && Number.isFinite(A[0] + A[1] + B[0] + B[1]);
-        const segment = valid ? jackArmVector(A, B, i < 2 ? -1 : 1) : null;
-        const dx = segment ? segment[0] : REST[i][0];
-        const dy = segment ? segment[1] : REST[i][1];
-        from.set(i % 2 === 0 ? (i < 2 ? -1 : 1) : 0, i % 2 === 0 ? 0 : -1, 0);
-        to.set(dx, dy, 0).normalize();
-        bone.setRotation(q.setFromDirections(from, to));
-      });
 
       // Dynamic multi-axis aerial hover (smooth float + slight figure-8 sway)
       const hoverFloatY = motion ? Math.sin(t * 3.8 + p) * 0.14 + Math.cos(t * 7.6 + p) * 0.04 : 0;
       const hoverFloatX = motion ? Math.sin(t * 2.1 + p) * 0.08 : 0;
       const liftY = fresh ? Math.max(-0.2, Math.min(0.42, lift * 0.55)) : 0;
+      const mechX = curX + hoverFloatX;
+      const mechY = -3.3 + liftY + hoverFloatY;
 
-      root.setLocalPosition(curX + hoverFloatX, -3.3 + liftY + hoverFloatY, 1.15);
-      root.setLocalEulerAngles(0, motion ? yawDeg : 0, motion ? bankDeg + rollSpin : 0);
+      root.setLocalPosition(mechX, mechY, 1.15);
+      root.setLocalEulerAngles(motion ? recoilPitch : 0, motion ? yawDeg : 0, motion ? bankDeg + rollSpin : 0);
+
+      // Compute unified shoulder-to-wrist direction for each arm so Mech arm + blaster cannon lock together as ONE body part!
+      aims = [0, 1].map((h) => (fresh ? jackAim(rig, h, team ? 0 : curX, team ? 7 : n === 1 ? 7.4 : 3.4) : null));
+      const armDirs: [number, number][] = [0, 1].map((h) => {
+        const s = h ? 1 : -1;
+        const w = rig[15 + h];
+        const sh = rig[11 + h];
+        const valid = fresh && w?.[2] >= 0.4 && sh?.[2] >= 0.4 && Number.isFinite(w[0] + w[1] + sh[0] + sh[1]);
+        if (!valid) return [s * 0.78, -0.62];
+        const dx = s * 0.45 + Math.max(-0.75, Math.min(0.75, (w[0] - sh[0]) * 0.55));
+        const dy = Math.max(-0.65, Math.min(1.05, (w[1] - sh[1]) * 1.35 + 0.08));
+        const dlen = Math.max(0.01, Math.hypot(dx, dy));
+        return [dx / dlen, dy / dlen];
+      });
+
+      // Align Mech visual upper arm & forearm coaxially into each shoulder-to-wrist cannon direction
+      armBones.forEach((bone, i) => {
+        const h = i < 2 ? 0 : 1;
+        const s = h ? 1 : -1;
+        const [ux, uy] = armDirs[h];
+        from.set(i % 2 === 0 ? s : 0, i % 2 === 0 ? 0 : -1, 0);
+        to.set(ux, uy, 0).normalize();
+        bone.setRotation(q.setFromDirections(from, to));
+      });
 
       // Legs trail smoothly with velocity/hover
       legs.forEach((hip, idx) => {
@@ -269,14 +298,23 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
         wing.setLocalEulerAngles(jetMode ? 18 : 0, 0, wingAng);
       });
 
-      // Pulsing dual thrusters & floor hover ring
+      // Pulsing dual thrusters & Energy Core Reactor crystal (scales & shifts color live with energyPct + hitFlash!)
       thrusters.forEach((jet, idx) => {
         const boost = jetMode ? 1.55 : 1.05;
         const flicker = motion ? boost * (0.85 + 0.38 * Math.sin(t * 32 + idx * 2.1)) : boost;
         jet.setLocalScale(jetMode ? 1.2 : 1, flicker + pulse * 0.9, 1);
       });
-      const rScale = 1 + pulse * 0.5 + (overdriveOn && motion ? Math.sin(t * 14) * 0.22 : 0);
+      const rMat = hitFlash > 0.16 ? hitArmorMat : energyPct < 0.25 ? lowPowerMat : reactorMat;
+      reactor.render!.meshInstances[0].material = rMat;
+      chestPowerRing.render!.meshInstances[0].material = rMat;
+      const coreLevel = 0.42 + energyPct * 0.72;
+      const rScale = coreLevel + pulse * 0.35 + (overdriveOn && motion ? Math.sin(t * 14) * 0.22 : 0);
       reactor.setLocalScale(rScale, 1, rScale);
+      const ringScale = 0.65 + energyPct * 0.55;
+      chestPowerRing.setLocalScale(ringScale, ringScale, 1);
+
+      // Flash main chest armor crimson-white briefly when hit!
+      chest.render!.meshInstances[0].material = hitFlash > 0.22 ? hitArmorMat : armorMain;
 
       const headTilt = fresh && rig[0] && rig[11] && rig[12] ? rig[0][0] - (rig[11][0] + rig[12][0]) / 2 : 0;
       head.setLocalEulerAngles(0, Math.max(-20, Math.min(20, headTilt * 28)), motion ? bankDeg * -0.35 : 0);
@@ -288,36 +326,55 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
       const showBarrier = shieldHit > 0 || dodgeTimer > 0;
       show(shield, showBarrier);
       if (showBarrier) {
-        shield.setLocalPosition(curX, -2.65 + liftY + hoverFloatY, 2.9);
-        const k = (n === 1 ? 1.0 : 0.84) * (dodgeTimer > 0 ? 1.15 : 1);
+        shield.setLocalPosition(curX, -2.65 + liftY + hoverFloatY, 1.55);
+        const k = (n === 1 ? 0.92 : 0.78) * (dodgeTimer > 0 ? 1.15 : 1);
         shield.setLocalScale(k, k * 1.1, 1);
         fade(shield, dodgeTimer > 0 ? 0.72 : Math.min(0.9, shieldHit));
       }
 
-      // Rock-solid decoupled hand cannons: map directly from body center + rig wrist offset!
-      aims = [0, 1].map((h) => (fresh ? jackAim(rig, h, team ? 0 : curX, team ? 7 : n === 1 ? 7.4 : 3.4) : null));
-      gear.forEach((g, h) => {
-        const w = rig[15 + h];
-        const side = h ? 1 : -1;
-        const wValid = fresh && w?.[2] >= 0.4 && Number.isFinite(w[0] + w[1]);
-        const targetX = curX + (wValid ? Math.max(-1.1, Math.min(1.1, w[0])) * scale * 2.2 : side * 0.45);
-        const targetY = -2.85 + liftY + hoverFloatY + (wValid ? Math.max(-0.4, Math.min(1.3, w[1] + 0.35)) * scale * 1.8 : 0);
-        g.wx += (targetX - g.wx) * Math.min(1, dt * 22);
-        g.wy += (targetY - g.wy) * Math.min(1, dt * 22);
+      // Expanding fiery shatter shockwave ring when damaged
+      const showWave = hitFlash > 0;
+      show(damageRing, showWave);
+      if (showWave) {
+        const prog = 1 - hitFlash / 0.48;
+        const sc = 0.7 + prog * 2.4;
+        damageRing.setLocalPosition(mechX, mechY + 0.6 * scale, 1.65);
+        damageRing.setLocalScale(sc, sc, 1);
+        fade(damageRing, Math.max(0, (1 - prog) * 0.95));
+      }
 
-        g.root.enabled = fresh && !!aims[h];
-        g.pulse = Math.max(0, g.pulse - dt);
+      // Physically mount Wrist Gauntlet Cannons right onto shoulder -> forearm tip (`armReach = 0.72 * scale`, same z depth)!
+      gear.forEach((g, h) => {
+        const s = h ? 1 : -1;
+        const [ux, uy] = armDirs[h];
+        const shoulderX = mechX + s * 0.78 * scale;
+        const shoulderY = mechY + 0.92 * scale;
         const target = aims[h];
-        const dx = target ? target.x - g.wx : 0;
-        const dy = target ? target.y - g.wy : 1;
+        const dx = target ? target.x - shoulderX : ux;
+        const dy = target ? target.y - shoulderY : uy;
         const len = Math.max(0.01, Math.hypot(dx, dy));
         g.dx = dx / len;
         g.dy = dy / len;
-        g.root.setLocalPosition(g.wx, g.wy, 2.8);
+        g.pulse = Math.max(0, g.pulse - dt);
+
+        const recoil = Math.max(0, g.pulse - 0.1) * 0.55 * scale;
+        const wristDist = 0.72 * scale;
+        const targetX = shoulderX + ux * wristDist - g.dx * recoil;
+        const targetY = shoulderY + uy * wristDist - g.dy * recoil;
+        g.wx += (targetX - g.wx) * Math.min(1, dt * 28);
+        g.wy += (targetY - g.wy) * Math.min(1, dt * 28);
+
+        g.root.enabled = fresh && !!target;
+        g.root.setLocalPosition(g.wx, g.wy, 1.24);
         g.root.setLocalEulerAngles(0, 0, (Math.atan2(g.dy, g.dx) * 180) / Math.PI - 90);
-        const k = 1.0 + g.pulse * 0.45;
+        const k = 1.0 + g.pulse * 0.35;
         g.root.setLocalScale(scale * k, scale * k, scale);
-        g.core.setLocalScale(1 + g.pulse * 2.2, 1 + g.pulse * 2.2, 1);
+        g.core.setLocalScale(1 + g.pulse * 1.8, 1 + g.pulse * 1.8, 1);
+        g.flash.enabled = fresh && !!target && g.pulse > 0.14;
+        if (g.flash.enabled) {
+          const fs = 0.75 + (g.pulse - 0.14) * 7.5;
+          g.flash.setLocalScale(fs, fs * 1.5, fs);
+        }
       });
     },
     aim(h: number) {
@@ -331,6 +388,8 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
     state() {
       return {
         shieldHit,
+        hitFlash,
+        energyPct,
         shieldTarget: { x: curX, y: -2.65 },
         dodging: dodgeTimer > 0,
         x: curX,

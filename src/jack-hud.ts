@@ -38,6 +38,7 @@ export function jackHud(
 
   root.innerHTML =
     `<div class="jack-crt" aria-hidden="true"></div>` +
+    `<div class="jack-hit-vignette" aria-hidden="true"></div>` +
     `<header>` +
     `<div class="jack-identity"><span>${n > 1 ? '1UP / 2UP ARCADE' : '1UP · GALAXIA MODE'}</span><strong>JACK ATTACK</strong><b class="jack-score"><span class="jack-score-value">00000</span> <small>SCORE</small></b></div>` +
     `<div class="jack-status"><span>${stageTitle} ${diffTag}</span><strong class="jack-wave">WAVE 01</strong><b class="jack-time"><span class="jack-time-value">70</span><small> SEC</small></b></div>` +
@@ -49,9 +50,10 @@ export function jackHud(
       { length: n },
       (_, p) =>
         `<div class="jack-seat" data-seat="${p}">` +
-        `<div class="jack-seat-head"><span>${n > 1 ? `${p + 1}UP · ` : ''}${team ? 'CO-OP ♥' : '5 LIVES'} <b class="jack-shields">♥ ♥ ♥ ♥ ♥</b></span><em class="jack-streak" hidden></em></div>` +
+        `<div class="jack-seat-head"><span>${n > 1 ? `${p + 1}UP · ` : ''}${team ? 'CO-OP ♥' : 'LIVES'} <b class="jack-shields">${'<i class="jack-heart" data-on="true">♥</i>'.repeat(5)}</b></span><em class="jack-streak" hidden></em></div>` +
         `<strong class="jack-hit" role="status" hidden></strong>` +
         `<strong class="jack-hands">↑ Raise or sweep hand to blast</strong>` +
+        `<div class="jack-energy" data-state="high"><span>POWER <b class="jack-energy-pct">100%</b></span><progress max="100" value="100" aria-label="Reactor power"></progress></div>` +
         `<div class="jack-rapid"><b>⚡ WEAPON: PULSE</b><span>Catch drops or hit UFO to upgrade</span></div>` +
         `<div class="jack-power"><span>OVERDRIVE <b class="jack-charge">0 / 8</b></span><progress max="8" value="0" aria-label="Starfall charge"></progress><small class="jack-power-action">Blast aliens to charge</small></div>` +
         `<div class="jack-seat-boss" hidden><span>MOTHERSHIP</span><progress max="8" value="8" aria-label="Commander health"></progress></div>` +
@@ -64,6 +66,7 @@ export function jackHud(
   const wave = root.querySelector('.jack-wave')!;
   const cue = root.querySelector('.jack-cue')!;
   const duelBar = root.querySelector<HTMLElement>('.jack-duel-bar')!;
+  const hitVignette = root.querySelector<HTMLElement>('.jack-hit-vignette')!;
 
   let until = 0;
   let message = '';
@@ -98,6 +101,7 @@ export function jackHud(
       streaks: number[] = [],
       bountyBanner = '',
       guns: { kind: GunKind; remaining: number }[] = [],
+      energies: { pct: number; refill: boolean }[] = [],
     ) {
       text(root.querySelector('.jack-time-value')!, String(Math.max(0, Math.ceil(70 - Math.max(0, t)))));
       text(
@@ -244,10 +248,20 @@ export function jackHud(
         const c = crews[team ? 0 : p];
         const hit = hits[p];
         const hitEl = seat.querySelector<HTMLElement>('.jack-hit')!;
-        hitEl.hidden = t >= hit.until;
-        seat.setAttribute('data-hit', String(t < hit.until));
-        text(hitEl, hit.shields ? `💔 HULL HIT · ${hit.shields} ♥ LEFT` : '💥 SHIELDS DOWN!');
+        const isHit = t < hit.until;
+        hitEl.hidden = !isHit;
+        seat.setAttribute('data-hit', String(isHit));
+        text(hitEl, hit.shields ? `💔 -1 LIFE · ${hit.shields} ♥ LEFT` : '💥 SHIELDS DOWN!');
         seat.setAttribute('data-guard', String((c.invulnerable ?? 0) > 0));
+        seat.setAttribute('data-low-hp', String(c.shields > 0 && c.shields <= 2));
+
+        const en = energies[p] ?? { pct: 100, refill: false };
+        const enPct = Math.max(0, Math.min(100, Math.round(en.pct)));
+        const energyEl = seat.querySelector<HTMLElement>('.jack-energy')!;
+        energyEl.dataset.state = enPct < 22 ? 'low' : enPct < 45 ? 'mid' : 'high';
+        energyEl.dataset.refill = String(en.refill);
+        (energyEl.querySelector('progress') as HTMLProgressElement).value = enPct;
+        text(energyEl.querySelector('.jack-energy-pct')!, enPct < 15 ? `${enPct}% RECHARGING!` : `${enPct}%`);
 
         const isLeading = versusDuel && crews[p].score > crews[1 - p].score;
         seat.setAttribute('data-leading', String(isLeading));
@@ -263,25 +277,27 @@ export function jackHud(
 
         const maxLives = 5;
         const clamped = Math.max(0, Math.min(maxLives, c.shields));
-        text(
-          seat.querySelector('.jack-shields')!,
-          '♥ '.repeat(clamped).trimEnd() + (clamped < maxLives ? ' ' + '♡ '.repeat(maxLives - clamped).trimEnd() : ''),
-        );
+        seat.querySelectorAll<HTMLElement>('.jack-heart').forEach((heartEl, idx) => {
+          heartEl.dataset.on = String(idx < clamped);
+        });
         text(
           seat.querySelector('.jack-hands')!,
           !fresh[p]
             ? 'Step into frame'
-            : boost.remaining > 0
-              ? 'Hold hands up = rapid burst!'
-              : gun.remaining > 0
-                ? 'Raise or sweep to fire upgraded gun!'
-              : raised[p].every(Boolean)
-                ? 'Sweep sideways or dip to reload'
-                : raised[p].some(Boolean)
-                  ? 'Sweep to blast · other arm ready'
-                  : '↑ Raise or flick hand to fire!',
+            : enPct < 8
+              ? '⚡ LOW POWER · CATCH CORES TO REFILL!'
+              : boost.remaining > 0
+                ? 'Hold hands up = rapid burst!'
+                : gun.remaining > 0
+                  ? 'Raise or sweep to fire upgraded gun!'
+                  : raised[p].every(Boolean)
+                    ? 'Sweep sideways or dip to reload'
+                    : raised[p].some(Boolean)
+                      ? 'Sweep to blast · other arm ready'
+                      : '↑ Raise or flick hand to fire!',
         );
       });
+      hitVignette.dataset.active = String(hits.some((h) => t < h.until));
     },
     dispose() {
       root.remove();

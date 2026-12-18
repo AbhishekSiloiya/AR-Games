@@ -64,8 +64,19 @@ type Drone = {
   skin: Entity[];
   home: Home[];
 };
-type PickupKind = 'coin' | 'heart' | 'spread' | 'laser' | 'nova';
-type Pickup = { on: boolean; x: number; y: number; vy: number; spin: number; zone: number; kind: PickupKind; e: Entity };
+type PickupKind = 'coin' | 'heart' | 'cell' | 'spread' | 'laser' | 'nova';
+type Pickup = {
+  on: boolean;
+  x: number;
+  y: number;
+  vy: number;
+  spin: number;
+  zone: number;
+  kind: PickupKind;
+  e: Entity;
+  halo: Entity;
+  icons: Record<PickupKind, Entity>;
+};
 type EnemyShot = { on: boolean; x: number; y: number; vx: number; vy: number; zone: number; e: Entity };
 
 export default async function jacks({ n, stage, team, best, onEnd, hud, scene }: Game) {
@@ -212,30 +223,70 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     };
   });
 
-  // Color-coded falling Power Capsules & Collectibles (catch by gliding Mech underneath)
+  // High-contrast Composite 3D Power Capsules, Coins, Hearts & Reactor Cells!
   const pickupMats: Record<PickupKind, ReturnType<typeof flat>> = {
     coin: flat('#fde047'),
     heart: flat('#ff2e93'),
+    cell: flat('#38f9ff'),
     spread: flat('#c084fc'),
     laser: flat('#38f9ff'),
-    nova: flat('#ffffff'),
+    nova: flat('#fde047'),
   };
+  const whiteMat = flat('#ffffff');
   const pickups: Pickup[] = Array.from({ length: 16 }, (_, i) => {
-    const e = node(scene.root, shapes.cylinder(0.18, 0.14, 16), pickupMats.coin);
+    const e = node(scene.root);
     e.name = `jack-pickup-${i}`;
-    node(e, shapes.ring(0.2, 0.25, 16), flat('#ffffff', { opacity: 0.75 }), [0, 0, 0]).setLocalEulerAngles(90, 0, 0);
-    e.setLocalEulerAngles(90, 0, 0);
+    const halo = node(e, shapes.ring(0.32, 0.4, 20), flat('#fde047', { opacity: 0.85 }));
+
+    const coinIcon = node(e, shapes.cylinder(0.22, 0.08, 16), pickupMats.coin);
+    coinIcon.setLocalEulerAngles(90, 0, 0);
+    node(coinIcon, shapes.box(0.14, 0.14, 0.14), whiteMat, [0, 0.03, 0]);
+
+    const heartIcon = node(e);
+    node(heartIcon, shapes.box(0.15, 0.15, 0.12), pickupMats.heart, [-0.08, 0.05, 0]);
+    node(heartIcon, shapes.box(0.15, 0.15, 0.12), pickupMats.heart, [0.08, 0.05, 0]);
+    node(heartIcon, shapes.box(0.18, 0.18, 0.12), pickupMats.heart, [0, -0.05, 0]).setLocalEulerAngles(0, 0, 45);
+    node(heartIcon, shapes.box(0.06, 0.06, 0.06), whiteMat, [-0.08, 0.08, 0.07]);
+
+    const cellIcon = node(e, shapes.box(0.2, 0.3, 0.18), pickupMats.cell);
+    node(cellIcon, shapes.box(0.1, 0.07, 0.1), whiteMat, [0, 0.18, 0]);
+    node(cellIcon, shapes.box(0.22, 0.08, 0.2), whiteMat);
+
+    const spreadIcon = node(e);
+    for (const ang of [-28, 0, 28]) {
+      node(spreadIcon, shapes.box(0.07, 0.28, 0.1), pickupMats.spread, [Math.sin((ang * Math.PI) / 180) * 0.12, 0, 0]).setLocalEulerAngles(0, 0, -ang);
+    }
+
+    const laserIcon = node(e, shapes.box(0.1, 0.38, 0.1), whiteMat);
+    node(laserIcon, shapes.box(0.18, 0.16, 0.14), pickupMats.laser);
+
+    const novaIcon = node(e, shapes.box(0.22, 0.22, 0.22), whiteMat);
+    novaIcon.setLocalEulerAngles(45, 45, 0);
+    node(novaIcon, shapes.ring(0.22, 0.28, 16), pickupMats.nova);
+
+    const icons: Record<PickupKind, Entity> = {
+      coin: coinIcon,
+      heart: heartIcon,
+      cell: cellIcon,
+      spread: spreadIcon,
+      laser: laserIcon,
+      nova: novaIcon,
+    };
+    Object.values(icons).forEach((ic) => (ic.enabled = false));
     e.enabled = false;
-    return { on: false, x: 0, y: 0, vy: -2.4, spin: 0, zone: 0, kind: 'coin', e };
+    return { on: false, x: 0, y: 0, vy: -2.05, spin: 0, zone: 0, kind: 'coin', e, halo, icons };
   });
 
-  // Red-orange glowing Alien Counter-Fire Orbs
-  const enemyOrbMat = flat('#ff3b3b');
-  const enemyCoreMat = flat('#fde047');
-  const enemyShots: EnemyShot[] = Array.from({ length: 20 }, (_, i) => {
-    const e = node(scene.root, shapes.sphere(0.12, 10), enemyOrbMat);
+  // High-visibility blazing Crimson-Gold Enemy Plasma Darts (sphere head + bright gold core + warning streak tail!)
+  const enemyOrbMat = flat('#ff1e42');
+  const enemyCoreMat = flat('#ffffff');
+  const enemyTailMat = flat('#fb7185', { opacity: 0.85 });
+  const enemyShots: EnemyShot[] = Array.from({ length: 24 }, (_, i) => {
+    const e = node(scene.root);
     e.name = `jack-enemy-shot-${i}`;
-    node(e, shapes.sphere(0.06, 8), enemyCoreMat);
+    node(e, shapes.sphere(0.16, 10), enemyOrbMat);
+    node(e, shapes.sphere(0.085, 8), enemyCoreMat);
+    node(e, shapes.box(0.08, 0.44, 0.08), enemyTailMat, [0, 0.24, 0]);
     e.enabled = false;
     return { on: false, x: 0, y: 0, vx: 0, vy: -3.2, zone: 0, e };
   });
@@ -318,6 +369,9 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     power: newJackPower(),
     weapon: 'pulse' as GunKind,
     weaponTimer: 0,
+    energy: 100,
+    refillUntil: -9,
+    lowPowerCue: -9,
     reps: 0,
     hits: 0,
     powerShots: 0,
@@ -375,6 +429,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       coins: me[p].coins,
       weapon: me[p].weapon,
       weaponTimer: me[p].weaponTimer,
+      energy: me[p].energy,
       power: { ...me[p].power },
       powerShots: me[p].powerShots,
       powerHits: me[p].powerHits,
@@ -538,19 +593,24 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       ? ['laser', 'spread', 'nova']
       : c.shields < MAX_LIVES && Math.random() < 0.25
         ? ['heart']
-        : ['coin', 'coin', 'spread', 'laser', 'nova'];
+        : ['coin', 'cell', 'spread', 'laser', 'nova'];
     const kind = pool[Math.floor(Math.random() * pool.length)];
     pk.kind = kind;
-    pk.e.render!.meshInstances[0].material = pickupMats[kind];
-    Object.assign(pk, { on: true, x, y, vy: -2.15, spin: 0, zone });
+    pk.halo.render!.meshInstances[0].material = pickupMats[kind];
+    (Object.keys(pk.icons) as PickupKind[]).forEach((k) => {
+      pk.icons[k].enabled = k === kind;
+    });
+    Object.assign(pk, { on: true, x, y, vy: -2.0, spin: 0, zone });
     pk.e.enabled = true;
   };
 
-  // Taking damage reduces shields (`5 -> 4 -> ...`), drains 3s of active weapon power & halves hot-streak!
+  // Taking damage applies full arcade juice (65ms hit-stop, screen shake, red vignette flash, recoil & 22 sparks!)
+  // plus drops 1 Heart, drains 28% Reactor Power, halves hot-streak, and drains 3s weapon time!
   const takeHit = (p: number, c: (typeof crews)[number], t: number, hitX: number, hitY: number, motion: boolean) => {
     if (c.invulnerable > 0) return;
     const m = me[p];
     m.streak = Math.floor(m.streak / 2);
+    m.energy = Math.max(0, m.energy - 28);
     if (m.weaponTimer > 0) {
       m.weaponTimer = Math.max(0, m.weaponTimer - 3);
       if (m.weaponTimer <= 0) m.weapon = 'pulse';
@@ -562,10 +622,17 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     c.hitPlayer = p;
     c.invulnerable = 1.5;
     overlay.hit(p, t, c.shields);
-    overlay.cue(c.shields ? `💔 HULL HIT · ${c.shields} / 5 HEARTS & POWER DRAINED!` : '💥 SHIELDS BROKEN · REBOOTING 5 ♥', t, 1.6);
-    sfx('impactMetal_heavy', { vol: 0.3 });
-    fireJuice('miss', { motion, stopMs: 0, sound: false });
-    if (motion) bursts.burst(hitX, hitY, 1.5, '#ff3b3b', 14, 3.2);
+    overlay.cue(c.shields ? `💔 HULL HIT · ${c.shields} / 5 HEARTS · POWER DRAINED!` : '💥 SHIELDS BROKEN · REBOOTING 5 ♥', t, 1.7);
+    hud.flash('#ff2244');
+    hud.shake(1.35);
+    hud.pop(hitX, hitY + 0.45, c.shields ? '-1 ♥ · -28 PWR' : 'REBOOT!', '#ff2e4c');
+    sfx('impactMetal_heavy', { vol: 0.42 });
+    hitSound('laser', 0, 0.28);
+    fireJuice('miss', { motion, stopMs: 65, sound: false });
+    if (motion) {
+      bursts.burst(hitX, hitY, 1.6, '#ff2e4c', 22, 4.4);
+      bursts.burst(hitX, hitY, 1.6, '#fde047', 10, 3.2);
+    }
   };
 
   const impact = (v: Drone, p: number, power: boolean, t: number, motion: boolean) => {
@@ -589,6 +656,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       return;
     }
 
+    if (m.energy < 100) {
+      m.energy = Math.min(100, m.energy + 9);
+      m.refillUntil = t + 0.35;
+    }
     destroy(v);
     c.kills++;
     m.streak++;
@@ -641,6 +712,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     arena.update(dt, t, warp, motion);
     bodies.forEach((b, p) => {
       b.setOverdrive(me[p].power.active > 0);
+      b.setEnergy(me[p].energy / 100);
       b.update(players[p].rig, fresh[p], dt, t, motion, players[p].lift, players[p].steer);
     });
 
@@ -659,6 +731,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         c.rest -= dt;
         if (c.rest <= 0) {
           c.shields = MAX_LIVES;
+          c.who.forEach((p) => (me[p].energy = 100));
           c.invulnerable = 1.4;
           c.rest = 1;
           overlay.cue('5 ♥ SHIELDS ONLINE · BACK IN!', t);
@@ -688,7 +761,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
               hud.pop(target.x, target.y + 0.5, 'BARREL DODGE! +2', '#38f9ff');
               fireJuice('pickup', { motion, accentHex: '#38f9ff', x: target.x, y: target.y, stopMs: 0, sound: true });
             } else {
-              pilot.react('shield', t);
+              pilot.react('hit', t);
               takeHit(v.targetP, c, t, target.x, target.y, motion);
               if (c.shields <= 0) {
                 mine.forEach(destroy);
@@ -735,11 +808,24 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
             m.weaponTimer = Math.max(0, m.weaponTimer - dt);
             if (m.weaponTimer <= 0) m.weapon = 'pulse';
           }
+          // Steady passive Reactor Power recovery (+12%/s; firing drains energy and pickups refill fast!)
+          const regenRate = m.rapid.remaining > 0 || m.power.active > 0 ? 28 : 12;
+          m.energy = Math.min(100, m.energy + regenRate * dt);
         }
         const rapidBoostOn = m.rapid.remaining > 0;
         const shots = m.input.sample(pl.rig, t, fresh[p] && t >= 0, rapidBoostOn),
           high = jackHandsHigh(pl.rig);
         for (const shot of shots) {
+          const activeGun: GunKind = m.weaponTimer > 0 ? m.weapon : 'pulse';
+          const cost = rapidBoostOn || m.power.active > 0 ? 0 : activeGun === 'laser' ? 9 : activeGun === 'spread' ? 8 : 4.5;
+          if (m.energy < cost) {
+            if (t - m.lowPowerCue > 1.0) {
+              m.lowPowerCue = t;
+              hud.pop(bodies[p].at.x, -2.1, '⚡ LOW POWER', '#f97316');
+            }
+            continue;
+          }
+          m.energy = Math.max(0, m.energy - cost);
           const muzzle = bodies[p].muzzle(shot.hand);
           m.reps++;
           m.last = t;
@@ -830,7 +916,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           hud.pop(shot.x, shot.y + 0.3, 'DODGED! +2', '#38f9ff');
           fireJuice('pickup', { motion, accentHex: '#38f9ff', x: shot.x, y: shot.y, stopMs: 0, sound: true });
         } else if (ownerC.invulnerable <= 0) {
-          pilot.react('shield', t);
+          pilot.react('hit', t);
           takeHit(victim, ownerC, t, shot.x, shot.y, motion);
           if (ownerC.shields <= 0) {
             invaders.forEach((v) => { if (v.on && v.zone === shot.zone) destroy(v); });
@@ -844,44 +930,69 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       }
     }
 
-    // Floating Power Capsules & Coins (`spread`, `laser`, `homing`, `heart`, `nova`, `coin`)
+    // Distinct 3D Power Capsules, Coins, Hearts & Reactor Cells (`cell`, `coin`, `heart`, `spread`, `laser`, `nova`)
     for (const pk of pickups) {
       if (!show(pk.e, pk.on)) continue;
       pk.y += pk.vy * dt;
-      pk.spin += dt * 260;
-      pk.e.setLocalPosition(pk.x, pk.y, 1.3);
-      pk.e.setLocalEulerAngles(90, pk.spin, 0);
+      pk.spin += dt * 190;
       const ownerC = crews[team ? 0 : pk.zone];
-      const catcher = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - pk.x, pk.y - -2.8) < 1.45);
+      const activePid = ownerC.who.find((p) => fresh[p]);
+      if (activePid !== undefined && pk.y < -0.4 && Math.abs(bodies[activePid].shieldTarget().x - pk.x) < 1.9) {
+        pk.x += (bodies[activePid].shieldTarget().x - pk.x) * Math.min(1, dt * 4.8);
+      }
+      pk.e.setLocalPosition(pk.x, pk.y, 1.35);
+      pk.e.setLocalEulerAngles(0, pk.spin, 0);
+      pk.halo.setLocalEulerAngles(0, -pk.spin * 1.4, 0);
+      const pulseHalo = 1 + 0.16 * Math.sin(t * 9 + pk.x);
+      pk.halo.setLocalScale(pulseHalo, pulseHalo, 1);
+
+      const catcher = ownerC.who.find((p) => fresh[p] && Math.hypot(bodies[p].shieldTarget().x - pk.x, pk.y - -2.8) < 1.5);
       if (catcher !== undefined) {
         pk.on = false;
         const m = me[catcher];
         if (pk.kind === 'heart') {
+          m.energy = Math.min(100, m.energy + 30);
+          m.refillUntil = t + 0.7;
           if (ownerC.shields < MAX_LIVES) {
             ownerC.shields++;
-            hud.pop(pk.x, pk.y + 0.3, '+1 LIFE ♥', '#ff2e93');
+            hud.pop(pk.x, pk.y + 0.35, '+1 ♥ · +30 PWR', '#ff2e93');
           } else {
             ownerC.score += 10;
-            hud.pop(pk.x, pk.y + 0.3, 'MAX ♥ +10', '#fde047');
+            hud.pop(pk.x, pk.y + 0.35, 'MAX ♥ +10', '#fde047');
           }
+          if (motion) bursts.burst(pk.x, pk.y, 1.4, '#ff2e93', 14, 3.4);
         } else if (pk.kind === 'coin') {
           m.coins++;
+          m.energy = Math.min(100, m.energy + 30);
+          m.refillUntil = t + 0.7;
           ownerC.score += 5;
-          hud.pop(pk.x, pk.y + 0.3, '🪙 +5 COIN', '#fde047');
+          hud.pop(pk.x, pk.y + 0.35, '🪙 +5 · +30 PWR', '#fde047');
+          if (motion) bursts.burst(pk.x, pk.y, 1.4, '#fde047', 12, 3.0);
+        } else if (pk.kind === 'cell') {
+          m.energy = Math.min(100, m.energy + 55);
+          m.refillUntil = t + 0.85;
+          hud.pop(pk.x, pk.y + 0.35, '🔋 +55% POWER!', '#38f9ff');
+          overlay.cue('🔋 REACTOR RECHARGED +55%!', t, 1.2);
+          if (motion) bursts.burst(pk.x, pk.y, 1.4, '#38f9ff', 14, 3.2);
         } else if (pk.kind === 'nova') {
+          m.energy = 100;
+          m.refillUntil = t + 1.0;
           grantRapid(m.rapid);
           enemyShots.forEach((es) => { if (es.zone === pk.zone) es.on = false; });
           const bombed = invaders.filter((v) => v.on && v.zone === pk.zone && !v.boss);
           bombed.slice(0, 3).forEach((v) => impact(v, catcher, true, t, motion));
           hud.flash('#ffffff');
           hud.shake(1.1);
-          hud.pop(pk.x, pk.y + 0.4, '⚡ NOVA RAPID 5s!', '#fde047');
+          hud.pop(pk.x, pk.y + 0.4, '⚡ NOVA FULL POWER!', '#fde047');
         } else {
           m.weapon = pk.kind;
           m.weaponTimer = 6;
+          m.energy = Math.min(100, m.energy + 35);
+          m.refillUntil = t + 0.75;
           const tag = pk.kind === 'laser' ? '💠 RAIL LASER 6s!' : '🔱 3-WAY SPREAD 6s!';
           hud.pop(pk.x, pk.y + 0.4, tag, '#38f9ff');
           overlay.cue(tag, t, 1.5);
+          if (motion) bursts.burst(pk.x, pk.y, 1.4, pk.kind === 'laser' ? '#38f9ff' : '#c084fc', 14, 3.4);
         }
         fireJuice('pickup', { motion, accentHex: '#fde047', x: pk.x, y: pk.y, stopMs: 0, sound: true });
       } else if (pk.y < -4.6) {
@@ -1046,6 +1157,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       me.map((m) => m.streak),
       bountyBanner,
       me.map((m) => ({ kind: m.weapon, remaining: m.weaponTimer })),
+      me.map((m) => ({ pct: m.energy, refill: t < m.refillUntil })),
     );
     bursts.update(dt);
     passed(Math.max(...crews.map((c) => c.score)));

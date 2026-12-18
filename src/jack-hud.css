@@ -1,5 +1,8 @@
 .jack-hud{position:absolute;inset:0;pointer-events:none;color:#f8fafc;font-family:var(--moon-face);z-index:4;padding:18px 24px;box-shadow:inset 0 0 0 4px #f9731644,inset 0 0 42px #7c3aed33}
 .jack-crt{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff06 0px,#ffffff06 1px,transparent 1px,transparent 3px);opacity:.45}
+.jack-hit-vignette{position:absolute;inset:0;pointer-events:none;border:6px solid #ff2244;box-shadow:inset 0 0 68px #ff113388;opacity:0;transition:opacity 90ms ease-out}
+.jack-hit-vignette[data-active='true']{opacity:1}
+@keyframes jack-hit-shake{0%,100%{transform:translateX(0)}20%{transform:translate(-7px,2px)}45%{transform:translate(7px,-2px)}70%{transform:translate(-4px,1px)}}
 .jack-hud header{position:relative;display:flex;justify-content:space-between;align-items:flex-start}
 .jack-identity,.jack-status{display:grid;gap:3px;padding:10px 14px;border-radius:12px;background:#060814eb;border:2px solid #38f9ff55}
 .jack-identity>span,.jack-status>span{font-size:10px;letter-spacing:.18em;font-weight:850;color:#38f9ff;display:flex;align-items:center;gap:6px;justify-content:inherit}
@@ -19,7 +22,10 @@
 .jack-seat[data-seat='1']{border-color:#ff2e9366}
 .jack-seat[data-leading='true']{border-color:#fde047;box-shadow:0 0 0 2px #fde04788}
 .jack-seat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;letter-spacing:.08em;color:#94a3b8;font-weight:800}
-.jack-shields{color:#ff2e93;font-size:14px;letter-spacing:.16em;margin-left:6px}
+.jack-shields{display:inline-flex;align-items:center;gap:4px;margin-left:6px}
+.jack-heart{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:19px;height:18px;border-radius:5px;font-size:12px;line-height:1;background:#be185d;color:#fff;border:1.5px solid #fda4af;transition:transform 140ms ease,opacity 160ms ease}
+.jack-heart[data-on='false']{background:#0f172a;color:#475569;border-color:#334155;opacity:.38;transform:scale(.86)}
+.jack-seat[data-low-hp='true']{border-color:#ff3b3b99}
 .jack-streak{font-style:normal;font-size:10px;font-weight:900;color:#fde047;padding:2px 7px;border-radius:5px;background:#f59e0b22;border:1px solid #fde04788}
 .jack-streak[hidden]{display:none}
 .jack-hands{font-size:clamp(10px,1.1vw,13px);font-weight:800;color:#a3ff12}
@@ -48,14 +54,29 @@
 .jack-power[data-active=true]>span b,.jack-power[data-active=true]>small{color:#ff2e93;font-weight:900}
 .jack-power[data-active=true]>progress{opacity:.4}
 
-.jack-hit{color:#ff3b3b;font:900 clamp(12px,1.4vw,18px)/1.1 var(--moon-display);letter-spacing:.03em}.jack-hit[hidden]{display:none}
-.jack-seat[data-hit=true]{background:#450a1aee;border-color:#ff3b3b;box-shadow:0 0 0 2px #ff3b3b99}
-.jack-seat[data-guard=true] .jack-shields{outline:1px solid #fde047;outline-offset:3px;border-radius:3px}
+.jack-hit{color:#ff4757;font:900 clamp(12px,1.4vw,18px)/1.1 var(--moon-display);letter-spacing:.03em}.jack-hit[hidden]{display:none}
+.jack-seat[data-hit=true]{background:#4c0519f2;border-color:#ff2e4c;box-shadow:0 0 0 3px #ff2e4caa;animation:jack-hit-shake .28s ease}
+.jack-seat[data-guard=true] .jack-shields{outline:1px solid #fde047;outline-offset:3px;border-radius:5px}
+
+.jack-energy{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;text-align:left;padding:4px 7px;border-radius:6px;background:#091224;border:1px solid #38bdf844}
+.jack-energy>span{font-size:9px;font-weight:900;letter-spacing:.07em;color:#38f9ff}
+.jack-energy>progress{appearance:none;width:100%;height:9px;border-radius:4px;overflow:hidden;border:1px solid #38bdf866;background:#020617}
+.jack-energy>progress::-webkit-progress-bar{background:#020617}
+.jack-energy>progress::-webkit-progress-value{background:linear-gradient(90deg,#0284c7,#38f9ff)}
+.jack-energy>progress::-moz-progress-bar{background:#38f9ff}
+.jack-energy[data-state='mid']>span{color:#fbbf24}
+.jack-energy[data-state='mid']>progress::-webkit-progress-value{background:linear-gradient(90deg,#d97706,#fde047)}
+.jack-energy[data-state='low']>span{color:#ff4757}
+.jack-energy[data-state='low']{border-color:#ef4444aa;background:#2a0a10}
+.jack-energy[data-state='low']>progress::-webkit-progress-value{background:#ef4444}
+.jack-energy[data-refill='true']{border-color:#fde047;background:#241c05}
+.jack-energy[data-refill='true']>span{color:#fde047}
 
 /* Paired seat layout fits cleanly between 1UP & 2UP starfighters */
 .jack-hud[data-players="2"] footer{left:29%;right:29%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .jack-hud[data-players="2"] .jack-seat{min-width:0;padding:8px 9px}
-.jack-hud[data-players="2"] .jack-shields{font-size:12px;letter-spacing:.08em;margin-left:3px}
+.jack-hud[data-players="2"] .jack-shields{gap:2px;margin-left:3px}
+.jack-heart{width:14px;height:14px;font-size:9px;border-radius:3px}
 .jack-hud[data-players="2"] .jack-hit{font-size:12px}
 .jack-hud[data-players="2"] .jack-hands{font-size:11px}
 
@@ -79,7 +100,10 @@
   .jack-hud footer{bottom:8px;left:3%;right:3%;gap:6px}
   .jack-seat{padding:5px 7px;gap:3px}
   .jack-seat-head{font-size:8px;letter-spacing:0}
-  .jack-shields{font-size:9px;margin-left:2px}
+  .jack-shields{gap:2px;margin-left:2px}
+  .jack-heart{width:12px;height:12px;font-size:8px}
+  .jack-energy>span{font-size:7px}
+  .jack-energy>progress{height:7px}
   .jack-hands{font-size:8px}
   .jack-power{padding-top:4px;gap:3px 5px}
   .jack-power>small{font-size:7px}
