@@ -495,7 +495,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     c.inWave = true;
     c.kills = 0;
     c.size = formation.length;
-    overlay.cue(formation.some((v) => v.boss) ? '⚠️ MOTHERSHIP APPROACHING' : `WAVE ${c.wave + 1} · READY`, t);
+    overlay.cue(formation.some((v) => v.boss) ? 'BOSS WAVE' : `WAVE ${c.wave + 1}`, t, 1.3);
     const cols = team ? 8 : n === 2 ? 4 : stage >= 4 ? 7 : 6;
     formation.forEach((f, idx) => {
       const v = invaders.find((q) => !q.on && q.dead <= 0 && q.kind === f.kind) ?? invaders.find((q) => !q.on && q.dead <= 0);
@@ -622,7 +622,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     c.hitPlayer = p;
     c.invulnerable = 1.5;
     overlay.hit(p, t, c.shields);
-    overlay.cue(c.shields ? `💔 HULL HIT · ${c.shields} / 5 HEARTS · POWER DRAINED!` : '💥 SHIELDS BROKEN · REBOOTING 5 ♥', t, 1.7);
+    if (!c.shields) overlay.cue('SHIELDS DOWN · REBOOTING', t, 1.8);
     hud.flash('#ff2244');
     hud.shake(1.35);
     hud.pop(hitX, hitY + 0.45, c.shields ? '-1 ♥ · -28 PWR' : 'REBOOT!', '#ff2e4c');
@@ -667,7 +667,6 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
 
     if (v.bonus) {
       c.score += 3;
-      overlay.cue('🛸 UFO DOWN · CATCH DROP!', t, 1.5);
       sfx('powerUp', { vol: 0.42 });
       fireJuice('power', { motion, points: damage.points + 3, label: '+4 DROP!', accentHex: '#c084fc', x: v.x, y: v.y, stopMs: 0, sound: false });
       dropCapsule(v.x, v.y, v.zone, c, true);
@@ -795,7 +794,6 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           v.diveAge = 0;
           v.diveX = v.x;
           v.diveY = v.y;
-          overlay.cue('⚠️ DIVER SWOOP · STRAFE OR DUCK!', t, 1.1);
         }
       }
 
@@ -895,7 +893,6 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         d.diveAge = 0;
         d.diveX = d.x;
         d.diveY = d.y;
-        overlay.cue('⚠️ DIVER SWOOP · STRAFE OR DUCK!', t, 1.1);
       });
     }
 
@@ -972,7 +969,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           m.energy = Math.min(100, m.energy + 55);
           m.refillUntil = t + 0.85;
           hud.pop(pk.x, pk.y + 0.35, '🔋 +55% POWER!', '#38f9ff');
-          overlay.cue('🔋 REACTOR RECHARGED +55%!', t, 1.2);
+          overlay.cue('+55% POWER', t, 1.1);
           if (motion) bursts.burst(pk.x, pk.y, 1.4, '#38f9ff', 14, 3.2);
         } else if (pk.kind === 'nova') {
           m.energy = 100;
@@ -991,7 +988,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           m.refillUntil = t + 0.75;
           const tag = pk.kind === 'laser' ? '💠 RAIL LASER 6s!' : '🔱 3-WAY SPREAD 6s!';
           hud.pop(pk.x, pk.y + 0.4, tag, '#38f9ff');
-          overlay.cue(tag, t, 1.5);
+          overlay.cue(pk.kind === 'laser' ? 'RAIL LASER · 6s' : '3-WAY SPREAD · 6s', t, 1.2);
           if (motion) bursts.burst(pk.x, pk.y, 1.4, pk.kind === 'laser' ? '#38f9ff' : '#c084fc', 14, 3.4);
         }
         fireJuice('pickup', { motion, accentHex: '#fde047', x: pk.x, y: pk.y, stopMs: 0, sound: true });
@@ -1063,7 +1060,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       }
       c.wave++;
       c.rest = REST;
-      overlay.cue(perfect ? '🏆 SECTOR CLEAR · +10' : 'NEXT WAVE · LOCK & LOAD', t, 2.5);
+      overlay.cue(perfect ? 'SECTOR CLEAR · +10' : 'NEXT WAVE', t, 1.6);
     });
 
     for (const v of invaders) {

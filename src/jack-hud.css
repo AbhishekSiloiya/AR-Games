@@ -1,119 +1,167 @@
-.jack-hud{position:absolute;inset:0;pointer-events:none;color:#f8fafc;font-family:var(--moon-face);z-index:4;padding:18px 24px;box-shadow:inset 0 0 0 4px #f9731644,inset 0 0 42px #7c3aed33}
-.jack-crt{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff06 0px,#ffffff06 1px,transparent 1px,transparent 3px);opacity:.45}
+.jack-hud{position:absolute;inset:0;pointer-events:none;color:#f8fafc;font-family:var(--moon-face);z-index:4;padding:18px 24px;box-shadow:inset 0 0 0 3px #f9731630,inset 0 0 36px #7c3aed24}
+.jack-crt{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff05 0px,#ffffff05 1px,transparent 1px,transparent 3px);opacity:.38}
 .jack-hit-vignette{position:absolute;inset:0;pointer-events:none;border:6px solid #ff2244;box-shadow:inset 0 0 68px #ff113388;opacity:0;transition:opacity 90ms ease-out}
 .jack-hit-vignette[data-active='true']{opacity:1}
 @keyframes jack-hit-shake{0%,100%{transform:translateX(0)}20%{transform:translate(-7px,2px)}45%{transform:translate(7px,-2px)}70%{transform:translate(-4px,1px)}}
+@keyframes jack-heart-pop{0%{transform:scale(1.22)}100%{transform:scale(1)}}
+@keyframes jack-pulse-gold{0%,100%{border-color:#fde047aa}50%{border-color:#ffffff}}
+
 .jack-hud header{position:relative;display:flex;justify-content:space-between;align-items:flex-start}
-.jack-identity,.jack-status{display:grid;gap:3px;padding:10px 14px;border-radius:12px;background:#060814eb;border:2px solid #38f9ff55}
-.jack-identity>span,.jack-status>span{font-size:10px;letter-spacing:.18em;font-weight:850;color:#38f9ff;display:flex;align-items:center;gap:6px;justify-content:inherit}
-.jack-diff-pill{font-style:normal;font-size:9px;letter-spacing:.1em;padding:2px 7px;border-radius:4px;background:#ff2e93;color:#fff;font-weight:900}
-.jack-identity strong{font:900 clamp(20px,2.3vw,32px)/1 var(--moon-display);letter-spacing:.04em;color:#fff}
-.jack-status{text-align:right;justify-items:end;border-color:#ff2e9355}
-.jack-wave{font-size:14px;font-weight:900;color:#a3ff12;letter-spacing:.08em}
-.jack-cue{position:absolute;top:18px;left:26%;right:26%;text-align:center;display:grid;gap:4px;padding:8px 16px;border-radius:12px;background:#060814eb;border:2px solid #fde04766}
-.jack-cue b{font:900 clamp(17px,2.05vw,27px)/1.08 var(--moon-display);letter-spacing:.05em;color:#fde047}
-.jack-cue span{font-size:clamp(10px,1vw,13px);color:#cbd5e1;font-weight:650}
-.jack-attack-clock{position:absolute;top:92px;left:26%;right:26%;text-align:center;font:850 13px/1.15 var(--moon-face);letter-spacing:.09em;color:#fde047;font-variant-numeric:tabular-nums}
-.jack-duel-bar{position:absolute;top:116px;left:50%;transform:translateX(-50%);padding:4px 14px;border-radius:6px;background:#060814f2;color:#38f9ff;border:1.5px solid #38f9ff88;font-size:11px;font-weight:900;letter-spacing:.08em;white-space:nowrap}
+.jack-top-left{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+
+.jack-identity,.jack-status{display:grid;gap:2px;padding:10px 14px;border-radius:12px;background:#060814dd;border:1.5px solid #38f9ff44}
+.jack-identity strong{font:900 clamp(18px,2.05vw,26px)/1 var(--moon-display);letter-spacing:.04em;color:#fff}
+.jack-score{font:900 22px/1.1 var(--moon-face);margin-top:2px;color:#fde047;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.jack-score small{font-size:9px;letter-spacing:.14em;color:#94a3b8;font-weight:800}
+
+/* Dedicated 1P LIVES section — prominent, unmistakable big hearts! */
+.jack-lives-bar{display:inline-flex;align-items:center;gap:10px;padding:8px 13px;border-radius:12px;background:#060814e6;border:1.5px solid #ff2e9366}
+.jack-lives-label{font-size:10px;font-weight:900;letter-spacing:.16em;color:#fda4af}
+.jack-lives-bar[data-low-hp='true']{border-color:#ff2e4c;background:#2a0812e8}
+.jack-lives-bar[data-hit='true']{border-color:#ff2e4c;background:#4c0519f2;animation:jack-hit-shake .28s ease}
+.jack-lives-bar[data-guard='true'] .jack-shields{outline:1.5px solid #fde047;outline-offset:4px;border-radius:6px}
+
+.jack-shields{display:inline-flex;align-items:center;gap:6px}
+.jack-heart{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;color:#ff2e93;transition:transform 150ms ease,opacity 160ms ease,color 160ms ease}
+.jack-heart svg{width:100%;height:100%;fill:currentColor;filter:drop-shadow(0 0 6px #ff2e9388)}
+.jack-heart[data-on='false']{color:#334155;opacity:.42;transform:scale(.82)}
+.jack-heart[data-on='false'] svg{filter:none}
+.jack-lives-bar[data-low-hp='true'] .jack-heart[data-on='true']{color:#ff2e4c}
+
+.jack-hit{font:900 13px/1 var(--moon-display);letter-spacing:.04em;color:#ff4757;padding:3px 7px;border-radius:6px;background:#ff2e4c28;border:1px solid #ff475788}
+.jack-hit[hidden]{display:none}
+
+/* Top-right compact status */
+.jack-status{text-align:right;justify-items:end;border-color:#ff2e9344}
+.jack-status>span{font-size:9px;letter-spacing:.16em;font-weight:850;color:#38f9ff;display:flex;align-items:center;gap:6px}
+.jack-diff-pill{font-style:normal;font-size:9px;letter-spacing:.08em;padding:2px 6px;border-radius:4px;background:#ff2e93;color:#fff;font-weight:900}
+.jack-wave{font-size:13px;font-weight:900;color:#a3ff12;letter-spacing:.07em}
+.jack-status-meta{display:flex;align-items:baseline;gap:10px;margin-top:1px}
+.jack-time{font:900 26px/1 var(--moon-face);color:#38f9ff;font-variant-numeric:tabular-nums}
+.jack-time small{font-size:11px;letter-spacing:.06em;color:#94a3b8;margin-left:1px}
+.jack-attack-clock{font:850 10px/1 var(--moon-face);letter-spacing:.08em;color:#94a3b8;font-variant-numeric:tabular-nums;padding:3px 7px;border-radius:5px;background:#0f172acc;border:1px solid #334155}
+.jack-attack-clock[data-hot='true']{color:#fde047;border-color:#f97316aa;background:#431407cc}
+
+/* Floating event toast — HIDDEN during normal combat so upper sky stays open! */
+.jack-toast-stack{position:absolute;top:20px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:44vw}
+.jack-cue{display:inline-flex;flex-direction:column;align-items:center;gap:2px;padding:7px 18px;border-radius:999px;background:#060814e0;border:1.5px solid #38f9ff66;text-align:center}
+.jack-cue[hidden]{display:none}
+.jack-cue b{font:900 clamp(14px,1.5vw,20px)/1.08 var(--moon-display);letter-spacing:.06em;color:#fde047;white-space:nowrap}
+.jack-cue span{font-size:11px;color:#cbd5e1;font-weight:700;white-space:nowrap}
+.jack-cue span[hidden]{display:none}
+.jack-cue[data-tone='warn']{border-color:#f97316aa}
+.jack-cue[data-tone='warn'] b{color:#fb923c}
+.jack-cue[data-tone='gold']{border-color:#fde047;background:#241905e6}
+
+.jack-duel-bar{padding:4px 12px;border-radius:999px;background:#060814df;color:#38f9ff;border:1.5px solid #38f9ff66;font-size:11px;font-weight:900;letter-spacing:.08em;white-space:nowrap}
 .jack-duel-bar[data-hot='true']{background:linear-gradient(90deg,#ea580c,#db2777);color:#fff;border-color:#fde047}
 .jack-duel-bar[hidden]{display:none}
-.jack-hud footer{position:absolute;bottom:16px;left:3%;right:3%;display:flex;justify-content:space-between;gap:14px}
-.jack-seat{display:grid;gap:5px;text-align:center;text-shadow:none;padding:10px 14px;background:#060814ef;color:#f8fafc;border-radius:12px;border:2px solid #38f9ff66}
-.jack-seat[data-seat='1']{border-color:#ff2e9366}
-.jack-seat[data-leading='true']{border-color:#fde047;box-shadow:0 0 0 2px #fde04788}
-.jack-seat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;letter-spacing:.08em;color:#94a3b8;font-weight:800}
-.jack-shields{display:inline-flex;align-items:center;gap:4px;margin-left:6px}
-.jack-heart{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:19px;height:18px;border-radius:5px;font-size:12px;line-height:1;background:#be185d;color:#fff;border:1.5px solid #fda4af;transition:transform 140ms ease,opacity 160ms ease}
-.jack-heart[data-on='false']{background:#0f172a;color:#475569;border-color:#334155;opacity:.38;transform:scale(.86)}
-.jack-seat[data-low-hp='true']{border-color:#ff3b3b99}
-.jack-streak{font-style:normal;font-size:10px;font-weight:900;color:#fde047;padding:2px 7px;border-radius:5px;background:#f59e0b22;border:1px solid #fde04788}
-.jack-streak[hidden]{display:none}
-.jack-hands{font-size:clamp(10px,1.1vw,13px);font-weight:800;color:#a3ff12}
-.jack-active>.hint{display:none}.jack-active .scores{top:82px}.jack-active .clock{top:78px}
 
-.jack-active .hud.score,.jack-active .hud.hint,.jack-active .hud.clock{display:none}
-.jack-score{font:900 24px/1.1 var(--moon-face);margin-top:4px;color:#fde047;font-variant-numeric:tabular-nums;letter-spacing:.05em}
-.jack-score small,.jack-time small{font-size:9px;letter-spacing:.14em;color:#94a3b8}
-.jack-time{font:900 28px/1 var(--moon-face);margin-top:2px;color:#38f9ff;font-variant-numeric:tabular-nums}
-.jack-hud[data-players="2"] footer{right:23%}.jack-active~.player-inset{width:16vw;max-height:22vh}
+/* Bottom-left decluttered modular stack — NO giant combined card! */
+.jack-hud footer{position:absolute;bottom:18px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.jack-seat{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:276px;background:transparent;border:none;padding:0;color:#f8fafc;text-shadow:none}
+.jack-seat[data-hit='true'] .jack-energy{border-color:#ff2e4c;animation:jack-hit-shake .28s ease}
 
-.jack-seat-boss{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;font-size:8px;letter-spacing:.1em;color:#ff3b3b;font-weight:900}.jack-seat-boss[hidden]{display:none}.jack-seat-boss progress{width:100%;height:7px;appearance:none;border:1px solid #ff3b3b88;border-radius:3px;overflow:hidden;background:#0f172a}.jack-seat-boss progress::-webkit-progress-bar{background:#0f172a}.jack-seat-boss progress::-webkit-progress-value{background:linear-gradient(90deg,#ef4444,#fde047)}.jack-seat-boss progress::-moz-progress-bar{background:#ef4444}
+.jack-hands{align-self:flex-start;font-size:11px;font-weight:850;color:#fde047;padding:4px 10px;border-radius:6px;background:#241a05e6;border:1px solid #f59e0b88}
+.jack-hands[hidden]{display:none}
 
-.jack-power{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding-top:6px;border-top:1px solid #38bdf833;text-align:left}
-.jack-power>span{font-size:9px;letter-spacing:.08em;color:#cbd5e1;font-weight:800}
-.jack-power>span b{margin-left:5px;color:#38f9ff}
-/* Segmented 8-block neon pixel health/overdrive bar style */
-.jack-power>progress{appearance:none;width:78px;height:9px;align-self:center;border:1px solid #38f9ff66;border-radius:3px;overflow:hidden;background:#0f172a}
+/* Dedicated POWER card */
+.jack-energy{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;padding:10px 14px;border-radius:12px;background:#060814e6;border:1.5px solid #38f9ff66}
+.jack-energy>span{font-size:10px;font-weight:900;letter-spacing:.09em;color:#94a3b8;display:inline-flex;align-items:baseline;gap:5px}
+.jack-energy-pct{font:900 16px/1 var(--moon-face);color:#38f9ff;font-variant-numeric:tabular-nums}
+.jack-energy>progress{appearance:none;width:100%;height:12px;border-radius:6px;overflow:hidden;border:1px solid #38f9ff66;background:#0f172a}
+.jack-energy>progress::-webkit-progress-bar{background:#0f172a}
+.jack-energy>progress::-webkit-progress-value{background:linear-gradient(90deg,#0284c7,#38f9ff)}
+.jack-energy>progress::-moz-progress-bar{background:#38f9ff}
+.jack-energy[data-state='mid']{border-color:#f59e0b88}
+.jack-energy[data-state='mid'] .jack-energy-pct{color:#fbbf24}
+.jack-energy[data-state='mid']>progress::-webkit-progress-value{background:linear-gradient(90deg,#d97706,#fde047)}
+.jack-energy[data-state='low']{border-color:#ef4444;background:#2a0a10e8}
+.jack-energy[data-state='low'] .jack-energy-pct{color:#ff4757}
+.jack-energy[data-state='low']>progress::-webkit-progress-value{background:#ef4444}
+.jack-energy[data-refill='true']{border-color:#fde047;background:#241c05e8}
+.jack-energy[data-refill='true'] .jack-energy-pct{color:#fde047}
+
+/* Side-by-side compact WEAPON + OVERDRIVE chips */
+.jack-loadout{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:stretch}
+
+.jack-rapid{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 11px;border-radius:10px;background:#060814e0;border:1.5px solid #a855f755;color:#d8b4fe;font-size:10px;font-weight:900;letter-spacing:.06em;white-space:nowrap}
+.jack-rapid span{color:#fde047;font-variant-numeric:tabular-nums}
+.jack-rapid span[hidden]{display:none}
+.jack-rapid[data-active='true']{color:#fff;background:linear-gradient(90deg,#7e22ce,#db2777);border-color:#fde047}
+
+.jack-power{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:7px 10px;border-radius:10px;background:#060814e0;border:1.5px solid #38bdf844;text-align:left}
+.jack-power>span{font-size:9px;letter-spacing:.07em;color:#94a3b8;font-weight:850;white-space:nowrap}
+.jack-power>span b{margin-left:4px;color:#38f9ff}
+.jack-power>progress{appearance:none;width:100%;grid-column:1/-1;height:7px;border:1px solid #38f9ff44;border-radius:3px;overflow:hidden;background:#0f172a}
 .jack-power>progress::-webkit-progress-bar{background:#0f172a}
 .jack-power>progress::-webkit-progress-value{background:repeating-linear-gradient(90deg,#38f9ff 0px,#38f9ff 7px,#060814 7px,#060814 9px)}
 .jack-power>progress::-moz-progress-bar{background:#38f9ff}
-.jack-power>small{grid-column:1/-1;font-size:9px;font-weight:700;color:#94a3b8}
-.jack-power[data-ready=true]>span b,.jack-power[data-ready=true]>small{color:#fde047;font-weight:900}
-.jack-power[data-ready=true]>progress{border-color:#fde047}
-.jack-power[data-ready=true]>progress::-webkit-progress-value{background:repeating-linear-gradient(90deg,#fde047 0px,#fde047 7px,#060814 7px,#060814 9px)}
-.jack-power[data-active=true]>span b,.jack-power[data-active=true]>small{color:#ff2e93;font-weight:900}
-.jack-power[data-active=true]>progress{opacity:.4}
+.jack-power-action{font-size:9px;font-weight:900;letter-spacing:.05em;color:#fde047;white-space:nowrap}
+.jack-power-action[hidden]{display:none}
+.jack-power[data-ready='true']{border-color:#fde047;background:#241905e8;animation:jack-pulse-gold 1s ease-in-out infinite}
+.jack-power[data-ready='true']>span b{color:#fde047}
+.jack-power[data-ready='true']>progress{border-color:#fde047}
+.jack-power[data-ready='true']>progress::-webkit-progress-value{background:repeating-linear-gradient(90deg,#fde047 0px,#fde047 7px,#060814 7px,#060814 9px)}
+.jack-power[data-active='true']{border-color:#ff2e93;background:#3a0720e8}
+.jack-power[data-active='true']>span b{color:#ff2e93}
 
-.jack-hit{color:#ff4757;font:900 clamp(12px,1.4vw,18px)/1.1 var(--moon-display);letter-spacing:.03em}.jack-hit[hidden]{display:none}
-.jack-seat[data-hit=true]{background:#4c0519f2;border-color:#ff2e4c;box-shadow:0 0 0 3px #ff2e4caa;animation:jack-hit-shake .28s ease}
-.jack-seat[data-guard=true] .jack-shields{outline:1px solid #fde047;outline-offset:3px;border-radius:5px}
+.jack-seat-boss{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;padding:6px 10px;border-radius:8px;background:#1f070ae8;border:1px solid #ef444488;font-size:9px;letter-spacing:.1em;color:#fca5a5;font-weight:900}
+.jack-seat-boss[hidden]{display:none}
+.jack-seat-boss progress{width:100%;height:7px;appearance:none;border:1px solid #ff3b3b88;border-radius:3px;overflow:hidden;background:#0f172a}
+.jack-seat-boss progress::-webkit-progress-bar{background:#0f172a}
+.jack-seat-boss progress::-webkit-progress-value{background:linear-gradient(90deg,#ef4444,#fde047)}
+.jack-seat-boss progress::-moz-progress-bar{background:#ef4444}
 
-.jack-energy{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;text-align:left;padding:4px 7px;border-radius:6px;background:#091224;border:1px solid #38bdf844}
-.jack-energy>span{font-size:9px;font-weight:900;letter-spacing:.07em;color:#38f9ff}
-.jack-energy>progress{appearance:none;width:100%;height:9px;border-radius:4px;overflow:hidden;border:1px solid #38bdf866;background:#020617}
-.jack-energy>progress::-webkit-progress-bar{background:#020617}
-.jack-energy>progress::-webkit-progress-value{background:linear-gradient(90deg,#0284c7,#38f9ff)}
-.jack-energy>progress::-moz-progress-bar{background:#38f9ff}
-.jack-energy[data-state='mid']>span{color:#fbbf24}
-.jack-energy[data-state='mid']>progress::-webkit-progress-value{background:linear-gradient(90deg,#d97706,#fde047)}
-.jack-energy[data-state='low']>span{color:#ff4757}
-.jack-energy[data-state='low']{border-color:#ef4444aa;background:#2a0a10}
-.jack-energy[data-state='low']>progress::-webkit-progress-value{background:#ef4444}
-.jack-energy[data-refill='true']{border-color:#fde047;background:#241c05}
-.jack-energy[data-refill='true']>span{color:#fde047}
+.jack-active>.hint,.jack-active .hud.score,.jack-active .hud.hint,.jack-active .hud.clock{display:none}
+.jack-active~.player-inset{width:16vw;max-height:22vh}
 
-/* Paired seat layout fits cleanly between 1UP & 2UP starfighters */
-.jack-hud[data-players="2"] footer{left:29%;right:29%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.jack-hud[data-players="2"] .jack-seat{min-width:0;padding:8px 9px}
-.jack-hud[data-players="2"] .jack-shields{gap:2px;margin-left:3px}
-.jack-heart{width:14px;height:14px;font-size:9px;border-radius:3px}
-.jack-hud[data-players="2"] .jack-hit{font-size:12px}
-.jack-hud[data-players="2"] .jack-hands{font-size:11px}
-
-.jack-rapid{display:flex;justify-content:space-between;gap:8px;align-items:center;color:#c084fc;font-size:9px;padding:3px 6px;border-radius:4px;background:#a855f71a;border:1px solid #a855f733;font-weight:800}
-.jack-rapid b{font-size:9px}
-.jack-rapid[data-active='true']{color:#fff;background:linear-gradient(90deg,#7e22ce,#db2777);border-color:#fde047;padding:5px 7px}
+/* 2P Versus layout — symmetrical compact seats between both Mechs */
+.jack-hud[data-players='2'] footer{left:27%;right:27%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jack-hud[data-players='2'] .jack-seat{width:auto;min-width:0;padding:8px 10px;border-radius:12px;background:#060814e0;border:1.5px solid #38f9ff55;gap:6px}
+.jack-hud[data-players='2'] .jack-seat[data-seat='1']{border-color:#ff2e9355}
+.jack-hud[data-players='2'] .jack-seat[data-leading='true']{border-color:#fde047;box-shadow:0 0 0 2px #fde04777}
+.jack-hud[data-players='2'] .jack-seat[data-hit='true']{border-color:#ff2e4c;background:#4c0519f0;animation:jack-hit-shake .28s ease}
+.jack-hud[data-players='2'] .jack-seat-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;font-weight:900;color:#94a3b8}
+.jack-hud[data-players='2'] .jack-seat-tag{color:#f8fafc;letter-spacing:.06em}
+.jack-hud[data-players='2'] .jack-shields{gap:3px}
+.jack-hud[data-players='2'] .jack-heart{width:19px;height:19px}
+.jack-hud[data-players='2'] .jack-streak{font-style:normal;margin-left:auto;font-size:9px;font-weight:900;color:#fde047;padding:2px 6px;border-radius:4px;background:#f59e0b22;border:1px solid #fde04766}
+.jack-hud[data-players='2'] .jack-streak[hidden]{display:none}
+.jack-hud[data-players='2'] .jack-energy{padding:6px 9px}
+.jack-hud[data-players='2'] .jack-energy-pct{font-size:12px}
+.jack-hud[data-players='2'] .jack-energy>progress{height:8px}
+.jack-hud[data-players='2'] .jack-loadout{grid-template-columns:1fr;gap:5px}
 
 @media(max-width:700px){
   .jack-hud{padding:10px 12px}
-  .jack-identity,.jack-status{padding:6px 9px}
-  .jack-identity>span,.jack-status>span{font-size:7px}
-  .jack-identity strong{font-size:18px}
-  .jack-score{font-size:16px}
-  .jack-time{font-size:20px}
-  .jack-wave{font-size:11px}
-  .jack-cue{top:10px;left:28%;right:25%;padding:5px 8px}
-  .jack-cue b{font-size:14px}
+  .jack-top-left{gap:6px}
+  .jack-identity,.jack-status{padding:6px 9px;border-radius:9px}
+  .jack-identity strong{font-size:15px}
+  .jack-score{font-size:15px}
+  .jack-lives-bar{padding:5px 8px;gap:6px;border-radius:9px}
+  .jack-lives-label{font-size:8px}
+  .jack-shields{gap:3px}
+  .jack-heart{width:18px;height:18px}
+  .jack-status>span{font-size:7px}
+  .jack-wave{font-size:10px}
+  .jack-time{font-size:18px}
+  .jack-attack-clock{font-size:8px;padding:2px 5px}
+  .jack-toast-stack{top:10px;max-width:52vw}
+  .jack-cue{padding:4px 10px}
+  .jack-cue b{font-size:12px}
   .jack-cue span{font-size:8px}
-  .jack-attack-clock{top:64px;font-size:10px}
-  .jack-duel-bar{top:82px;font-size:8px;padding:2px 8px}
-  .jack-hud footer{bottom:8px;left:3%;right:3%;gap:6px}
-  .jack-seat{padding:5px 7px;gap:3px}
-  .jack-seat-head{font-size:8px;letter-spacing:0}
-  .jack-shields{gap:2px;margin-left:2px}
-  .jack-heart{width:12px;height:12px;font-size:8px}
-  .jack-energy>span{font-size:7px}
-  .jack-energy>progress{height:7px}
-  .jack-hands{font-size:8px}
-  .jack-power{padding-top:4px;gap:3px 5px}
-  .jack-power>small{font-size:7px}
-  .jack-power>progress{width:40px;height:7px}
+  .jack-hud footer{bottom:8px;left:12px;right:12px}
+  .jack-seat{width:190px;gap:5px}
+  .jack-energy{padding:6px 8px}
+  .jack-energy-pct{font-size:12px}
+  .jack-energy>progress{height:8px}
+  .jack-rapid{padding:4px 7px;font-size:8px}
+  .jack-power{padding:4px 7px}
   .jack-power>span{font-size:7px}
-  .jack-hud[data-players="2"] footer{left:27%;right:27%;gap:6px}
-  .jack-hud[data-players="2"] .jack-seat{padding:5px 6px}
-  .jack-hud[data-players="2"] .jack-hands{font-size:8px}
-  .jack-hud[data-players="2"] .jack-hit{font-size:9px}
-  .jack-rapid,.jack-rapid b{font-size:7px}
-  .jack-hud[data-players='2'] .jack-rapid{display:grid;gap:2px}
+  .jack-hud[data-players='2'] footer{left:24%;right:24%;gap:6px}
+  .jack-hud[data-players='2'] .jack-seat{padding:5px 6px;gap:4px}
+  .jack-hud[data-players='2'] .jack-heart{width:13px;height:13px}
+  .jack-hud[data-players='2'] .jack-loadout{grid-template-columns:1fr;gap:3px}
 }
 @media(prefers-reduced-motion:reduce){.jack-crt{display:none}}

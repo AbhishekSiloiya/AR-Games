@@ -12,11 +12,14 @@ const padScore = (n: number) => String(Math.max(0, Math.floor(n))).padStart(5, '
 
 export type GunKind = 'pulse' | 'spread' | 'laser';
 
-const GUN_META: Record<GunKind, { title: string; hint: string }> = {
-  pulse: { title: '⚡ WEAPON: PULSE', hint: 'Catch drops or hit UFO to upgrade' },
-  spread: { title: '🔱 3-WAY SPREAD', hint: 'Wide 3-beam fan per shot!' },
-  laser: { title: '💠 RAIL LASER', hint: 'Pierces straight through 2 rows!' },
+const GUN_META: Record<GunKind, { short: string; toast: string }> = {
+  pulse: { short: 'PULSE', toast: 'PULSE' },
+  spread: { short: 'SPREAD', toast: '3-WAY SPREAD' },
+  laser: { short: 'RAIL LASER', toast: 'RAIL LASER' },
 };
+
+const HEART_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
 
 export function jackHud(
   n: number,
@@ -36,27 +39,46 @@ export function jackHud(
   const diffTag =
     difficulty === 'sport' ? '' : `<em class="jack-diff-pill">${JACK_TUNING[difficulty].label.toUpperCase()}</em>`;
 
+  const heartsHtml = (seatIdx: number) =>
+    `<b class="jack-shields" data-lives-seat="${seatIdx}" aria-label="${n > 1 ? `Player ${seatIdx + 1} lives` : 'Lives'}">` +
+    `${`<i class="jack-heart" data-on="true">${HEART_SVG}</i>`.repeat(5)}` +
+    `</b>`;
+
   root.innerHTML =
     `<div class="jack-crt" aria-hidden="true"></div>` +
     `<div class="jack-hit-vignette" aria-hidden="true"></div>` +
     `<header>` +
-    `<div class="jack-identity"><span>${n > 1 ? '1UP / 2UP ARCADE' : '1UP · GALAXIA MODE'}</span><strong>JACK ATTACK</strong><b class="jack-score"><span class="jack-score-value">00000</span> <small>SCORE</small></b></div>` +
-    `<div class="jack-status"><span>${stageTitle} ${diffTag}</span><strong class="jack-wave">WAVE 01</strong><b class="jack-time"><span class="jack-time-value">70</span><small> SEC</small></b></div>` +
+    `<div class="jack-top-left">` +
+    `<div class="jack-identity"><strong>JACK ATTACK</strong><b class="jack-score"><span class="jack-score-value">00000</span> <small>SCORE</small></b></div>` +
+    (n === 1
+      ? `<div class="jack-lives-bar" data-seat="0"><span class="jack-lives-label">LIVES</span>${heartsHtml(0)}<strong class="jack-hit" data-hit-seat="0" role="status" hidden></strong></div>`
+      : '') +
+    `</div>` +
+    `<div class="jack-status">` +
+    `<span>${stageTitle} ${diffTag}</span>` +
+    `<strong class="jack-wave">WAVE 01</strong>` +
+    `<div class="jack-status-meta"><b class="jack-time"><span class="jack-time-value">70</span><small>s</small></b>` +
+    `<div class="jack-attack-clock" role="timer" aria-live="off" aria-label="Fleet attack countdown"></div></div>` +
+    `</div>` +
     `</header>` +
-    `<div class="jack-cue" role="status"><b>LAUNCHING MECH...</b><span>Lean to strafe · raise/sweep hand to fire · duck = barrel-roll.</span></div>` +
-    `<div class="jack-attack-clock" role="timer" aria-live="off" aria-label="Fleet attack countdown"></div>` +
+    `<div class="jack-toast-stack">` +
+    `<div class="jack-cue" role="status" hidden><b></b><span></span></div>` +
     `<div class="jack-duel-bar" hidden></div>` +
+    `</div>` +
     `<footer>${Array.from(
       { length: n },
       (_, p) =>
         `<div class="jack-seat" data-seat="${p}">` +
-        `<div class="jack-seat-head"><span>${n > 1 ? `${p + 1}UP · ` : ''}${team ? 'CO-OP ♥' : 'LIVES'} <b class="jack-shields">${'<i class="jack-heart" data-on="true">♥</i>'.repeat(5)}</b></span><em class="jack-streak" hidden></em></div>` +
-        `<strong class="jack-hit" role="status" hidden></strong>` +
-        `<strong class="jack-hands">↑ Raise or sweep hand to blast</strong>` +
-        `<div class="jack-energy" data-state="high"><span>POWER <b class="jack-energy-pct">100%</b></span><progress max="100" value="100" aria-label="Reactor power"></progress></div>` +
-        `<div class="jack-rapid"><b>⚡ WEAPON: PULSE</b><span>Catch drops or hit UFO to upgrade</span></div>` +
-        `<div class="jack-power"><span>OVERDRIVE <b class="jack-charge">0 / 8</b></span><progress max="8" value="0" aria-label="Starfall charge"></progress><small class="jack-power-action">Blast aliens to charge</small></div>` +
+        (n > 1
+          ? `<div class="jack-seat-head"><span class="jack-seat-tag">${p + 1}UP${team ? ' ♥' : ''}</span>${heartsHtml(p)}<em class="jack-streak" hidden></em><strong class="jack-hit" data-hit-seat="${p}" role="status" hidden></strong></div>`
+          : `<em class="jack-streak jack-streak-solo" hidden></em>`) +
+        `<strong class="jack-hands" hidden></strong>` +
         `<div class="jack-seat-boss" hidden><span>MOTHERSHIP</span><progress max="8" value="8" aria-label="Commander health"></progress></div>` +
+        `<div class="jack-energy" data-state="high"><span>POWER <b class="jack-energy-pct">100%</b></span><progress max="100" value="100" aria-label="Reactor power"></progress></div>` +
+        `<div class="jack-loadout">` +
+        `<div class="jack-rapid"><b>PULSE</b><span></span></div>` +
+        `<div class="jack-power"><span>OVERDRIVE <b class="jack-charge">0/8</b></span><progress max="8" value="0" aria-label="Starfall charge"></progress><small class="jack-power-action" hidden></small></div>` +
+        `</div>` +
         `</div>`,
     ).join('')}</footer>`;
 
@@ -64,9 +86,13 @@ export function jackHud(
   host.classList.add('jack-active');
 
   const wave = root.querySelector('.jack-wave')!;
-  const cue = root.querySelector('.jack-cue')!;
+  const cue = root.querySelector<HTMLElement>('.jack-cue')!;
+  const cueTitle = cue.querySelector('b')!;
+  const cueSub = cue.querySelector('span')!;
   const duelBar = root.querySelector<HTMLElement>('.jack-duel-bar')!;
   const hitVignette = root.querySelector<HTMLElement>('.jack-hit-vignette')!;
+  const livesBar = root.querySelector<HTMLElement>('.jack-lives-bar');
+  const attack = root.querySelector<HTMLElement>('.jack-attack-clock')!;
 
   let until = 0;
   let message = '';
@@ -78,7 +104,7 @@ export function jackHud(
     hit(p: number, t: number, shields: number) {
       hits[p] = { until: t + 1.5, shields };
     },
-    cue(label: string, t: number, seconds = 1.7) {
+    cue(label: string, t: number, seconds = 1.5) {
       message = label;
       until = t + seconds;
     },
@@ -110,62 +136,61 @@ export function jackHud(
       );
       text(wave, `STAGE ${stage} · WAVE ${String(Math.max(...crews.map((c) => c.wave)) + 1).padStart(2, '0')}`);
 
-      const anyGun = guns.find((g) => g.remaining > 0 && g.kind !== 'pulse');
-      const messageText = powers.some((p) => p.active > 0)
-        ? '⚡ HYPER-JET TRANSFORM! ⚡'
-        : rapid.some((p) => p.remaining > 0) || anyGun
-          ? GUN_META[anyGun?.kind ?? 'spread'].title
-          : t < 0
-            ? `${stageTitle} · MECH READY`
-            : !fresh.some(Boolean)
-              ? 'STEP BACK INTO VIEW'
-              : t < until
-                ? message
-                : !active
-                  ? 'WARP TO NEXT WAVE'
-                  : 'STRAFE. SWEEP. DODGE.';
+      // Floating top-center event toast ONLY when something actionable happens (no permanent box clutter!)
+      const activePower = powers.some((p) => p.active > 0);
+      const anyLost = !fresh.some(Boolean);
+      let toastTitle = '';
+      let toastSub = '';
+      let toastTone = '';
 
-      text(cue.querySelector('b')!, messageText);
-      text(
-        cue.querySelector('span')!,
-        powers.some((p) => p.active > 0)
-          ? 'Wings locked back! Auto-homing beams active!'
-          : rapid.some((p) => p.remaining > 0) || anyGun
-            ? GUN_META[anyGun?.kind ?? 'spread'].hint
-            : t < 0
-              ? 'Lean to glide left/right · sweep hand to fire · duck = barrel-roll!'
-              : !fresh.some(Boolean)
-                ? 'Tracking paused · shoulders + 1 hand needed'
-                : !active
-                  ? 'Next alien squadron warping in...'
-                  : 'Glide into falling capsules for Spread or Rail Laser!',
-      );
+      if (t < 0) {
+        toastTitle = `${stageTitle} · READY`;
+        toastSub = 'Lean to dodge · Raise hand to fire';
+        toastTone = 'ready';
+      } else if (anyLost) {
+        toastTitle = 'STEP INTO VIEW';
+        toastSub = 'Shoulders + hand needed';
+        toastTone = 'warn';
+      } else if (activePower) {
+        toastTitle = 'HYPER OVERDRIVE';
+        toastTone = 'gold';
+      } else if (t < until && message) {
+        toastTitle = message;
+        toastTone = 'event';
+      } else if (!active) {
+        toastTitle = 'NEXT WAVE';
+        toastTone = 'ready';
+      }
 
-      const attack = root.querySelector('.jack-attack-clock')!;
+      cue.hidden = !toastTitle;
+      if (toastTitle) {
+        cue.dataset.tone = toastTone;
+        text(cueTitle, toastTitle);
+        text(cueSub, toastSub);
+        cueSub.hidden = !toastSub;
+      }
+
+      // Subtle compact attack timer chip inside top-right status (never duplicated in center!)
+      const diveActive = crews.some((c) => c.shields > 0 && c.attackIn !== null && c.attackIn <= 0);
+      attack.dataset.hot = String(diveActive);
       text(
         attack,
         t < 0
-          ? 'ENGAGING WARP DRIVE...'
+          ? 'WARP IN'
           : crews
               .map(
                 (c, i) =>
-                  `${crews.length > 1 ? 'P' + (i + 1) + ' · ' : ''}${
+                  `${crews.length > 1 ? 'P' + (i + 1) + ' ' : ''}${
                     c.shields <= 0
-                      ? 'REBOOTING'
+                      ? `REBOOT ${Math.max(0, c.rest).toFixed(0)}s`
                       : c.attackIn === null
-                        ? 'NEXT WAVE'
+                        ? 'NEXT'
                         : c.attackIn <= 0
-                          ? '⚠️ DIVE!'
-                          : 'DIVE IN'
-                  }${
-                    c.shields <= 0 || c.attackIn === null
-                      ? ' ' + Math.max(0, c.rest).toFixed(1) + 's'
-                      : c.attackIn > 0
-                        ? ' ' + c.attackIn.toFixed(1) + 's'
-                        : ''
+                          ? 'INCOMING'
+                          : `${c.attackIn.toFixed(0)}s`
                   }`,
               )
-              .join('  /  '),
+              .join(' · '),
       );
 
       if (bountyBanner && bountyBanner !== lastBounty) {
@@ -175,7 +200,7 @@ export function jackHud(
 
       const maxStreak = Math.max(0, ...streaks.slice(0, n));
       const versusDuel = n === 2 && !team && bountyDuel && t >= 0;
-      const showHotSolo = !versusDuel && t >= 0 && maxStreak >= 3;
+      const showHotSolo = !versusDuel && t >= 0 && maxStreak >= 3 && !toastTitle;
       duelBar.hidden = !(versusDuel || showHotSolo);
       if (versusDuel) {
         const s0 = crews[0]?.score ?? 0;
@@ -185,25 +210,54 @@ export function jackHud(
           t < bountyUntil && bountyBanner
             ? bountyBanner
             : s0 === s1
-              ? '⚔️ NECK & NECK · +15 BOSS / WAVE BOUNTY'
+              ? '⚔️ NECK & NECK'
               : s0 > s1
-                ? `👑 1UP LEADS +${diff}`
-                : `👑 2UP LEADS +${diff}`;
+                ? `1UP +${diff}`
+                : `2UP +${diff}`;
         duelBar.dataset.hot = t < bountyUntil && bountyBanner ? 'true' : 'false';
         text(duelBar, banner);
       } else if (showHotSolo) {
         duelBar.dataset.hot = maxStreak >= 8 ? 'true' : 'false';
-        text(
-          duelBar,
-          maxStreak >= 15
-            ? `🤩 ${maxStreak}× GODLIKE!`
-            : maxStreak >= 8
-              ? `🔥 ${maxStreak}× OVERDRIVE!`
-              : `😎 ${maxStreak}× LOCKED IN`,
-        );
+        text(duelBar, maxStreak >= 15 ? `🤩 ${maxStreak}×` : maxStreak >= 8 ? `🔥 ${maxStreak}×` : `😎 ${maxStreak}×`);
+      }
+
+      // Dedicated Solo 1P Lives bar (top-left, big hearts)
+      if (livesBar) {
+        const c0 = crews[0];
+        const hit0 = hits[0];
+        const isHit0 = t < hit0.until;
+        const clamped0 = Math.max(0, Math.min(5, c0.shields));
+        livesBar.dataset.hit = String(isHit0);
+        livesBar.dataset.lowHp = String(c0.shields > 0 && c0.shields <= 2);
+        livesBar.dataset.guard = String((c0.invulnerable ?? 0) > 0);
+        livesBar.querySelectorAll<HTMLElement>('.jack-heart').forEach((heartEl, idx) => {
+          heartEl.dataset.on = String(idx < clamped0);
+        });
+        const hitEl0 = livesBar.querySelector<HTMLElement>('.jack-hit')!;
+        hitEl0.hidden = !isHit0;
+        if (isHit0) text(hitEl0, hit0.shields ? '-1 ♥' : 'DOWN!');
       }
 
       root.querySelectorAll('.jack-seat').forEach((seat, p) => {
+        const c = crews[team ? 0 : p];
+        const hit = hits[p];
+        const isHit = t < hit.until;
+
+        // 2P heart strip lives inside each seat header
+        if (n > 1) {
+          const clamped = Math.max(0, Math.min(5, c.shields));
+          seat.querySelectorAll<HTMLElement>('.jack-heart').forEach((heartEl, idx) => {
+            heartEl.dataset.on = String(idx < clamped);
+          });
+          const hitEl = seat.querySelector<HTMLElement>('.jack-hit')!;
+          hitEl.hidden = !isHit;
+          if (isHit) text(hitEl, hit.shields ? '-1 ♥' : 'DOWN!');
+        }
+
+        seat.setAttribute('data-hit', String(isHit));
+        seat.setAttribute('data-guard', String((c.invulnerable ?? 0) > 0));
+        seat.setAttribute('data-low-hp', String(c.shields > 0 && c.shields <= 2));
+
         const boost = rapid[p];
         const gun = guns[p] ?? { kind: 'pulse' as GunKind, remaining: 0 };
         const activeGunKind: GunKind = gun.remaining > 0 ? gun.kind : 'pulse';
@@ -212,48 +266,41 @@ export function jackHud(
         rapidEl.dataset.active = String(activeRemaining > 0);
         text(
           rapidEl.querySelector('b')!,
-          boost.remaining > 0 && gun.remaining <= 0 ? '⚡ NOVA RAPID' : GUN_META[activeGunKind].title,
+          boost.remaining > 0 && gun.remaining <= 0 ? '⚡ NOVA RAPID' : GUN_META[activeGunKind].short,
         );
-        text(
-          rapidEl.querySelector('span')!,
+        const rapidSub = rapidEl.querySelector('span')!;
+        const timerTxt =
           boost.remaining > 0
-            ? `${boost.remaining.toFixed(1)}s · rapid fire`
+            ? `${boost.remaining.toFixed(1)}s`
             : gun.remaining > 0
-              ? `${gun.remaining.toFixed(1)}s · equipped`
-              : GUN_META.pulse.hint,
-        );
+              ? `${gun.remaining.toFixed(1)}s`
+              : '';
+        rapidSub.hidden = !timerTxt;
+        if (timerTxt) text(rapidSub, timerTxt);
 
         const power = powers[p];
         const powerEl = seat.querySelector('.jack-power') as HTMLElement;
-        powerEl.dataset.ready = String(power.charge === 8);
+        const isReady = power.charge === 8 && power.active <= 0;
+        powerEl.dataset.ready = String(isReady);
         powerEl.dataset.active = String(power.active > 0);
         (powerEl.querySelector('progress') as HTMLProgressElement).value = power.charge;
         text(
           powerEl.querySelector('.jack-charge')!,
-          power.active > 0 ? 'HYPER!' : power.charge === 8 ? 'READY!' : `${power.charge} / 8`,
+          power.active > 0 ? 'LIVE' : isReady ? 'READY!' : `${power.charge}/8`,
         );
-        text(
-          powerEl.querySelector('.jack-power-action')!,
+        const powerAction = powerEl.querySelector<HTMLElement>('.jack-power-action')!;
+        const actionTxt =
           power.active > 0
-            ? 'Homing hyper lasers active!'
-            : power.charge < 8
-              ? `${8 - power.charge} hits to Overdrive`
-              : !power.armed
-                ? 'Lower hands briefly to arm'
+            ? ''
+            : isReady
+              ? !power.armed
+                ? 'Drop hands'
                 : power.hold > 0
-                  ? `Hold high · ${Math.ceil((0.8 - power.hold) * 10) / 10}s`
-                  : 'JUMP or BOTH HANDS HIGH!',
-        );
-
-        const c = crews[team ? 0 : p];
-        const hit = hits[p];
-        const hitEl = seat.querySelector<HTMLElement>('.jack-hit')!;
-        const isHit = t < hit.until;
-        hitEl.hidden = !isHit;
-        seat.setAttribute('data-hit', String(isHit));
-        text(hitEl, hit.shields ? `💔 -1 LIFE · ${hit.shields} ♥ LEFT` : '💥 SHIELDS DOWN!');
-        seat.setAttribute('data-guard', String((c.invulnerable ?? 0) > 0));
-        seat.setAttribute('data-low-hp', String(c.shields > 0 && c.shields <= 2));
+                  ? `Hold ${Math.ceil((0.8 - power.hold) * 10) / 10}s`
+                  : 'HANDS HIGH!'
+              : '';
+        powerAction.hidden = !actionTxt;
+        if (actionTxt) text(powerAction, actionTxt);
 
         const en = energies[p] ?? { pct: 100, refill: false };
         const enPct = Math.max(0, Math.min(100, Math.round(en.pct)));
@@ -261,41 +308,31 @@ export function jackHud(
         energyEl.dataset.state = enPct < 22 ? 'low' : enPct < 45 ? 'mid' : 'high';
         energyEl.dataset.refill = String(en.refill);
         (energyEl.querySelector('progress') as HTMLProgressElement).value = enPct;
-        text(energyEl.querySelector('.jack-energy-pct')!, enPct < 15 ? `${enPct}% RECHARGING!` : `${enPct}%`);
+        text(energyEl.querySelector('.jack-energy-pct')!, enPct < 15 ? `${enPct}% LOW` : `${enPct}%`);
 
         const isLeading = versusDuel && crews[p].score > crews[1 - p].score;
         seat.setAttribute('data-leading', String(isLeading));
 
         const streakEl = seat.querySelector<HTMLElement>('.jack-streak')!;
         const st = streaks[p] ?? 0;
-        streakEl.hidden = st < 3;
-        if (st >= 3) text(streakEl, st >= 8 ? `🤩 ${st}×` : `😎 ${st}×`);
+        streakEl.hidden = st < 3 || n === 1;
+        if (!streakEl.hidden) text(streakEl, st >= 8 ? `🔥 ${st}×` : `${st}×`);
 
         const bar = seat.querySelector('.jack-seat-boss') as HTMLElement;
         bar.hidden = c.bossHp <= 0;
         (bar.querySelector('progress') as HTMLProgressElement).value = c.bossHp;
 
-        const maxLives = 5;
-        const clamped = Math.max(0, Math.min(maxLives, c.shields));
-        seat.querySelectorAll<HTMLElement>('.jack-heart').forEach((heartEl, idx) => {
-          heartEl.dataset.on = String(idx < clamped);
-        });
-        text(
-          seat.querySelector('.jack-hands')!,
-          !fresh[p]
-            ? 'Step into frame'
-            : enPct < 8
-              ? '⚡ LOW POWER · CATCH CORES TO REFILL!'
-              : boost.remaining > 0
-                ? 'Hold hands up = rapid burst!'
-                : gun.remaining > 0
-                  ? 'Raise or sweep to fire upgraded gun!'
-                  : raised[p].every(Boolean)
-                    ? 'Sweep sideways or dip to reload'
-                    : raised[p].some(Boolean)
-                      ? 'Sweep to blast · other arm ready'
-                      : '↑ Raise or flick hand to fire!',
-        );
+        // Only surface guidance chip when genuinely helpful (paused tracking / low power / pre-round)
+        const handsEl = seat.querySelector<HTMLElement>('.jack-hands')!;
+        const handsMsg = !fresh[p]
+          ? 'Step into frame'
+          : enPct < 10
+            ? '⚡ CATCH CORES TO REFILL'
+            : raised[p].some(Boolean) && t < 0
+              ? 'Hold ready!'
+              : '';
+        handsEl.hidden = !handsMsg;
+        if (handsMsg) text(handsEl, handsMsg);
       });
       hitVignette.dataset.active = String(hits.some((h) => t < h.until));
     },
