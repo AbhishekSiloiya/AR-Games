@@ -714,9 +714,9 @@ export function ribbon(parent: GraphNode, points: number, material: Material) {
 }
 
 // ---- a round --------------------------------------------------------------------------------------------------------
-export type Scene = { root: Entity; camera: Entity; cleanup: (fn: () => void) => void; ambient: (hex: string, k?: number) => void; sky: (hex: string | null) => void; fog: (hex: string, start: number, end: number) => void };
+export type Scene = { root: Entity; camera: Entity; cleanup: (fn: () => void) => void; ambient: (hex: string, k?: number) => void; sky: (hex: string | null) => void; fog: (hex: string, start: number, end: number) => void; postFx?: (on: boolean) => void };
 type Tick = (dt: number) => void;
-let live: { root: Entity; frame?: CameraFrame; tick?: Tick; t: number; warm: number; hidden: GraphNode[]; lifetime: ReturnType<typeof roundLifetime> } | null = null;
+let live: { root: Entity; frame?: CameraFrame; tick?: Tick; t: number; warm: number; hidden: GraphNode[]; noPostFx?: boolean; lifetime: ReturnType<typeof roundLifetime> } | null = null;
 let paused = false;
 
 const compiled = () => (device as unknown as { _shaderStats: { linked: number } })._shaderStats.linked;
@@ -776,7 +776,7 @@ export function begin(view?: View): Scene {
   app.root.addChild(root);
   const lifetime = roundLifetime();
   owned = roundLifetime();
-  const at = live = { root, t: 0, warm: 0, hidden: [], lifetime };
+  const at = live = { root, t: 0, warm: 0, hidden: [], noPostFx: false as boolean, lifetime };
   paused = false; slow.until = 0; slow.k = 1;
   quality.last=0;quality.slow=0;pace.dts=[];pace.profile=qualitySettings.mode;pixelRatio();resize();
   return {
@@ -784,6 +784,7 @@ export function begin(view?: View): Scene {
     ambient: (hex, k = 1) => { if (live !== at) return; const c = color(hex); app.scene.ambientLight = new Color(c.r * k, c.g * k, c.b * k); },
     sky: (hex) => { if (live !== at) return; const c = hex ? color(hex) : null; camera.camera!.clearColor = c ? new Color(c.r, c.g, c.b, 1) : new Color(0, 0, 0, 0); },
     fog: (hex, start, end) => { if (live !== at) return; const f = app.scene.fog; f.type = FOG_LINEAR; f.color = color(hex).clone(); f.start = start; f.end = end; },
+    postFx: (on) => { if (live !== at) return; at.noPostFx = !on; },
   };
 }
 
@@ -793,7 +794,7 @@ export function run(tick: Tick, scene?: Scene) {
   const at = live;
   applyQuality();
   at.root.forEach((n) => { if (!(n as unknown as { _enabled: boolean })._enabled) { at.hidden.push(n); n.enabled = true; } });
-  if (effects.on && !pace.lean) {
+  if (effects.on && !pace.lean && !at.noPostFx) {
     const frame = (at.frame = new CameraFrame(app, at.root.findComponent('camera') as never));
     frame.rendering.toneMapping = TONEMAP_LINEAR;
     frame.rendering.samples = 1;

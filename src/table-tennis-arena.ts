@@ -144,6 +144,10 @@ export async function tableTennisArena(scene: Scene, stage: number, view: View) 
   let rippleZ = -3;
 
   const sparks = bursts(scene.root);
+  let lastBallHex = '';
+  let lastTrailHex = '';
+  let lastRingHex = '';
+  let lastTapeHex = '';
 
   return {
     art,
@@ -162,8 +166,16 @@ export async function tableTennisArena(scene: Scene, stage: number, view: View) 
       if (ballActive) {
         ball.setLocalPosition(s.ball.x, s.ball.y, s.ball.z);
         const golden = s.powerShotInFlight || s.phase === 'tossHold' || s.phase === 'tossFlight' || (s.lob && s.phase !== 'toOpponent');
-        tint(ball, golden ? '#ffd84d' : '#ffa53b', 'diffuse');
-        tint(ballTrail.entity, s.powerShotInFlight ? '#ffd23f' : '#ffcf70');
+        const ballHex = golden ? '#ffd84d' : '#ffa53b';
+        if (ballHex !== lastBallHex) {
+          lastBallHex = ballHex;
+          tint(ball, ballHex, 'diffuse');
+        }
+        const tHex = s.powerShotInFlight ? '#ffd23f' : '#ffcf70';
+        if (tHex !== lastTrailHex) {
+          lastTrailHex = tHex;
+          tint(ballTrail.entity, tHex);
+        }
       }
 
       const showTossHalo = s.phase === 'tossHold' || s.phase === 'tossFlight';
@@ -201,7 +213,11 @@ export async function tableTennisArena(scene: Scene, stage: number, view: View) 
         ringInner.setLocalPosition(s.bounceX, TABLE.topY + 0.016, s.bounceZ);
         ringOuter.setLocalScale(r, r, 1);
         ringInner.setLocalScale(r * (0.28 + 0.72 * u), r * (0.28 + 0.72 * u), 1);
-        tint(ringInner, s.lob ? '#ffd84d' : '#38bdf8');
+        const rHex = s.lob ? '#ffd84d' : '#38bdf8';
+        if (rHex !== lastRingHex) {
+          lastRingHex = rHex;
+          tint(ringInner, rHex);
+        }
       }
 
       const showTarget = s.targetZone !== null && ['toBounce', 'toStrike', 'toOpponent'].includes(s.phase);
@@ -252,11 +268,17 @@ export async function tableTennisArena(scene: Scene, stage: number, view: View) 
         const wobble = Math.sin(s.age * 52) * 0.08 * s.netShudder;
         netMesh.setLocalPosition(0, TABLE.topY + TABLE.netH / 2, TABLE.netZ + wobble);
         netTape.setLocalPosition(0, TABLE.topY + TABLE.netH, TABLE.netZ + wobble);
-        tint(netTape, '#fb7185');
+        if (lastTapeHex !== '#fb7185') {
+          lastTapeHex = '#fb7185';
+          tint(netTape, '#fb7185');
+        }
       } else {
         netMesh.setLocalPosition(0, TABLE.topY + TABLE.netH / 2, TABLE.netZ);
         netTape.setLocalPosition(0, TABLE.topY + TABLE.netH, TABLE.netZ);
-        tint(netTape, '#ffffff');
+        if (lastTapeHex !== '#ffffff') {
+          lastTapeHex = '#ffffff';
+          tint(netTape, '#ffffff');
+        }
       }
 
       sparks.update(dt);

@@ -39,10 +39,11 @@ export async function tableTennisOpponent(scene: Scene, stage = 1) {
   const qTarget = new Quat();
   qCur.setFromEulerAngles(10, 0, 0);
   let wasInit = false;
+  let lastHaloHex = '';
 
   return {
     root,
-    update(s: TableTennisState, t: number, motion: boolean) {
+    update(s: TableTennisState, t: number, motion: boolean, dt = 1 / 60) {
       const swing = s.opponentSwing;
       const wind = s.phase === 'windup' ? Math.min(1, s.age / 0.4) : 0;
       const stunned = s.phase === 'pointWon';
@@ -58,7 +59,10 @@ export async function tableTennisOpponent(scene: Scene, stage = 1) {
 
       // Gold telegraph aura on high lobs so kids anticipate smash openings!
       const haloHex = s.lob && s.phase === 'windup' ? '#ffd23f' : spec.rivalColor;
-      tint(baseHalo, haloHex);
+      if (haloHex !== lastHaloHex) {
+        lastHaloHex = haloHex;
+        tint(baseHalo, haloHex);
+      }
 
       // Clean quaternion orientation: lean forward on strike, cock sideways on windup, spin backwards when aced.
       const leanX = stunned ? -55 : 10 + swing * 28 - wind * 22;
@@ -66,7 +70,7 @@ export async function tableTennisOpponent(scene: Scene, stage = 1) {
       const rollZ = stunned ? 30 : Math.max(-28, Math.min(28, -s.opponentX * 8 - wind * 18 + swing * 12));
 
       qTarget.setFromEulerAngles(leanX, yawY, rollZ);
-      qCur.slerp(qCur, qTarget, wasInit ? 0.22 : 1);
+      qCur.slerp(qCur, qTarget, wasInit ? 1 - Math.exp(-Math.max(0, dt) / 0.068) : 1);
       wasInit = true;
       racketPivot.setLocalRotation(qCur);
       const scale = stunned ? 0.88 : 1 + swing * 0.08;

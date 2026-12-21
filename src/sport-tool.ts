@@ -118,11 +118,19 @@ export function createSportTool(
   let roll = 0;
   let impact = 0;
   let wasOn = false;
+  let holdTimer = 0;
+  let lastHandT = -1;
+  let predOffsetX = 0;
+  let predOffsetY = 0;
   let visVx = 0;
   let visVy = 0;
+  let isBackhand = false;
   let backhandBlend = 0;
   let bladePitch = -12;
   let armTilt = 0;
+  let lastEdgeHex = '';
+  let lastGuideHex = '';
+  let lastTrailHex = '';
   const qSpin = new Quat();
   const qTarget = new Quat();
   const qFrame = new Quat();
@@ -140,11 +148,16 @@ export function createSportTool(
     },
     reset() {
       wasOn = false;
+      holdTimer = 0;
+      lastHandT = -1;
+      predOffsetX = 0;
+      predOffsetY = 0;
       state.vx = 0;
       state.vy = 0;
       state.speed = 0;
       visVx = 0;
       visVy = 0;
+      isBackhand = false;
       backhandBlend = 0;
       bladePitch = -12;
       armTilt = 0;
@@ -158,22 +171,48 @@ export function createSportTool(
       forearm: ForearmMetrics = { forearmAngle: 0, extension: 0 },
       powerReady = false,
       anchored?: { x: number; y: number },
+      fresh = true,
     ) {
       const idx = dominantHandIndex(hand);
       const h = players[0].hands[idx];
       const on = valid && players[0].present && h.seen;
-      show(root, on);
-      show(guideDisc, on);
+
+      // Brief 220ms visual hold keeps the 3D paddle from blinking invisible during single-frame motion blur.
       if (!on) {
+        if (wasOn && holdTimer < 0.22) {
+          holdTimer += dt;
+          state = { ...state, on: true, vx: state.vx * 0.7, vy: state.vy * 0.7, speed: state.speed * 0.7 };
+          show(root, true);
+          show(guideDisc, true);
+          show(trail.entity, false);
+          return state;
+        }
         state = { ...state, on: false, vx: 0, vy: 0, speed: 0 };
         wasOn = false;
+        holdTimer = 0;
+        lastHandT = -1;
+        predOffsetX = 0;
+        predOffsetY = 0;
+        show(root, false);
+        show(guideDisc, false);
         show(trail.entity, false);
         return state;
       }
 
-      const at = predict(h, undefined, 0.11);
-      const hx = anchored ? anchored.x + (at.x - h.x) : at.x;
-      const hy = anchored ? anchored.y + (at.y - h.y) : at.y;
+      holdTimer = 0;
+      show(root, true);
+      show(guideDisc, true);
+
+      // Compute prediction ONLY on fresh camera arrivals without raw acceleration jitter to stop 30Hz sawtooth jumps.
+      if (!wasOn || (fresh && h.t !== lastHandT)) {
+        lastHandT = h.t;
+        const calmHand = { ...h, ax: 0, ay: 0 };
+        const at = predict(calmHand, undefined, 0.16);
+        predOffsetX = at.x - h.x;
+        predOffsetY = at.y - h.y;
+      }
+      const hx = (anchored ? anchored.x : h.x) + predOffsetX;
+      const hy = (anchored ? anchored.y : h.y) + predOffsetY;
       const next = paddleFromHand(
         { x: hx, y: hy, vx: h.vx, vy: h.vy, extension: forearm.extension },
         hand,
@@ -183,7 +222,7 @@ export function createSportTool(
       state = next;
 
       // Damped visual velocities eliminate 30Hz/60Hz sawtooth jitter on blade pitch & roll.
-      const aVel = wasOn ? 1 - Math.exp(-dt / 0.055) : 1;
+      const aVel = wasOn ? 1 - Math.exp(-dt / 0.06) : 1;
       visVx += (next.vx - visVx) * aVel;
       visVy += (next.vy - visVy) * aVel;
       const visSpeed = Math.hypot(visVx, visVy);
@@ -192,40 +231,52 @@ export function createSportTool(
       roll = toolRoll(roll, visVx, visVy, dt);
       armTilt += (forearm.forearmAngle - armTilt) * (wasOn ? 1 - Math.exp(-dt / 0.09) : 1);
 
+      // Hysteresis prevents 160° blade-flip chatter when the hand hovers near body centerline.
       const sign = hand === 'left' ? -1 : 1;
       const axisX = next.x * sign;
-      let targetBlend = preset === 'putter' ? 0 : smoothstep(0.32, -0.75, axisX);
       if (preset !== 'putter') {
-        if (axisX < 0.25 && visVx * sign < -3.6) targetBlend = Math.min(1, targetBlend + 0.35);
-        if (axisX > -0.75 && visVx * sign > 3.6) targetBlend = Math.max(0, targetBlend - 0.35);
+        if (!isBackhand && (axisX < -0.24 || (axisX < 0.15 && visVx * sign < -4.2))) isBackhand = true;
+        else if (isBackhand && (axisX > 0.26 || (axisX > -0.2 && visVx * sign > 4.2))) isBackhand = false;
       }
-      backhandBlend += (targetBlend - backhandBlend) * (wasOn ? 1 - Math.exp(-dt / 0.08) : 1);
+      const targetBlend = preset === 'putter' ? 0 : isBackhand ? 1 : smoothstep(0.28, -0.55, axisX);
+      backhandBlend += (targetBlend - backhandBlend) * (wasOn ? 1 - Math.exp(-dt / 0.085) : 1);
 
       const yawDeg = baseYaw * (1 - backhandBlend) + (hand === 'left' ? -144 : 144) * backhandBlend;
       qTarget.setFromEulerAngles(0, yawDeg, 0);
-      qSpin.slerp(qSpin, qTarget, wasOn ? 1 - Math.exp(-dt / 0.065) : 1);
+      qSpin.slerp(qSpin, qTarget, wasOn ? 1 - Math.exp(-dt / 0.07) : 1);
       spinPivot.setLocalRotation(qSpin);
 
-      const deadVy = Math.abs(visVy) < 0.45 ? 0 : visVy - Math.sign(visVy) * 0.45;
+      const deadVy = Math.abs(visVy) < 0.5 ? 0 : visVy - Math.sign(visVy) * 0.5;
       const targetPitch = clamp(-deadVy * 8.2 - Math.min(10, visSpeed * 0.8), -32, 34) - 10;
-      bladePitch += (targetPitch - bladePitch) * (wasOn ? 1 - Math.exp(-dt / 0.06) : 1);
+      bladePitch += (targetPitch - bladePitch) * (wasOn ? 1 - Math.exp(-dt / 0.065) : 1);
 
       const frameRoll = roll * 0.42 + armTilt * 0.72 + (hand === 'left' ? 10 : -10);
       qTarget.setFromEulerAngles(bladePitch - impact * 16, 0, frameRoll);
-      qFrame.slerp(qFrame, qTarget, wasOn ? 1 - Math.exp(-dt / 0.055) : 1);
+      qFrame.slerp(qFrame, qTarget, wasOn ? 1 - Math.exp(-dt / 0.06) : 1);
 
       root.setLocalPosition(next.x, next.y, next.z - impact * 0.14);
       root.setLocalRotation(qFrame);
       const swell = 1 + impact * 0.14;
       root.setLocalScale(swell, swell, swell);
 
-      tint(edgeNode, powerReady ? '#ffd23f' : skin.edgeHex);
+      const edgeHex = powerReady ? '#ffd23f' : skin.edgeHex;
+      if (edgeHex !== lastEdgeHex) {
+        lastEdgeHex = edgeHex;
+        tint(edgeNode, edgeHex);
+      }
       guideDisc.setLocalPosition(clamp(next.x, -TABLE.halfW, TABLE.halfW), TABLE.topY + 0.013, TABLE.nearZ - 0.14);
-      tint(guideDisc, powerReady ? '#ffd23f' : skin.trailHex);
+      const guideHex = powerReady ? '#ffd23f' : skin.trailHex;
+      if (guideHex !== lastGuideHex) {
+        lastGuideHex = guideHex;
+        tint(guideDisc, guideHex);
+      }
 
       if (show(trail.entity, motion && visSpeed > 1.35)) {
         const trailHex = powerReady ? '#ffd23f' : visVy <= -1.35 ? '#7dd3fc' : visVy >= 1.35 ? '#fbbf24' : skin.trailHex;
-        tint(trail.entity, trailHex);
+        if (trailHex !== lastTrailHex) {
+          lastTrailHex = trailHex;
+          tint(trail.entity, trailHex);
+        }
         if (!wasOn) {
           for (let k = 0; k < TRAIL; k++) pts.set([next.x, next.y, next.z], k * 3);
         } else {
