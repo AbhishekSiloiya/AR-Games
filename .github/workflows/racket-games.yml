@@ -14,6 +14,9 @@ jobs:
     name: Build and smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact-digest: ${{ steps.artifact.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -25,7 +28,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Check Racket Games
-        run: npm run check:racket-games
+        run: |
+          npm run check:racket-games
+          node --check tools/archive-racket-games.mjs
       - name: Build Racket Games
         run: npm run build:racket-games
       - name: Install the browser test driver
@@ -41,6 +46,7 @@ jobs:
           export PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/racket-smoke/node_modules/playwright-core/index.mjs"
           node tools/test-racket-games-smoke.mjs
       - name: Save the verified build
+        id: artifact
         if: github.event_name == 'push'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -48,3 +54,37 @@ jobs:
           path: dist-racket-games/
           if-no-files-found: error
           retention-days: 30
+
+  archive:
+    name: Archive build to Google Drive
+    needs: verify
+    if: github.event_name == 'push' && vars.RACKET_DRIVE_ARCHIVE == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: racket-drive
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: racket-drive-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Download the exact GitHub artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.verify.outputs.artifact-digest }}
+        run: |
+          archive="$RUNNER_TEMP/air-racket-games-$GITHUB_SHA.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$archive" | sha256sum --check
+      - name: Save the verified ZIP to Drive
+        env:
+          RACKET_DRIVE_OAUTH: ${{ secrets.RACKET_DRIVE_OAUTH }}
+        run: node tools/archive-racket-games.mjs "$RUNNER_TEMP/air-racket-games-$GITHUB_SHA.zip"
