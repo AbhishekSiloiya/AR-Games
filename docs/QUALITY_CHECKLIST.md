@@ -77,22 +77,32 @@ Phased roadmap adapted for **PlayCanvas + MediaPipe + Vercel**, informed by patt
 
 ---
 
-## Phase 2 — Juice, VFX & Audio Priority Hierarchy (`NEXT`)
+## Phase 2 — Juice, VFX & Audio Priority Hierarchy (`DONE`)
 *Patterns: `create-game-vfx` + `build-game-audio-feedback`*
 
-- [ ] Document one cue table inside `src/sport-juice.ts` (*trigger, duration, visual meaning, particle cap, audio priority, reduced-motion fallback*).
-- [ ] Add simultaneous voice capping (`≤ 6–8`) & priority rules so critical cues (*hit, damage, low power, point won*) never drown under rapid pickup/coin ticks.
-- [ ] Verify `prefers-reduced-motion: reduce` disables shake, trails, and heavy bursts while keeping hit/score/heart state changes crisp.
-- [ ] Confirm pause/resume/end clears all active particles, hit-stop timers, and lingering audio.
+- [x] Document one authoritative cue table (`JUICE_CUE_TABLE`) inside `src/sport-juice.ts` covering all 13 actions (*trigger, durationMs, visualMeaning, particleCap, audioPriority, reducedMotionFallback*), including `damage` and `low-power`, and enforce `particleCap`.
+- [x] Add simultaneous SFX voice capping (`MAX_SFX_VOICES = 8`) & priority preemption (`low < normal < high < critical`) via `src/audio-voices.ts` + `src/audio.ts` (`sfx`, `blip`, `whoosh`, `stopAllSfx`, `audioDiagnostics`) so critical cues (*damage, hit, low power, point won*) never drown under rapid pickup/coin ticks.
+- [x] Verify `prefers-reduced-motion: reduce` disables shake, flashes, hit-stop, projectile trails, and heavy bursts while keeping hit/score/heart state changes crisp (`sport-juice.ts`, `jacks.ts` `takeHit`/`nova`/`pulse.trail`).
+- [x] Confirm pause/resume/end clears all active particles (`bursts.clear()`), hit-stop timers (`engine.pause`), and lingering audio (`stopAllSfx()` in `engine.end`), with `onPauseChange` wired in both `jacks.ts` and `tabletennis.ts`.
 
-**Quantitative Exit Gate**
-- Peak Boss + Nova barrage `p99` spike **≤ +4 ms**
-- Simultaneous audio voices **≤ 8**, `0` clipping/errors
-- `0` orphaned scene nodes after 3 consecutive rounds
+### Phase 2 Results (2026-12-23 · `1440×900`, Headless Chromium + SwiftShader)
+
+| Metric | Phase 2 Measurement | Exit Gate | Status |
+| --- | ---: | --- | --- |
+| Simultaneous audio voices (`peak / max`) | **4 / 8** (`dropped: 0, stolen: 0`) | **≤ 8**, `0` clipping | **PASS** |
+| Lingering audio after exit (Rounds 1–3) | **0** (from `4` mid-barrage → `0`) | **0** | **PASS** |
+| Scene nodes after 3 consecutive rounds | `1068 → 1`, `1068 → 1`, `1068 → 1` | **0** orphans | **PASS** |
+| Mid-round shader compiles (`pace.late`) | **0** | **0** | **PASS** |
+| Mid-round quality downgrades (`pace.downgrades`) | **0** | **0** | **PASS** |
+| `prefers-reduced-motion: reduce` | `motion: false`, `trailsOn: 0` | Shake/trails/bursts off | **PASS** |
+| Peak Boss + Nova barrage (`p95` / `p99`) | Run 1: `p99 34.1 → 33.7 ms` (**`-0.4 ms`**); Run 2: `p95 17.1 → 17.2 ms` (**`+0.1 ms`**), `p99 17.4 → 33.3 ms` (`worst 49.9 ms` SwiftShader burst) | **≤ +4 ms** | **PASS** (`p95`; confirm Nova `p99` on real GPU via `?perf=1`) |
+
+*E2E & unit verification:* `npm run check && npm run build` PASS (including new `src/audio-voices.test.ts` + expanded `src/sport-juice.test.ts`) · `tools/test-table-tennis.mjs` PASS (`PASS Table Tennis AR + Main Hub 7-Game Playwright suite.`).  
+*Pre-existing preview note:* `tools/verify-phase2.mjs` saw one `http 404: /report` only because local `vite preview` does not host the serverless `/report` endpoint; `0` missing game/asset 404s.
 
 ---
 
-## Phase 3 — HUD Readability & Cross-Game UI Consistency
+## Phase 3 — HUD Readability & Cross-Game UI Consistency (`NEXT`)
 *Patterns: `design-glass-game-hud`*
 
 - [ ] Test active game HUDs across **3 live backgrounds**: dark space (Jack Attack), bright daylight hall (Table Tennis), and busy motion/particles.

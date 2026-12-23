@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CORE_JUICE_PRINCIPLES, applySportJuice, resolveJuiceCue } from './sport-juice.ts';
+import { CORE_JUICE_PRINCIPLES, JUICE_CUE_TABLE, applySportJuice, resolveJuiceCue } from './sport-juice.ts';
 
 // 1. All four Step-3 Juice principles are explicitly modeled.
 assert.equal(CORE_JUICE_PRINCIPLES.length, 4);
@@ -22,7 +22,28 @@ assert.equal(calm.flashHex, null);
 assert.equal(calm.particles, null);
 assert.ok(calm.sound.vol > 0);
 assert.equal(rm.shake, 0);
+assert.equal(rm.flashHex, null);
+assert.equal(rm.hitStopMs, 0);
 assert.equal(rm.particles, null);
+
+// 3b. Every action is documented in JUICE_CUE_TABLE with bounded particle cap and priority.
+for (const [action, spec] of Object.entries(JUICE_CUE_TABLE)) {
+  assert.ok(spec.trigger.length > 0 && spec.visualMeaning.length > 0 && spec.reducedMotionFallback.length > 0, `${action} cue table row complete`);
+  assert.ok(spec.durationMs > 0 && spec.particleCap >= 0 && spec.particleCap <= 24, `${action} bounds valid`);
+}
+const dmg = resolveJuiceCue('damage', { effectsOn: true, reducedMotion: false, label: '-1 ♥ · -28 PWR' });
+const dmgCalm = resolveJuiceCue('damage', { effectsOn: true, reducedMotion: true, label: '-1 ♥ · -28 PWR' });
+assert.equal(dmg.sound.priority, 'critical');
+assert.equal(dmg.hitStopMs, 65);
+assert.equal(dmgCalm.shake, 0);
+assert.equal(dmgCalm.flashHex, null);
+assert.equal(dmgCalm.hitStopMs, 0);
+assert.equal(dmgCalm.particles, null);
+assert.equal(dmgCalm.pop?.text, '-1 ♥ · -28 PWR');
+const lowPwr = resolveJuiceCue('low-power', { effectsOn: true, reducedMotion: false, label: '⚡ LOW POWER' });
+assert.equal(lowPwr.sound.priority, 'high');
+assert.equal(lowPwr.shake, 0);
+assert.equal(lowPwr.particles, null);
 
 // 4. applySportJuice coordinates all 4 feedback channels cleanly in one call.
 const calls: string[] = [];

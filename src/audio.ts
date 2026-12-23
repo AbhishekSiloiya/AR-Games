@@ -1,6 +1,7 @@
 import { clockGate } from './audio-clock.ts';
 import { CLUB_BPM, clubStep } from './club-groove.ts';
 import {danceBuild,danceClock} from './dance-tempo.ts';
+import { MAX_SFX_VOICES, createVoicePool, defaultSfxPriority, type AudioPriority } from './audio-voices.ts';
 // Sound: CC0 samples (Kenney) for effects, an announcer voice, jingles, and a procedural music engine
 // whose layers come in as `music.intensity` rises — so the soundtrack builds with your combo.
 // Everything is scheduled on the AudioContext clock. Nothing here touches React.
@@ -19,6 +20,12 @@ export function audio() {
 
 let controlClock:ReturnType<typeof clockGate>|undefined;
 export const setAudioPaused=(paused:boolean)=>(controlClock??=clockGate(audio()))(paused);
+
+// Global SFX voice cap (<= 8 concurrent voices) with priority preemption so critical cues never drown.
+const sfxVoices = createVoicePool(MAX_SFX_VOICES);
+export const stopAllSfx = () => sfxVoices.stopAll();
+export const audioDiagnostics = () => sfxVoices.diagnostics();
+export const resetAudioDiagnostics = () => sfxVoices.resetStats();
 
 export const musicOut = () => (audio(), musicBus); // where a song (song.ts) plugs in: same bus, same compressor, same pause
 
@@ -45,15 +52,26 @@ export async function loadAudio() {
 }
 
 // A synth blip: the fallback while samples are still decoding, and handy for pitched feedback (combos rising).
-export function blip(freq: number, dur = 0.08, type: OscillatorType = 'sine', at = audio().currentTime, vol = 0.15, bus: AudioNode = fxBus) {
-  const o = audio().createOscillator(), g = audio().createGain();
+export function blip(freq: number, dur = 0.08, type: OscillatorType = 'sine', at = audio().currentTime, vol = 0.15, bus: AudioNode = fxBus, priority: AudioPriority = 'low') {
+  const c = audio();
+  const o = c.createOscillator(), g = c.createGain();
   o.type = type;
   o.frequency.value = freq;
   g.gain.setValueAtTime(vol, at);
   g.gain.exponentialRampToValueAtTime(0.001, at + dur);
   o.connect(g).connect(bus);
+  const trackVoice = bus === fxBus;
+  const id = trackVoice
+    ? sfxVoices.acquire(priority, () => {
+        try { o.stop(); } catch { /* already ended */ }
+        g.disconnect();
+      })
+    : null;
+  if (trackVoice && id === null) { g.disconnect(); return false; }
+  if (id !== null) o.onended = () => { sfxVoices.release(id); g.disconnect(); };
   o.start(at);
   o.stop(at + dur);
+  return true;
 }
 
 // A swing through the air: filtered noise, swept upward, louder and brighter the harder the swing. Played the instant
@@ -66,6 +84,11 @@ function whiteNoise() { // one second of it, shared by the whoosh and the drum k
 export function whoosh(power = 0.5) {
   const c = audio(), at = c.currentTime, dur = 0.16;
   const src = c.createBufferSource(), band = c.createBiquadFilter(), g = c.createGain();
+  const id = sfxVoices.acquire('low', () => {
+    try { src.stop(); } catch { /* already ended */ }
+    g.disconnect();
+  });
+  if (id === null) return false;
   src.buffer = whiteNoise();
   band.type = 'bandpass'; band.Q.value = 1.2;
   band.frequency.setValueAtTime(500 + 500 * power, at);
@@ -74,18 +97,26 @@ export function whoosh(power = 0.5) {
   g.gain.exponentialRampToValueAtTime(0.1 + 0.22 * power, at + 0.04);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   src.connect(band).connect(g).connect(fxBus);
+  src.onended = () => { sfxVoices.release(id); g.disconnect(); };
   src.start(at); src.stop(at + dur);
+  return true;
 }
 
 // Play one of a family's samples at random, slightly re-pitched each time so repeats never sound machine-gunned.
-export function sfx(family: string, { vol = 0.8, rate = 1, jitter = 0.08 } = {}) {
+export function sfx(family: string, { vol = 0.8, rate = 1, jitter = 0.08, priority }: { vol?: number; rate?: number; jitter?: number; priority?: AudioPriority } = {}) {
   const set = buffers.get(family);
   if (!set) return false;
   const src = audio().createBufferSource(), g = audio().createGain();
+  const id = sfxVoices.acquire(priority ?? defaultSfxPriority(family), () => {
+    try { src.stop(); } catch { /* already ended */ }
+    g.disconnect();
+  });
+  if (id === null) return false;
   src.buffer = set[Math.floor(Math.random() * set.length)];
   src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * jitter);
   g.gain.value = vol;
   src.connect(g).connect(fxBus);
+  src.onended = () => { sfxVoices.release(id); g.disconnect(); };
   src.start();
   return src.buffer.duration / rate;
 }

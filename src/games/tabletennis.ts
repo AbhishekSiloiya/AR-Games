@@ -390,7 +390,7 @@ export default async function tableTennis({
           burst: arena.burst,
           hitStop,
           playSound: (s) => {
-            sfx(s.family, { vol: s.vol, rate: s.rate }) || blip(s.fallbackFreq, 0.08, 'triangle', undefined, 0.14);
+            sfx(s.family, { vol: s.vol, rate: s.rate, priority: s.priority }) || blip(s.fallbackFreq, 0.08, 'triangle', undefined, 0.14, undefined, s.priority);
           },
           pos,
         });
@@ -505,6 +505,7 @@ export default async function tableTennis({
       if (!change.paused && time < 0) anchor.reset();
       lastTossVy = 0;
       paddle.reset();
+      if (change.paused) arena.clearBursts();
     },
   });
 }

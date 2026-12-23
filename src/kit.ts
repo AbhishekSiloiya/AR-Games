@@ -8,8 +8,9 @@ import { equipmentFactory, type Equipment } from './equipment.ts';
 import { toolRoll } from './gear-motion.ts';
 import { CUT } from './cut.ts';
 import { blip, say, sfx, whoosh } from './audio.ts';
+import type { AudioPriority } from './audio-voices.ts';
 import { BODY_JOINTS, H, W, bodyLook, cutoutLook, feedUnit, flat, glowLook, instanced, node, mirrorOn, refreshCutouts, ribbon, shapes, show, trailLook, type Scene, type View } from './engine.ts';
-export { audio, blip, jingle, music, say, sfx, whoosh } from './audio.ts';
+export { audio, audioDiagnostics, blip, jingle, music, resetAudioDiagnostics, say, sfx, stopAllSfx, whoosh } from './audio.ts';
 export { H, W, hitStop } from './engine.ts';
 export { PLAYER_COLORS } from './pace.ts';
 import { PLAYER_COLORS } from './pace.ts';
@@ -88,9 +89,9 @@ export function bestLine(hud: Hud, best: number) {
 export const comboText = (combo: number) => (combo >= 5 ? `Combo ×${combo}` : '');
 
 // Rising pitch with the combo is the oldest trick in the book, and it works: a sample for body, a blip for the climb.
-export function hitSound(family: string, combo = 0, vol = 0.8) {
-  sfx(family, { vol, rate: 1 + Math.min(combo, 12) * 0.03 });
-  if (combo >= 3) blip(440 * 2 ** (Math.min(combo, 24) / 12), 0.07, 'triangle', undefined, 0.06);
+export function hitSound(family: string, combo = 0, vol = 0.8, priority?: AudioPriority) {
+  sfx(family, { vol, rate: 1 + Math.min(combo, 12) * 0.03, priority });
+  if (combo >= 3) blip(440 * 2 ** (Math.min(combo, 24) / 12), 0.07, 'triangle', undefined, 0.06, undefined, 'low');
 }
 
 // The line down the middle when two play side by side.
@@ -115,7 +116,14 @@ export function bursts(parent: GraphNode) {
     });
     mesh.commit();
   };
-  return { burst, update };
+  const clear = () => {
+    bits.forEach((bit, i) => {
+      bit.life = 0;
+      mesh.place(i, 0, 0, 0, 0);
+    });
+    mesh.commit();
+  };
+  return { burst, update, clear };
 }
 
 // Hands on the stage: a cursor and a tapering ribbon each. `update(dt)` moves them and returns where they are.

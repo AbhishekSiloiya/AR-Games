@@ -24,7 +24,7 @@ import { jackArena } from '../jack-arena.ts';
 import { jackHud, type GunKind } from '../jack-hud.ts';
 import { effects, pace } from '../pace.ts';
 import { fade, flat, mergeBoxes, mergeColoredBoxes, node, shapes, show, vertexColorMaterial } from '../engine.ts';
-import { bestLine, bursts as makeBursts, hitSound, hitStop, music, round, sfx, zoneHalf, zoneX, type Game } from '../kit.ts';
+import { bestLine, bursts as makeBursts, hitSound, hitStop, music, round, sfx, zoneHalf, zoneX, type Game, type PauseChange } from '../kit.ts';
 
 const ROUND = 70,
   REST = 2.4,
@@ -324,6 +324,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
 
   const bursts = makeBursts(scene.root),
     passed = bestLine(hud, best);
+  scene.cleanup(() => bursts.clear());
   const fireJuice = (
     action: JuiceAction,
     opts: {
@@ -352,7 +353,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       hud,
       burst: opts.motion ? bursts.burst : undefined,
       hitStop: hitStop,
-      playSound: opts.sound ? (s) => sfx(s.family, { vol: s.vol, rate: s.rate }) : undefined,
+      playSound: opts.sound ? (s) => sfx(s.family, { vol: s.vol, rate: s.rate, priority: s.priority }) : undefined,
       pos: opts.x !== undefined && opts.y !== undefined ? { x: opts.x, y: opts.y, z: 1.4 } : undefined,
     });
   };
@@ -635,14 +636,11 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     c.invulnerable = 1.5;
     overlay.hit(p, t, c.shields);
     if (!c.shields) overlay.cue('SHIELDS DOWN · REBOOTING', t, 1.8);
-    hud.flash('#ff2244');
-    hud.shake(1.35);
     hud.pop(hitX, hitY + 0.45, c.shields ? '-1 ♥ · -28 PWR' : 'REBOOT!', '#ff2e4c');
-    sfx('impactMetal_heavy', { vol: 0.42 });
-    hitSound('laser', 0, 0.28);
-    fireJuice('miss', { motion, stopMs: 65, sound: false });
+    sfx('impactMetal_heavy', { vol: 0.42, priority: 'critical' });
+    hitSound('laser', 0, 0.28, 'normal');
+    fireJuice('damage', { motion, accentHex: '#ff2e4c', x: hitX, y: hitY, stopMs: 65, sound: false });
     if (motion) {
-      bursts.burst(hitX, hitY, 1.6, '#ff2e4c', 22, 4.4);
       bursts.burst(hitX, hitY, 1.6, '#fde047', 10, 3.2);
     }
   };
@@ -831,7 +829,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           if (m.energy < cost) {
             if (t - m.lowPowerCue > 1.0) {
               m.lowPowerCue = t;
-              hud.pop(bodies[p].at.x, -2.1, '⚡ LOW POWER', '#f97316');
+              fireJuice('low-power', { motion, label: '⚡ LOW POWER', x: bodies[p].at.x, y: -2.1, sound: true });
             }
             continue;
           }
@@ -990,8 +988,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
           enemyShots.forEach((es) => { if (es.zone === pk.zone) es.on = false; });
           const bombed = invaders.filter((v) => v.on && v.zone === pk.zone && !v.boss);
           bombed.slice(0, 3).forEach((v) => impact(v, catcher, true, t, motion));
-          hud.flash('#ffffff');
-          hud.shake(1.1);
+          if (motion) {
+            hud.flash('#ffffff');
+            hud.shake(1.1);
+          }
           hud.pop(pk.x, pk.y + 0.4, '⚡ NOVA FULL POWER!', '#fde047');
         } else {
           m.weapon = pk.kind;
@@ -1052,9 +1052,12 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         const yLen = pulse.weapon === 'laser' ? 1.85 : pulse.power ? 1.35 : 1;
         pulse.e.setLocalScale(pulse.power ? 1.4 : 1, yLen, 1);
         pulse.e.setLocalEulerAngles(0, 0, (Math.atan2(pulse.dy, pulse.dx) * 180) / Math.PI - 90);
-        pulse.trail.setLocalPosition(-pulse.dx * 0.25, -pulse.dy * 0.25, -0.01);
-        pulse.trail.setLocalEulerAngles(0, 0, (Math.atan2(pulse.dy, pulse.dx) * 180) / Math.PI);
-        pulse.trail.setLocalScale(0.65 * yLen, 0.045, 1);
+        pulse.trail.enabled = motion;
+        if (motion) {
+          pulse.trail.setLocalPosition(-pulse.dx * 0.25, -pulse.dy * 0.25, -0.01);
+          pulse.trail.setLocalEulerAngles(0, 0, (Math.atan2(pulse.dy, pulse.dx) * 180) / Math.PI);
+          pulse.trail.setLocalScale(0.65 * yLen, 0.045, 1);
+        }
       }
     }
 
@@ -1163,5 +1166,10 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     music.intensity(me.some((m) => m.power.active > 0) ? 0.85 : 0.35 + Math.min(0.45, invaders.filter((v) => v.on && v.y < 2).length / 8));
   };
 
-  return update;
+  return Object.assign(update, {
+    onPauseChange(change: PauseChange) {
+      reset();
+      if (change.paused) bursts.clear();
+    },
+  });
 }

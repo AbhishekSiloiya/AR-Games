@@ -17,6 +17,7 @@ import { effects, pace,qualitySettings,paceSummary } from './pace.ts';
 import {renderQuality,nextQualityGrade} from './render-quality.ts';
 import {cameraTexture} from './camera-texture.ts';
 import { roundLifetime } from './round-lifetime.ts';
+import { audioDiagnostics, stopAllSfx } from './audio.ts';
 
 export const W = 16, H = 9;
 export type View = { position: [number, number, number]; fov: number; near: number; far: number; lookAt?: [number, number, number] };
@@ -948,10 +949,28 @@ export function end(scene?: Scene) {
   at.root.destroy();
   resources.close();
   slow.until = 0; slow.k = 1;
+  stopAllSfx();
   if (perfEl) { perfEl.remove(); perfEl = null; perfAccum = 0; perfFrames = 0; perfWorst = 0; }
   app.scene.fog.type = FOG_NONE;
   app.autoRender = false;
   canvas.style.visibility = '';
+}
+
+export function sceneNodeCount() {
+  let count = 0;
+  const walk = (n: GraphNode) => { count++; for (const c of n.children) walk(c); };
+  walk(app.root);
+  return count;
+}
+
+if (typeof window !== 'undefined') {
+  Object.assign(window, {
+    __rompDiag: () => ({
+      sceneNodes: sceneNodeCount(),
+      audio: audioDiagnostics(),
+      pace: { late: pace.late, downgrades: pace.downgrades, grade: pace.grade, lean: pace.lean },
+    }),
+  });
 }
 
 // Where a point in the scene sits on the stage, as fractions of its width and height (for DOM words pinned to the action).
@@ -963,7 +982,7 @@ export function toScreen(x: number, y: number, z = 0): [number, number] | null {
   return [pixel.x / canvas.clientWidth, pixel.y / canvas.clientHeight];
 }
 
-export function pause(on: boolean) { paused = on; quality.last = 0; app.autoRender = !on && !!live; }
+export function pause(on: boolean) { paused = on; quality.last = 0; if (on) { slow.until = 0; slow.k = 1; } app.autoRender = !on && !!live; }
 
 // ---- the canvas lives wherever the current stage is -------------------------------------------------------------------
 let host: HTMLElement | null = null;

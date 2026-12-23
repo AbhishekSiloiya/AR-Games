@@ -160,6 +160,9 @@ export async function tableTennisArena(scene: Scene, stage: number, view: View) 
     burst(x: number, y: number, z: number, hex: string, count = 16, speed = 5.5) {
       sparks.burst(x, y, z, hex, count, speed);
     },
+    clearBursts() {
+      sparks.clear();
+    },
     update(s: TableTennisState, dt: number, motion: boolean, showCircles: boolean) {
       const ballActive = ['tossHold', 'tossFlight', 'toBounce', 'toStrike', 'toOpponent'].includes(s.phase);
       show(ball, ballActive);
