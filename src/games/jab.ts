@@ -14,6 +14,7 @@ import {bursts,hitStop,round,zoneX,swept,music,hitSound,sfx,type Game} from '../
 import {applySportJuice,resolveJuiceCue} from '../sport-juice.ts';
 export const view={position:[0,0,11] as [number,number,number],fov:44.5,near:.1,far:80};
 export default async function jab({n,stage,cast,onEnd,hud,scene}:Game){
+ scene.postFx?.(false);
  const settings=jabSettings(),reach=jabReachFactor(settings.reach);
  const ui=jabCoach(scene,n,stage),states=ui.states;
  const world=jabStage(stage),layout=jabSpace(n);

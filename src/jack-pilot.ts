@@ -1,5 +1,5 @@
 import { Quat, Vec3, type Entity } from 'playcanvas';
-import { node, lit, flat, shapes, show, fade, type Scene } from './engine.ts';
+import { node, lit, flat, mergeBoxes, shapes, show, fade, type Scene } from './engine.ts';
 import { jackAim } from './jack-aim.ts';
 
 /**
@@ -47,27 +47,31 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
   // Heroic aerial hover pitch forward + slight silhouette depth
   bodyTilt.setLocalEulerAngles(-12, 0, 0);
 
-  // Pelvis / Waist Core
+  // Pelvis / Waist Core + Merged Static Armor Trim (belt, chest V-bars, shoulder pauldrons: 3→1 draw call!)
   node(bodyTilt, shapes.box(0.72, 0.3, 0.44), armorDark, [0, 0.12, 0]);
-  node(bodyTilt, shapes.box(0.4, 0.2, 0.5), armorTrim, [0, 0.12, 0.04]);
+  node(
+    bodyTilt,
+    mergeBoxes([
+      { size: [0.4, 0.2, 0.5], at: [0, 0.12, 0.04] },
+      ...[-1, 1].map((s) => ({ size: [0.44, 0.11, 0.1] as [number, number, number], at: [s * 0.19, 0.87, 0.36] as [number, number, number], rot: [0, 0, s * 22] as [number, number, number] })),
+      ...[-1, 1].map((s) => ({ size: [0.5, 0.38, 0.54] as [number, number, number], at: [s * 0.8, 1.0, 0] as [number, number, number], rot: [0, 0, -s * 16] as [number, number, number] })),
+    ]),
+    armorTrim,
+  );
 
   // Armored Chest Thorax + Glowing Arc Reactor
   const chest = node(bodyTilt, shapes.box(1.12, 0.88, 0.58), armorMain, [0, 0.72, 0.02]);
   node(chest, shapes.box(0.82, 0.42, 0.64), steelMat, [0, 0.12, 0.04]);
-  for (const s of [-1, 1]) {
-    const vBar = node(chest, shapes.box(0.44, 0.11, 0.1), armorTrim, [s * 0.19, 0.15, 0.34]);
-    vBar.setLocalEulerAngles(0, 0, s * 22);
-  }
   const reactor = node(chest, shapes.cylinder(0.2, 0.12, 10), reactorMat, [0, 0.05, 0.34]);
   reactor.setLocalEulerAngles(90, 0, 0);
   const chestPowerRing = node(chest, shapes.ring(0.22, 0.29, 16), reactorMat, [0, 0.05, 0.36]);
 
-  // Shoulder Pauldrons
-  for (const s of [-1, 1]) {
-    const pauldron = node(bodyTilt, shapes.box(0.5, 0.38, 0.54), armorTrim, [s * 0.8, 1.0, 0]);
-    pauldron.setLocalEulerAngles(0, 0, -s * 16);
-    node(pauldron, shapes.box(0.38, 0.11, 0.58), neonMat, [0, 0.13, 0.02]);
-  }
+  // Shoulder Pauldron Neon Strips (merged L/R static geometry)
+  node(
+    bodyTilt,
+    mergeBoxes([-1, 1].map((s) => ({ size: [0.38, 0.11, 0.58] as [number, number, number], at: [s * 0.836, 1.125, 0.02] as [number, number, number], rot: [0, 0, -s * 16] as [number, number, number] }))),
+    neonMat,
+  );
 
   // Transforming Swept Jet Wings
   const wings: Entity[] = [-1, 1].map((s, idx) => {
@@ -99,12 +103,16 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
   node(head, shapes.box(0.62, 0.15, 0.42), steelMat, [0, 0.22, -0.02]);
   node(head, shapes.box(0.44, 0.14, 0.12), visorMat, [0, 0.02, 0.26]);
   node(head, shapes.box(0.3, 0.16, 0.1), armorDark, [0, -0.15, 0.26]);
-  for (const s of [-1, 1]) {
-    const ear = node(head, shapes.box(0.09, 0.4, 0.15), armorTrim, [s * 0.32, 0.16, 0]);
-    ear.setLocalEulerAngles(0, 0, -s * 12);
-    const vFin = node(head, shapes.box(0.32, 0.08, 0.06), reactorMat, [s * 0.17, 0.32, 0.28]);
-    vFin.setLocalEulerAngles(0, 0, s * 28);
-  }
+  node(
+    head,
+    mergeBoxes([-1, 1].map((s) => ({ size: [0.09, 0.4, 0.15] as [number, number, number], at: [s * 0.32, 0.16, 0] as [number, number, number], rot: [0, 0, -s * 12] as [number, number, number] }))),
+    armorTrim,
+  );
+  node(
+    head,
+    mergeBoxes([-1, 1].map((s) => ({ size: [0.32, 0.08, 0.06] as [number, number, number], at: [s * 0.17, 0.32, 0.28] as [number, number, number], rot: [0, 0, s * 28] as [number, number, number] }))),
+    reactorMat,
+  );
 
   // Swept Aerial-Hover Thruster Legs (angled slightly back/bent in flight instead of stiff standing pillars!)
   const legs: Entity[] = [-1, 1].map((s, idx) => {
@@ -141,19 +149,23 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
   }
 
   // Twin Forearm-Mounted Wrist Plasma Cannons locked seamlessly onto the Mech's elbows/wrists!
+  const gauntletBodyGeo = shapes.box(0.32, 0.58, 0.26);
+  const gauntletCoreGeo = shapes.box(0.2, 0.42, 0.28);
+  const gauntletTipGeo = shapes.cylinder(0.1, 0.12, 16);
+  const gauntletFlashGeo = shapes.sphere(0.22, 10);
+  const gauntletDiscGeo = shapes.circle(0.14, 24);
+  const gauntletRailsGeo = mergeBoxes([-1, 1].map((s) => ({ size: [0.08, 0.42, 0.14] as [number, number, number], at: [s * 0.2, 0.08, 0] as [number, number, number] })));
   const gear = [0, 1].map((_, h) => {
     const e = node(scene.root);
     e.name = `jack-gauntlet-${p}-${h}`;
-    node(e, shapes.box(0.32, 0.58, 0.26), armorDark);
-    node(e, shapes.box(0.2, 0.42, 0.28), steelMat, [0, 0.14, 0.02]);
-    const tip = node(e, shapes.cylinder(0.1, 0.12, 16), neonMat, [0, 0.46, 0.02]);
+    node(e, gauntletBodyGeo, armorDark);
+    node(e, gauntletCoreGeo, steelMat, [0, 0.14, 0.02]);
+    const tip = node(e, gauntletTipGeo, neonMat, [0, 0.46, 0.02]);
     tip.name = `jack-muzzle-${p}-${h}`;
-    const flash = node(tip, shapes.sphere(0.22, 10), muzzleFlashMat, [0, 0.14, 0.02]);
+    const flash = node(tip, gauntletFlashGeo, muzzleFlashMat, [0, 0.14, 0.02]);
     flash.enabled = false;
-    const core = node(e, shapes.circle(0.14, 24), reactorMat, [0, 0.05, 0.16]);
-    for (const s of [-1, 1]) {
-      node(e, shapes.box(0.08, 0.42, 0.14), armorTrim, [s * 0.2, 0.08, 0]);
-    }
+    const core = node(e, gauntletDiscGeo, reactorMat, [0, 0.05, 0.16]);
+    node(e, gauntletRailsGeo, armorTrim);
     return { root: e, tip, flash, core, pulse: 0, dx: 0, dy: 1, wx: baseX + (h ? 0.5 : -0.5), wy: -2.9 };
   });
 
@@ -184,6 +196,8 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
   let smoothSteer = 0;
   let vx = 0;
   let aims: ReturnType<typeof jackAim>[] = [null, null];
+  let lastRMat: unknown = reactorMat;
+  let lastChestMat: unknown = armorMain;
 
   if (disposed) return null;
 
@@ -305,8 +319,11 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
         jet.setLocalScale(jetMode ? 1.2 : 1, flicker + pulse * 0.9, 1);
       });
       const rMat = hitFlash > 0.16 ? hitArmorMat : energyPct < 0.25 ? lowPowerMat : reactorMat;
-      reactor.render!.meshInstances[0].material = rMat;
-      chestPowerRing.render!.meshInstances[0].material = rMat;
+      if (lastRMat !== rMat) {
+        lastRMat = rMat;
+        reactor.render!.meshInstances[0].material = rMat;
+        chestPowerRing.render!.meshInstances[0].material = rMat;
+      }
       const coreLevel = 0.42 + energyPct * 0.72;
       const rScale = coreLevel + pulse * 0.35 + (overdriveOn && motion ? Math.sin(t * 14) * 0.22 : 0);
       reactor.setLocalScale(rScale, 1, rScale);
@@ -314,7 +331,11 @@ export async function jackPilot(scene: Scene, p: number, n: number, team = false
       chestPowerRing.setLocalScale(ringScale, ringScale, 1);
 
       // Flash main chest armor crimson-white briefly when hit!
-      chest.render!.meshInstances[0].material = hitFlash > 0.22 ? hitArmorMat : armorMain;
+      const cMat = hitFlash > 0.22 ? hitArmorMat : armorMain;
+      if (lastChestMat !== cMat) {
+        lastChestMat = cMat;
+        chest.render!.meshInstances[0].material = cMat;
+      }
 
       const headTilt = fresh && rig[0] && rig[11] && rig[12] ? rig[0][0] - (rig[11][0] + rig[12][0]) / 2 : 0;
       head.setLocalEulerAngles(0, Math.max(-20, Math.min(20, headTilt * 28)), motion ? bankDeg * -0.35 : 0);

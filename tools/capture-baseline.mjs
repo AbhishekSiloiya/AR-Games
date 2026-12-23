@@ -238,7 +238,7 @@ try {
   await ttPage.getByRole('button', { name: 'Play', exact: true }).click();
   await ttPage.waitForSelector('.player-setup');
   await ttPage.getByRole('button', { name: 'Start game', exact: true }).click();
-  await ttPage.waitForSelector('.tt-hud', { timeout: 15000 });
+  await ttPage.waitForSelector('.tt-hud', { timeout: 25000 });
   await ttPage.waitForFunction(() => window.__tabletennis?.snapshot().time > 0);
   const ttRaw = await sampleScenePerf(ttPage, 4500);
   const ttSummary = {

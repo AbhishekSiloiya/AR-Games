@@ -1,5 +1,5 @@
 // Tracked Transformer Cyber-Mech Fighters, dynamic Galaga waves, 5-Heart Survival & Multi-Weapon Capsules.
-import type { Entity, Vec3 } from 'playcanvas';
+import type { Entity } from 'playcanvas';
 import { players, sim, trackingSeen } from '../pose.ts';
 import { hardness } from '../meta.ts';
 import { damageDrone } from '../galaxy-rules.ts';
@@ -23,7 +23,7 @@ import { jackPilot } from '../jack-pilot.ts';
 import { jackArena } from '../jack-arena.ts';
 import { jackHud, type GunKind } from '../jack-hud.ts';
 import { effects, pace } from '../pace.ts';
-import { fade, flat, lit, node, shapes, show } from '../engine.ts';
+import { fade, flat, mergeBoxes, mergeColoredBoxes, node, shapes, show, vertexColorMaterial } from '../engine.ts';
 import { bestLine, bursts as makeBursts, hitSound, hitStop, music, round, sfx, zoneHalf, zoneX, type Game } from '../kit.ts';
 
 const ROUND = 70,
@@ -31,7 +31,6 @@ const ROUND = 70,
   POOL = 64,
   MAX_LIVES = 5;
 
-type Home = { position: Vec3; scale: Vec3; rotation: Vec3 };
 type Drone = {
   diving: boolean;
   diveAge: number;
@@ -59,10 +58,8 @@ type Drone = {
   baseY: number;
   e: Entity;
   body: Entity;
+  lastMesh: unknown;
   badge: Entity;
-  wings: Entity[];
-  skin: Entity[];
-  home: Home[];
 };
 type PickupKind = 'coin' | 'heart' | 'cell' | 'spread' | 'laser' | 'nova';
 type Pickup = {
@@ -84,6 +81,8 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
   scene.cleanup(() => {
     disposed = true;
   });
+  // Disable 5-pass CameraFrame bloom/vignette so voxel neon stays razor-sharp with steady tablet frame pacing!
+  scene.postFx?.(false);
   const settings = jackSettings(),
     tune = JACK_TUNING[settings.difficulty];
   const [arena, ...loaded] = await Promise.all([
@@ -96,69 +95,58 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
   const hard = hardness(stage),
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Compact voxel-pixel alien silhouettes (`scale 0.72` base, `1.38` Boss) so full arena stays spacious!
-  const limeHull = lit('#a3ff12', { emissive: '#3f6212', glow: 0.25 });
-  const limeWing = lit('#38bdf8', { emissive: '#0369a1', glow: 0.2 });
-  const magHull = lit('#ff2e93', { emissive: '#831843', glow: 0.28 });
-  const magWing = lit('#c084fc', { emissive: '#581c87', glow: 0.2 });
-  const crimHull = lit('#ff3b3b', { emissive: '#7f1d1d', glow: 0.28 });
-  const crimWing = lit('#38f9ff', { emissive: '#164e63', glow: 0.22 });
-  const bonusHull = lit('#a855f7', { emissive: '#6b21a8', glow: 0.4 });
+  // Single draw call per alien via vertex-colored merged voxel meshes (cuts drones from 6→1 draw call each!).
+  const alienMat = vertexColorMaterial(0.22);
   const bonusGold = flat('#fde047');
-  const visorDark = lit('#090d16');
-  const eyeCyan = flat('#38f9ff');
-  const eyeGold = flat('#fde047');
-
-  const boxBody = shapes.box(0.46, 0.28, 0.22);
-  const wingBox = shapes.box(0.2, 0.26, 0.12);
-  const clawBox = shapes.box(0.11, 0.18, 0.14);
-  const eyeDot = shapes.box(0.07, 0.07, 0.04);
+  const makeDroneMesh = (kind: DroneKind, mainHex: string, subHex: string, eyeHex: string) => {
+    const bw = kind === 'dart' ? 0.46 * 1.05 : kind === 'orb' ? 0.46 * 0.95 : 0.46;
+    const bh = kind === 'dart' ? 0.28 * 0.85 : 0.28;
+    const bd = kind === 'dart' ? 0.22 * 0.9 : kind === 'orb' ? 0.22 * 0.95 : 0.22;
+    const wingDeg = kind === 'dart' ? 28 : 14;
+    return mergeColoredBoxes([
+      { size: [bw, bh, bd], color: mainHex },
+      { size: [kind === 'orb' ? 0.26 : 0.15, 0.13, 0.14], at: [0, 0.19, 0], color: mainHex },
+      { size: [0.32, 0.1, 0.07], at: [0, 0.025, 0.12], color: '#090d16' },
+      { size: [0.07, 0.07, 0.04], at: [-0.09, 0.03, 0.15], color: eyeHex },
+      { size: [0.07, 0.07, 0.04], at: [0.09, 0.03, 0.15], color: eyeHex },
+      { size: [0.11, 0.18, 0.14], at: [-0.15, -0.2, 0], color: subHex },
+      { size: [0.11, 0.18, 0.14], at: [0.15, -0.2, 0], color: subHex },
+      { size: [0.2, 0.26, 0.12], at: [-0.3, 0.05, -0.02], rot: [0, 0, -wingDeg], color: subHex },
+      { size: [0.2, 0.26, 0.12], at: [0.3, 0.05, -0.02], rot: [0, 0, wingDeg], color: subHex },
+    ]);
+  };
+  const droneMeshes = {
+    scout: makeDroneMesh('scout', '#a3ff12', '#38bdf8', '#38f9ff'),
+    dart: makeDroneMesh('dart', '#ff2e93', '#c084fc', '#fde047'),
+    orb: makeDroneMesh('orb', '#ff3b3b', '#38f9ff', '#38f9ff'),
+    scoutBonus: makeDroneMesh('scout', '#a855f7', '#38bdf8', '#38f9ff'),
+    dartBonus: makeDroneMesh('dart', '#a855f7', '#c084fc', '#fde047'),
+    orbBonus: makeDroneMesh('orb', '#a855f7', '#38f9ff', '#38f9ff'),
+  };
+  const badgeRingGeo = shapes.ring(0.44, 0.5, 24);
+  const badgeBoltGeo = mergeBoxes([
+    { size: [0.06, 0.22, 0.02], at: [0, 0, 0.03], rot: [0, 0, -24] },
+    { size: [0.15, 0.05, 0.02], at: [0, 0, 0.04] },
+  ]);
 
   const invaders: Drone[] = Array.from({ length: POOL }, (_, i) => {
     const kind = (['scout', 'dart', 'orb'] as const)[i % 3];
     const e = node(scene.root);
     e.name = `jack-drone-${i}`;
+    const startMesh = droneMeshes[kind];
+    const body = node(e, startMesh, alienMat);
 
-    const mainMat = kind === 'scout' ? limeHull : kind === 'dart' ? magHull : crimHull;
-    const subMat = kind === 'scout' ? limeWing : kind === 'dart' ? magWing : crimWing;
-    const eyeMat = kind === 'dart' ? eyeGold : eyeCyan;
-
-    const body = node(e, boxBody, mainMat);
-    if (kind === 'dart') body.setLocalScale(1.05, 0.85, 0.9);
-    else if (kind === 'orb') body.setLocalScale(0.95, 1.0, 0.95);
-    const skin: Entity[] = [body];
-    const wings: Entity[] = [];
-
-    skin.push(node(e, shapes.box(0.32, 0.1, 0.07), visorDark, [0, 0.025, 0.12]));
-    skin.push(node(e, eyeDot, eyeMat, [-0.09, 0.03, 0.15]), node(e, eyeDot, eyeMat, [0.09, 0.03, 0.15]));
-    skin.push(node(e, shapes.box(kind === 'orb' ? 0.26 : 0.15, 0.13, 0.14), mainMat, [0, 0.19, 0]));
-
-    for (const side of [-1, 1]) {
-      const wing = node(e, wingBox, subMat, [side * 0.3, 0.05, -0.02]);
-      wing.setLocalEulerAngles(0, 0, side * (kind === 'dart' ? 28 : 14));
-      wings.push(wing);
-      skin.push(wing);
-      skin.push(node(e, clawBox, subMat, [side * 0.15, -0.2, 0]));
-    }
-
-    const badge = node(e, shapes.ring(0.44, 0.5, 24), bonusGold, [0, 0, 0.42]);
+    const badge = node(e, badgeRingGeo, bonusGold, [0, 0, 0.42]);
     badge.name = `jack-power-halo-${i}`;
     badge.enabled = false;
-    const bolt = node(badge, shapes.box(0.06, 0.22, 0.02), bonusGold, [0, 0, 0.03]);
-    bolt.setLocalEulerAngles(0, 0, -24);
-    node(badge, shapes.box(0.15, 0.05, 0.02), bonusGold, [0, 0, 0.04]);
+    node(badge, badgeBoltGeo, bonusGold);
 
-    const home = skin.map((part) => ({
-      position: part.getLocalPosition().clone(),
-      scale: part.getLocalScale().clone(),
-      rotation: part.getLocalEulerAngles().clone(),
-    }));
     e.enabled = false;
     return {
       bonus: false,
       body,
+      lastMesh: startMesh,
       badge,
-      wings,
       diving: false,
       diveAge: 0,
       diveX: 0,
@@ -183,13 +171,12 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
       toY: 0,
       baseY: 0,
       e,
-      skin,
-      home,
     };
   });
 
-  // Glowing weapon projectiles: 0: P1 Cyan, 1: P2 Pink, 2: Gold Overdrive/Homing, 3: Violet Spread, 4: Bright Piercing Rail Laser
+  // Glowing weapon projectiles (shared geometries across pool of 140!)
   const boltGeo = shapes.box(0.08, 0.38, 0.08);
+  const trailQuadGeo = shapes.quad(1, 1);
   const pulseLooks = [flat('#38f9ff'), flat('#ff2e93'), flat('#fde047'), flat('#c084fc'), flat('#ffffff')];
   const trailLooks = [
     flat('#7dd3fc', { opacity: 0.6 }),
@@ -201,7 +188,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
   const pulses = Array.from({ length: 140 }, (_, i) => {
     const root = node(scene.root),
       e = node(root, boltGeo, pulseLooks[0]),
-      trail = node(root, shapes.quad(1, 1), trailLooks[0]);
+      trail = node(root, trailQuadGeo, trailLooks[0]);
     root.name = `jack-pulse-${i}`;
     root.enabled = false;
     return {
@@ -233,36 +220,54 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     nova: flat('#fde047'),
   };
   const whiteMat = flat('#ffffff');
+  const pkHaloGeo = shapes.ring(0.32, 0.4, 20);
+  const pkHaloMat = flat('#fde047', { opacity: 0.85 });
+  const coinDiscGeo = shapes.cylinder(0.22, 0.08, 16);
+  const coinCoreGeo = shapes.box(0.14, 0.14, 0.14);
+  const heartBodyGeo = mergeBoxes([
+    { size: [0.15, 0.15, 0.12], at: [-0.08, 0.05, 0] },
+    { size: [0.15, 0.15, 0.12], at: [0.08, 0.05, 0] },
+    { size: [0.18, 0.18, 0.12], at: [0, -0.05, 0], rot: [0, 0, 45] },
+  ]);
+  const heartGlintGeo = shapes.box(0.06, 0.06, 0.06);
+  const cellBodyGeo = shapes.box(0.2, 0.3, 0.18);
+  const cellCapsGeo = mergeBoxes([
+    { size: [0.1, 0.07, 0.1], at: [0, 0.18, 0] },
+    { size: [0.22, 0.08, 0.2] },
+  ]);
+  const spreadGeo = mergeBoxes([-28, 0, 28].map((ang) => ({
+    size: [0.07, 0.28, 0.1] as [number, number, number],
+    at: [Math.sin((ang * Math.PI) / 180) * 0.12, 0, 0] as [number, number, number],
+    rot: [0, 0, -ang] as [number, number, number],
+  })));
+  const laserTipGeo = shapes.box(0.1, 0.38, 0.1);
+  const laserBandGeo = shapes.box(0.18, 0.16, 0.14);
+  const novaCoreGeo = shapes.box(0.22, 0.22, 0.22);
+  const novaRingGeo = shapes.ring(0.22, 0.28, 16);
+
   const pickups: Pickup[] = Array.from({ length: 16 }, (_, i) => {
     const e = node(scene.root);
     e.name = `jack-pickup-${i}`;
-    const halo = node(e, shapes.ring(0.32, 0.4, 20), flat('#fde047', { opacity: 0.85 }));
+    const halo = node(e, pkHaloGeo, pkHaloMat);
 
-    const coinIcon = node(e, shapes.cylinder(0.22, 0.08, 16), pickupMats.coin);
+    const coinIcon = node(e, coinDiscGeo, pickupMats.coin);
     coinIcon.setLocalEulerAngles(90, 0, 0);
-    node(coinIcon, shapes.box(0.14, 0.14, 0.14), whiteMat, [0, 0.03, 0]);
+    node(coinIcon, coinCoreGeo, whiteMat, [0, 0.03, 0]);
 
-    const heartIcon = node(e);
-    node(heartIcon, shapes.box(0.15, 0.15, 0.12), pickupMats.heart, [-0.08, 0.05, 0]);
-    node(heartIcon, shapes.box(0.15, 0.15, 0.12), pickupMats.heart, [0.08, 0.05, 0]);
-    node(heartIcon, shapes.box(0.18, 0.18, 0.12), pickupMats.heart, [0, -0.05, 0]).setLocalEulerAngles(0, 0, 45);
-    node(heartIcon, shapes.box(0.06, 0.06, 0.06), whiteMat, [-0.08, 0.08, 0.07]);
+    const heartIcon = node(e, heartBodyGeo, pickupMats.heart);
+    node(heartIcon, heartGlintGeo, whiteMat, [-0.08, 0.08, 0.07]);
 
-    const cellIcon = node(e, shapes.box(0.2, 0.3, 0.18), pickupMats.cell);
-    node(cellIcon, shapes.box(0.1, 0.07, 0.1), whiteMat, [0, 0.18, 0]);
-    node(cellIcon, shapes.box(0.22, 0.08, 0.2), whiteMat);
+    const cellIcon = node(e, cellBodyGeo, pickupMats.cell);
+    node(cellIcon, cellCapsGeo, whiteMat);
 
-    const spreadIcon = node(e);
-    for (const ang of [-28, 0, 28]) {
-      node(spreadIcon, shapes.box(0.07, 0.28, 0.1), pickupMats.spread, [Math.sin((ang * Math.PI) / 180) * 0.12, 0, 0]).setLocalEulerAngles(0, 0, -ang);
-    }
+    const spreadIcon = node(e, spreadGeo, pickupMats.spread);
 
-    const laserIcon = node(e, shapes.box(0.1, 0.38, 0.1), whiteMat);
-    node(laserIcon, shapes.box(0.18, 0.16, 0.14), pickupMats.laser);
+    const laserIcon = node(e, laserTipGeo, whiteMat);
+    node(laserIcon, laserBandGeo, pickupMats.laser);
 
-    const novaIcon = node(e, shapes.box(0.22, 0.22, 0.22), whiteMat);
+    const novaIcon = node(e, novaCoreGeo, whiteMat);
     novaIcon.setLocalEulerAngles(45, 45, 0);
-    node(novaIcon, shapes.ring(0.22, 0.28, 16), pickupMats.nova);
+    node(novaIcon, novaRingGeo, pickupMats.nova);
 
     const icons: Record<PickupKind, Entity> = {
       coin: coinIcon,
@@ -277,29 +282,36 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
     return { on: false, x: 0, y: 0, vy: -2.05, spin: 0, zone: 0, kind: 'coin', e, halo, icons };
   });
 
-  // High-visibility blazing Crimson-Gold Enemy Plasma Darts (sphere head + bright gold core + warning streak tail!)
+  // High-visibility blazing Crimson-Gold Enemy Plasma Darts (shared geometries across pool of 24!)
   const enemyOrbMat = flat('#ff1e42');
   const enemyCoreMat = flat('#ffffff');
   const enemyTailMat = flat('#fb7185', { opacity: 0.85 });
+  const enemyOrbGeo = shapes.sphere(0.16, 10);
+  const enemyCoreGeo = shapes.sphere(0.085, 8);
+  const enemyTailGeo = shapes.box(0.08, 0.44, 0.08);
   const enemyShots: EnemyShot[] = Array.from({ length: 24 }, (_, i) => {
     const e = node(scene.root);
     e.name = `jack-enemy-shot-${i}`;
-    node(e, shapes.sphere(0.16, 10), enemyOrbMat);
-    node(e, shapes.sphere(0.085, 8), enemyCoreMat);
-    node(e, shapes.box(0.08, 0.44, 0.08), enemyTailMat, [0, 0.24, 0]);
+    node(e, enemyOrbGeo, enemyOrbMat);
+    node(e, enemyCoreGeo, enemyCoreMat);
+    node(e, enemyTailGeo, enemyTailMat, [0, 0.24, 0]);
     e.enabled = false;
     return { on: false, x: 0, y: 0, vx: 0, vy: -3.2, zone: 0, e };
   });
   let fireClock = 1.1;
   let diveClock = 3.8;
 
+  const markerRingGeo = shapes.ring(0.11, 0.14, 24);
+  const markerTicksGeo = mergeBoxes([
+    { size: [0.08, 0.02, 0.01], at: [-0.19, 0, 0] },
+    { size: [0.08, 0.02, 0.01], at: [0.19, 0, 0] },
+  ]);
   const markers = Array.from({ length: n * 2 }, (_, i) => {
     const root = node(scene.root);
     root.name = `jack-aim-${i}`;
     const look = flat(i >> 1 ? '#ff2e93' : '#38f9ff');
-    node(root, shapes.ring(0.11, 0.14, 24), look);
-    node(root, shapes.box(0.08, 0.02, 0.01), look, [-0.19, 0, 0]);
-    node(root, shapes.box(0.08, 0.02, 0.01), look, [0.19, 0, 0]);
+    node(root, markerRingGeo, look);
+    node(root, markerTicksGeo, look);
     root.enabled = false;
     return root;
   });
@@ -456,7 +468,7 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
         state: !v.on ? 'breaking' : v.diving ? 'diving' : v.age < 1 + v.delay ? 'arriving' : 'active',
         diveAge: v.diveAge,
         targetPlayer: v.diving ? v.targetP : null,
-        parts: v.skin.length,
+        parts: 1,
       })),
     projectiles: pulses
       .filter((p) => p.on)
@@ -1065,54 +1077,44 @@ export default async function jacks({ n, stage, team, best, onEnd, hud, scene }:
 
     for (const v of invaders) {
       if (!show(v.e, v.on || v.dead > 0)) continue;
-      if (v.bonus) {
-        v.body.render!.meshInstances[0].material = bonusHull;
-      } else if (v.boss) {
-        v.body.render!.meshInstances[0].material = crimHull;
-      } else {
-        v.body.render!.meshInstances[0].material =
-          v.kind === 'scout' ? limeHull : v.kind === 'dart' ? magHull : crimHull;
+      const targetMesh = v.bonus
+        ? v.kind === 'scout'
+          ? droneMeshes.scoutBonus
+          : v.kind === 'dart'
+            ? droneMeshes.dartBonus
+            : droneMeshes.orbBonus
+        : v.boss
+          ? droneMeshes.orb
+          : droneMeshes[v.kind];
+      if (v.lastMesh !== targetMesh) {
+        v.lastMesh = targetMesh;
+        v.body.render!.meshInstances[0].mesh = targetMesh;
       }
       v.badge.enabled = v.on && (v.bonus || v.boss);
       if (v.badge.enabled && motion) v.badge.setLocalEulerAngles(0, 0, t * 140);
       v.hurt = Math.max(0, v.hurt - dt);
       // Compact enemy scale (`0.72` base, `1.38` Boss) opens massive arena space for flying & dodging!
-      const s = (v.boss ? 1.38 : 0.72) * (1 + v.hurt * 0.4);
-      v.e.setLocalPosition(v.x, v.y, 0.9);
-      v.e.setLocalScale(s, s, s);
-      v.e.setLocalEulerAngles(
-        v.diving ? Math.min(35, v.diveAge * 30) : 0,
-        motion ? Math.sin(t * 2.1 + v.row) * 14 : 0,
-        v.diving
-          ? (Math.atan2(bodies[v.targetP].shieldTarget().y - v.y, bodies[v.targetP].shieldTarget().x - v.x) * 180) / Math.PI + 90
-          : motion
-            ? Math.sin(t * 2.4 + v.x) * 5
-            : 0,
-      );
-      if (v.on && motion) {
-        const flap = Math.sin(t * 9 + v.row) * 14;
-        v.wings.forEach((w, side) => w.setLocalEulerAngles(0, 0, (side ? 1 : -1) * (16 + flap)));
-      }
+      const baseScale = (v.boss ? 1.38 : 0.72) * (1 + v.hurt * 0.4);
       if (v.dead > 0) v.dead = Math.max(0, v.dead - dt);
-      v.skin.forEach((part, j) => {
-        const home = v.home[j];
-        if (v.on) {
-          part.setLocalPosition(home.position);
-          part.setLocalScale(home.scale);
-          part.setLocalEulerAngles(home.rotation);
-        } else {
-          const a = 1 - v.dead / 0.72,
-            side = j % 2 ? -1 : 1;
-          part.setLocalPosition(
-            home.position.x + (motion ? side * a * (0.6 + j * 0.08) : 0),
-            home.position.y + (motion ? a * 0.85 - a * a * 2.2 : 0),
-            home.position.z,
-          );
-          part.setLocalEulerAngles(home.rotation.x, home.rotation.y, motion ? home.rotation.z + side * a * 180 : home.rotation.z);
-          const sc = Math.max(0, 1 - a * a);
-          part.setLocalScale(home.scale.x * sc, home.scale.y * sc, home.scale.z * sc);
-        }
-      });
+      if (v.on) {
+        v.e.setLocalPosition(v.x, v.y, 0.9);
+        v.e.setLocalScale(baseScale, baseScale, baseScale);
+        v.e.setLocalEulerAngles(
+          v.diving ? Math.min(35, v.diveAge * 30) : 0,
+          motion ? Math.sin(t * 2.1 + v.row) * 14 : 0,
+          v.diving
+            ? (Math.atan2(bodies[v.targetP].shieldTarget().y - v.y, bodies[v.targetP].shieldTarget().x - v.x) * 180) / Math.PI + 90
+            : motion
+              ? Math.sin(t * 2.4 + v.x) * 5
+              : 0,
+        );
+      } else {
+        const a = 1 - v.dead / 0.72;
+        const sc = baseScale * Math.max(0, (1 - a) * (1.25 - a * 0.25));
+        v.e.setLocalPosition(v.x, v.y + (motion ? a * 0.45 - a * a * 1.1 : 0), 0.9);
+        v.e.setLocalScale(sc, sc, sc);
+        v.e.setLocalEulerAngles(0, 0, motion ? a * 260 : 0);
+      }
     }
 
     rays.forEach((ray, i) => {

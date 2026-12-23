@@ -72,6 +72,7 @@ export default async function slice({ n, stage, mode, team, best, onEnd, hud, sc
   const hard = hardness(stage), rules = RULES[mode as keyof typeof RULES] ?? RULES[''], length = rules.length;
   const gravityRule = rules.gravity * tune.gravityScale, sliceSpeed = tune.sliceSpeed, critSpeed = tune.critSpeed;
   const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion:reduce)').matches;
+  scene.postFx?.(false);
   const [fruit, bomb, star, banana] = await Promise.all([
     Promise.all(FRUIT.map((f,i) => i<3?sliceHeroFruit(f.url,R*f.size):fitted(`/assets/food/${f.url}.glb`,R*f.size))), fitted('/assets/kit/bomb.glb', R * 2.1), fitted('/assets/kit/star.glb', R * 1.8), fitted('/assets/food/banana.glb', R * 2.4),
   ]);

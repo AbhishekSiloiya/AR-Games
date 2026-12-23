@@ -7,7 +7,7 @@ import {
   ContainerHandler, TextureHandler, Entity, Color, Mesh, MeshInstance, StandardMaterial, ShaderMaterial, VertexBuffer, VertexFormat, CameraFrame,
   SphereGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, CapsuleGeometry, TorusGeometry, BoundingBox, Mat4, Vec3, Quat,
   FILLMODE_NONE, RESOLUTION_AUTO, PROJECTION_ORTHOGRAPHIC, PROJECTION_PERSPECTIVE, GAMMA_SRGB, TONEMAP_LINEAR, FOG_LINEAR, FOG_NONE,
-  BLEND_NORMAL, CULLFACE_NONE, CULLFACE_FRONT, SEMANTIC_POSITION, SEMANTIC_ATTR12, SEMANTIC_ATTR13, TYPE_FLOAT32, BUFFER_DYNAMIC, SHADERLANGUAGE_GLSL, CHUNKAPI_2_8,
+  BLEND_NORMAL, CULLFACE_NONE, CULLFACE_FRONT, SEMANTIC_POSITION, SEMANTIC_NORMAL, SEMANTIC_COLOR, SEMANTIC_ATTR12, SEMANTIC_ATTR13, TYPE_FLOAT32, BUFFER_DYNAMIC, SHADERLANGUAGE_GLSL, CHUNKAPI_2_8,
   Texture, PIXELFORMAT_RGBA8, FILTER_LINEAR, ADDRESS_CLAMP_TO_EDGE, BLEND_ADDITIVEALPHA, SEMANTIC_TEXCOORD0,
   type Asset, type Geometry, type Material, type ContainerResource, type GraphNode,
 } from 'playcanvas';
@@ -156,6 +156,102 @@ export const shapes = {
   // Half a torus standing up in the xy plane (the engine's lies flat), like a horseshoe magnet.
   arch: (ring: number, tube: number) => fromGeometry(new TorusGeometry({ ringRadius: ring, tubeRadius: tube, sectorAngle: 180, segments: 20, sides: 8 }), new Mat4().setFromEulerAngles(90, 0, 0)),
 };
+
+export type BoxSpec = { size: [number, number, number]; at?: [number, number, number]; rot?: [number, number, number] };
+/** Merge multiple static same-material boxes into one PlayCanvas Mesh to cut draw calls cleanly. */
+export function mergeBoxes(specs: BoxSpec[]) {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+  const mat = new Mat4();
+  const q = new Quat();
+  const v = new Vec3();
+  let offset = 0;
+  for (const s of specs) {
+    const g = new BoxGeometry({ halfExtents: new Vec3(s.size[0] / 2, s.size[1] / 2, s.size[2] / 2) });
+    const pos = g.positions as number[];
+    const nrm = g.normals as number[];
+    const idx = g.indices as number[];
+    const [rx, ry, rz] = s.rot ?? [0, 0, 0];
+    const [tx, ty, tz] = s.at ?? [0, 0, 0];
+    q.setFromEulerAngles(rx, ry, rz);
+    mat.setTRS(new Vec3(tx, ty, tz), q, Vec3.ONE);
+    for (let i = 0; i < pos.length; i += 3) {
+      mat.transformPoint(v.set(pos[i], pos[i + 1], pos[i + 2]), v);
+      positions.push(v.x, v.y, v.z);
+      mat.transformVector(v.set(nrm[i], nrm[i + 1], nrm[i + 2]), v).normalize();
+      normals.push(v.x, v.y, v.z);
+    }
+    for (let i = 0; i < idx.length; i++) indices.push(idx[i] + offset);
+    offset += pos.length / 3;
+  }
+  return meshOf(positions, normals, indices);
+}
+
+export type ColoredBoxSpec = BoxSpec & { color: string };
+/** Merge multiple static colored boxes into one PlayCanvas Mesh with linear vertex colors (1 draw call total!). */
+export function mergeColoredBoxes(specs: ColoredBoxSpec[]) {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const mat = new Mat4();
+  const q = new Quat();
+  const v = new Vec3();
+  let offset = 0;
+  for (const s of specs) {
+    const g = new BoxGeometry({ halfExtents: new Vec3(s.size[0] / 2, s.size[1] / 2, s.size[2] / 2) });
+    const pos = g.positions as number[];
+    const nrm = g.normals as number[];
+    const idx = g.indices as number[];
+    const c = linear(s.color);
+    const [rx, ry, rz] = s.rot ?? [0, 0, 0];
+    const [tx, ty, tz] = s.at ?? [0, 0, 0];
+    q.setFromEulerAngles(rx, ry, rz);
+    mat.setTRS(new Vec3(tx, ty, tz), q, Vec3.ONE);
+    for (let i = 0; i < pos.length; i += 3) {
+      mat.transformPoint(v.set(pos[i], pos[i + 1], pos[i + 2]), v);
+      positions.push(v.x, v.y, v.z);
+      mat.transformVector(v.set(nrm[i], nrm[i + 1], nrm[i + 2]), v).normalize();
+      normals.push(v.x, v.y, v.z);
+      colors.push(c[0], c[1], c[2], 1);
+    }
+    for (let i = 0; i < idx.length; i++) indices.push(idx[i] + offset);
+    offset += pos.length / 3;
+  }
+  const m = new Mesh(device);
+  m.setPositions(positions);
+  m.setNormals(normals);
+  m.setColors(colors);
+  m.setIndices(indices);
+  m.update();
+  return own(m);
+}
+
+/** Shared shader material for vertex-colored voxel geometry (crisp directional bevel shading + sRGB gamma). */
+export function vertexColorMaterial(shade = 0.24) {
+  const m = new ShaderMaterial({
+    uniqueName: `romp-vcolor-${Math.round(shade * 100)}`,
+    attributes: { vertex_position: SEMANTIC_POSITION, vertex_normal: SEMANTIC_NORMAL, vertex_color: SEMANTIC_COLOR },
+    vertexGLSL: `attribute vec3 vertex_position; attribute vec3 vertex_normal; attribute vec4 vertex_color;
+      uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
+      varying vec3 vNormal; varying vec4 vColor;
+      void main(void) {
+        vNormal = normalize(matrix_normal * vertex_normal);
+        vColor = vertex_color;
+        gl_Position = matrix_viewProjection * matrix_model * vec4(vertex_position, 1.0);
+      }`,
+    fragmentGLSL: `#include "gammaPS"
+      varying vec3 vNormal; varying vec4 vColor;
+      void main(void) {
+        float ndl = max(0.0, dot(normalize(vNormal), normalize(vec3(0.32, 0.58, 0.75))));
+        float light = ${(1 - shade).toFixed(3)} + ${(shade * 1.15).toFixed(3)} * ndl;
+        gl_FragColor = vec4(gammaCorrectOutput(vColor.rgb * light), vColor.a);
+      }`,
+  });
+  m.update();
+  return own(m);
+}
 
 // An entity under `parent`, optionally with a mesh. Shadows are off everywhere: nothing here casts or receives them.
 export function node(parent: GraphNode, mesh?: Mesh, material?: Material, at?: [number, number, number]) {
@@ -726,6 +822,36 @@ const compiled = () => (device as unknown as { _shaderStats: { linked: number } 
 const slow = { until: 0, k: 1 };
 export const hitStop = (ms = 70, k = 0.06) => { slow.until = performance.now() + ms; slow.k = k; };
 
+// Lightweight opt-in perf readout for real tablet → TV testing (`?perf=1` or `localStorage.setItem('moon.perf','1')`).
+const perfWanted = (() => {
+  try { return new URLSearchParams(location.search).get('perf') === '1' || localStorage.getItem('moon.perf') === '1'; }
+  catch { return false; }
+})();
+let perfEl: HTMLDivElement | null = null;
+let perfAccum = 0;
+let perfFrames = 0;
+let perfWorst = 0;
+const updatePerfHud = (real: number) => {
+  if (!perfWanted) return;
+  if (!perfEl) {
+    perfEl = document.createElement('div');
+    perfEl.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 11px/1.25 ui-monospace,SFMono-Regular,monospace;color:#38f9ff;background:rgba(3,4,14,.78);border:1px solid rgba(56,249,255,.35);border-radius:6px;padding:3px 8px;white-space:nowrap;';
+    document.body.appendChild(perfEl);
+  }
+  const ms = real * 1000;
+  perfAccum += ms;
+  perfFrames++;
+  if (ms > perfWorst) perfWorst = ms;
+  if (perfAccum >= 350) {
+    const avg = perfAccum / perfFrames;
+    const fps = Math.round(1000 / Math.max(1, avg));
+    const stats = app.stats as unknown as { drawCalls?: { total?: number } };
+    const draws = stats.drawCalls?.total ?? 0;
+    perfEl.textContent = `${fps} fps · ${avg.toFixed(1)}ms (max ${perfWorst.toFixed(0)}ms) · ${draws} dc · g${pace.grade}${pace.lean ? ' lean' : ''} · late ${pace.late} · dg ${pace.downgrades}`;
+    perfAccum = 0; perfFrames = 0; perfWorst = 0;
+  }
+};
+
 app.on('update', (dt: number) => {
   if (!live?.tick || paused) return;
   // Everything a round will ever draw is compiled and uploaded before "Go". Pooled things start hidden, and a shader
@@ -748,6 +874,7 @@ app.on('update', (dt: number) => {
   for (const fn of everyFrame) fn();
   pace.late = compiled() - pace.shaders;
   if (live.t > 2 && pace.dts.length < 30000) pace.dts.push(real * 1000); // the first 2s are the countdown: loading lives there on purpose
+  updatePerfHud(real);
   // Two slow seconds' worth of frames under ~48fps and the session goes lean.
   if (live.t > 3) {
     quality.slow = real > 1 / 48 ? quality.slow + real : Math.max(0, quality.slow - real * 2);
@@ -821,6 +948,7 @@ export function end(scene?: Scene) {
   at.root.destroy();
   resources.close();
   slow.until = 0; slow.k = 1;
+  if (perfEl) { perfEl.remove(); perfEl = null; perfAccum = 0; perfFrames = 0; perfWorst = 0; }
   app.scene.fog.type = FOG_NONE;
   app.autoRender = false;
   canvas.style.visibility = '';

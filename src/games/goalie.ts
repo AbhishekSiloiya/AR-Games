@@ -18,6 +18,7 @@ import {keeperStage,keeperShot,keeperProgress} from '../goalie-stages.ts';
 import {starGoals} from '../meta.ts';
 export const view:View={position:[0,0,10.5],fov:45,near:.1,far:100};
 export default async function goalie({n,stage,mode,best,cast,onEnd,hud,scene}:Game){
+ scene.postFx?.(false);
  const strikerTitle=castOf(resolveActiveCastId(cast?.[0])).name,lesson=keeperStage(stage),goals=starGoals('goalie',stage,mode),settings={...keeperFromVariant(mode),practice:goalieSettings().practice},reach=settings.reach==='comfort'?.8:1,states=Array.from({length:n},(_,p)=>newKeeper(stage,p,n,reach,settings.speed/100)),coach=keeperCoach(scene,n,stage,best,settings,mode,strikerTitle);
  const [arena,actors]=await Promise.all([goalieArena(scene,n,stage),Promise.all(Array.from({length:n},(_,p)=>goalieStriker(scene,p,n,cast?.[p])))]);if(!arena||actors.some(a=>!a))return()=>{};
  const gloves=keeperGloves(scene,n),crowd=keeperCrowd(),sparks=bursts(scene.root),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
