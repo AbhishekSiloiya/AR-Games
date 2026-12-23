@@ -173,6 +173,7 @@ export function createTableTennisTool(
       anchored?: { x: number; y: number },
       fresh = true,
       objectInput?: { x: number; y: number; vx: number; vy: number; ax: number; ay: number; seen: boolean; t: number },
+      racketFace?: 'front' | 'back' | null,
     ) {
       const idx = dominantHandIndex(hand);
       const h = objectInput ?? players[0].hands[idx];
@@ -236,7 +237,9 @@ export function createTableTennisTool(
       const sign = hand === 'left' ? -1 : 1;
       const axisX = next.x * sign;
       if (preset !== 'putter') {
-        if (!isBackhand && (axisX < -0.24 || (axisX < 0.15 && visVx * sign < -4.2))) isBackhand = true;
+        if (racketFace === 'back') isBackhand = true;
+        else if (racketFace === 'front') isBackhand = false;
+        else if (!isBackhand && (axisX < -0.24 || (axisX < 0.15 && visVx * sign < -4.2))) isBackhand = true;
         else if (isBackhand && (axisX > 0.26 || (axisX > -0.2 && visVx * sign > 4.2))) isBackhand = false;
       }
       const targetBlend = preset === 'putter' ? 0 : isBackhand ? 1 : smoothstep(0.28, -0.55, axisX);

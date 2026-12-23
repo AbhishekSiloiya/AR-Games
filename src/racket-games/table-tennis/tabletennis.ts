@@ -100,6 +100,7 @@ export default async function tableTennis({
   let lastTossVy = 0;
   let lostSince: number | null = null;
   let recoveryReason = 'Step into view';
+  let trackingSource = 'hand';
   let layoutChanging = false;
   let layoutRebase = false;
   let whooshArmed = true;
@@ -234,7 +235,7 @@ export default async function tableTennis({
     stage,
     hand,
     input: settings.input,
-    racket: usesRacket ? racketTracker.snapshot() : null,
+    racket: usesRacket ? { ...racketTracker.snapshot(), source: trackingSource } : null,
     pace: settings.pace,
     circles: settings.circles,
     practice: practicing,
@@ -299,9 +300,27 @@ export default async function tableTennis({
     const sample = readSample(now);
     const poseRead = motion.read(sample, hand, now);
     const object = racketTracker.snapshot();
-    const objectRead = objectInput.read(object.observation, object.profile, object.ready && poseRead.valid, now);
-    const read = usesRacket ? { ...poseRead, valid: poseRead.valid && objectRead.valid, fresh: objectRead.fresh,
-      reason: !poseRead.valid ? poseRead.reason : objectRead.valid ? '' : 'Show your racket face' } : poseRead;
+    const wristLandmark = sample.body[hand === 'left' ? 15 : 16];
+    const wristCam = wristLandmark && wristLandmark[2] >= 0.35 ? { x: 1 - wristLandmark[0], y: wristLandmark[1] } : null;
+    const shoulderSpan = Math.abs((sample.body[11]?.[0] ?? 0.42) - (sample.body[12]?.[0] ?? 0.58));
+    const objectRead = usesRacket
+      ? objectInput.read(object.observation, object.profile, object.ready, now, {
+          wrist: wristCam,
+          shoulderSpan,
+          handTime: sample.capturedAt,
+          handValid: poseRead.valid,
+          allowHandFallback: true,
+        })
+      : null;
+    trackingSource = usesRacket ? objectRead!.source : poseRead.valid ? 'hand' : 'lost';
+    const read = usesRacket
+      ? {
+          ...poseRead,
+          valid: objectRead!.valid,
+          fresh: objectRead!.fresh,
+          reason: objectRead!.valid ? '' : poseRead.reason || 'Bring your paddle hand into view',
+        }
+      : poseRead;
 
     if (!read.valid) {
       lostSince ??= now;
@@ -356,12 +375,6 @@ export default async function tableTennis({
       return;
     }
 
-    if (usesRacket && !read.valid) {
-      paddle.reset();
-      paddle.update(dt, false, motionFx);
-      ui.update(state, 0, time, { paused: false, recovering: true, recoveryReason, practiceLeft: practicing ? Math.max(0, 12 - practiceTime) : null });
-      return;
-    }
     let t: number | null;
     if (practicing) {
       if (read.valid) practiceTime += dt;
@@ -380,10 +393,24 @@ export default async function tableTennis({
     time = t;
 
     if (read.valid && !usesRacket) anchor.observe(sample.hand, dt, practicing || t < 0);
-    const anchoredHand = usesRacket ? { x: objectRead.hand.x, y: objectRead.hand.y } : read.valid ? anchor.apply(sample.hand.x, sample.hand.y) : undefined;
+    const anchoredHand = usesRacket
+      ? { x: objectRead!.hand.x, y: objectRead!.hand.y }
+      : read.valid
+        ? anchor.apply(sample.hand.x, sample.hand.y)
+        : undefined;
     const rawForearm = read.valid ? forearmPoseMetrics(sample.body, hand, sample.aspect) : { forearmAngle: 0, extension: 0 };
     const forearm = armFilter.update(rawForearm, dt);
-    const pState = paddle.update(dt, read.valid, motionFx, forearm, !practicing && state.powerReady, anchoredHand, read.fresh, usesRacket ? objectRead.hand : undefined);
+    const pState = paddle.update(
+      dt,
+      read.valid,
+      motionFx,
+      forearm,
+      !practicing && state.powerReady,
+      anchoredHand,
+      read.fresh,
+      usesRacket ? objectRead!.hand : undefined,
+      usesRacket ? objectRead!.face : undefined,
+    );
     if (pState.on && pState.speed > 7.5 && whooshArmed) {
       whooshArmed = false;
       whoosh(Math.min(1, pState.speed / 16));

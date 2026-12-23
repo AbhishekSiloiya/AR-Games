@@ -264,7 +264,7 @@ function App() {
                   <button type="button" aria-pressed={settings.input === 'hand'} onClick={() => updateSettings({ input: 'hand' })}>Hand controls</button>
                   <button type="button" aria-pressed={settings.input === 'racket'} disabled={sim} onClick={() => updateSettings({ input: 'racket' })}>Physical racket · experimental</button>
                 </div>
-                {settings.input === 'racket' && <p className="dim">Use a red, blue or brightly colored face. Show it to calibrate in camera setup. Black faces and edge-on swings need reacquisition. No marker or camera upload.</p>}
+                {settings.input === 'racket' && <p className="dim">Calibrate your front face (e.g. red or blue) and optionally your back face (black or colored). When tilted or edge-on, tracking stays locked to your hand automatically. No marker or camera upload.</p>}
               </fieldset>
               <fieldset className="tt-hand-picker">
                 <legend>Which hand holds your paddle?</legend>
@@ -496,16 +496,35 @@ function App() {
               </div>
 
               {settings.input === 'racket' && <section className="racket-calibration">
-                <h3>Show your racket face</h3>
-                <p>Press Calibrate racket. Hold the colored face flat so it covers the center of the yellow oval. Keep your gripping wrist and both shoulders in view.</p>
-                <button type="button" disabled={!settings.hand || racket.calibrating || !racket.active} onClick={() => racketTracker.calibrate()}>Calibrate racket</button>
+                <h3>Calibrate your racket &amp; hand</h3>
+                <p>1. Center the front face (red/blue) in the yellow oval with wrist &amp; shoulders visible. 2. Optionally flip for the back face (black or colored).</p>
+                <div className="racket-cal-actions">
+                  <button
+                    type="button"
+                    disabled={!settings.hand || racket.calibrating || !racket.active}
+                    onClick={() => racketTracker.calibrate('front')}
+                  >
+                    {racket.hasFront ? 'Recalibrate front face' : 'Calibrate front face'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!settings.hand || !racket.hasFront || racket.calibrating || !racket.active}
+                    onClick={() => racketTracker.calibrate('back')}
+                  >
+                    {racket.hasBack ? 'Recalibrate back face' : 'Calibrate back face (optional)'}
+                  </button>
+                </div>
                 <p role="status" aria-live="polite">{racket.message}</p>
-                {racket.profile && <small>Keep the colored face visible. Movement follows the racket center.</small>}
+                {racket.profile && (
+                  <small>
+                    Front: {racket.hasFront ? '✓ locked' : 'pending'} · Back: {racket.hasBack ? '✓ locked' : 'optional'} · Hand continuity: active
+                  </small>
+                )}
               </section>}
               <button
                 type="button"
                 className="primary"
-                disabled={!settings.hand || (!framing.ok && !sim) || (settings.input === 'racket' && !racket.ready)}
+                disabled={!settings.hand || (!framing.ok && !sim) || (settings.input === 'racket' && (!racket.ready || racket.calibrating))}
                 onClick={startPlay}
               >
                 Start Table Tennis
@@ -524,7 +543,11 @@ function App() {
         <>
           <div className="player-inset">
             {settings.input === 'racket' ? <RacketPreview video={video} /> : <CameraView game="tabletennis" n={1} guide compact />}
-            <span>{settings.input === 'racket' ? `${racket.ready ? 'Racket' : 'Show face'} · ${settings.hand === 'left' ? 'Left' : 'Right'}` : `You · ${settings.hand === 'left' ? 'Left' : 'Right'} hand`}</span>
+            <span>
+              {settings.input === 'racket'
+                ? `${racket.faceVisible ? (racket.observation?.face === 'back' ? 'Back' : 'Front') : racket.ready ? 'Hand+Racket' : 'Show face'} · ${settings.hand === 'left' ? 'Left' : 'Right'}`
+                : `You · ${settings.hand === 'left' ? 'Left' : 'Right'} hand`}
+            </span>
           </div>
           <div className="moon-game" data-game="tabletennis">
             <TableTennisPlay
