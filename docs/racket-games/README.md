@@ -10,13 +10,14 @@ Baseline: AR-Games `ae299a0`; keep the original table tennis and existing MOON p
 3. Publish an honest catalog of table tennis, lawn tennis, squash and golf.
 4. Build and validate physical-racket detection in V2 before expanding the catalog into more playable games.
 
-The migrated V2 currently uses camera **hand tracking**. It does not detect a physical racket yet. Lawn tennis, squash and golf are plans, not playable games.
+V2 now offers camera **hand tracking** and an **experimental calibrated colored-face racket tracker**. This tracks the actual colored face near the selected wrist; it is not a semantic classifier for arbitrary rackets. Black faces and edge-on views are unsupported. Real-racket hardware acceptance remains open. Lawn tennis, squash and golf are plans, not playable games.
 
 ## Development
 
 - `npm run dev`: catalog at `/racket-games/index.html`, V2 at `/racket-games/table-tennis.html`.
 - `npm run check`: existing suite and TypeScript.
 - `npm run check:racket-games`: V2 rules, motion, stage, settings, progression and isolation checks.
+- `node tools/test-physical-racket.mjs`: real pixel-worker camera fixture, calibration, serve scoring, absence/recovery and cleanup (build first).
 - `npm run build:racket-games`: independent static site in `dist-racket-games/` with the catalog at `/`.
 - `npm run build`: original MOON build in `dist/`.
 

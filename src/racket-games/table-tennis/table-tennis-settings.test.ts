@@ -10,15 +10,15 @@ import {
 } from './table-tennis-settings.ts';
 
 const defaults = normalizeTableTennisSettings(null);
-assert.deepEqual(defaults, { hand: null, pace: 'sport', matchMode: 'set', circles: true, practice: true });
+assert.deepEqual(defaults, { hand: null, input: 'hand', pace: 'sport', matchMode: 'set', circles: true, practice: true });
 
 assert.deepEqual(
   normalizeTableTennisSettings({ hand: 'left', pace: 'chill', matchMode: 'arcade', circles: false, practice: false }),
-  { hand: 'left', pace: 'chill', matchMode: 'arcade', circles: false, practice: false },
+  { hand: 'left', input: 'hand', pace: 'chill', matchMode: 'arcade', circles: false, practice: false },
 );
 assert.deepEqual(
   normalizeTableTennisSettings({ hand: 'invalid' as never, pace: 'nope' as never, matchMode: 'bogus' as never }),
-  { hand: null, pace: 'sport', matchMode: 'set', circles: true, practice: true },
+  { hand: null, input: 'hand', pace: 'sport', matchMode: 'set', circles: true, practice: true },
 );
 
 assert.equal(dominantHandIndex('left'), 0);
@@ -39,8 +39,11 @@ Object.assign(globalThis, {
 });
 assert.equal(tableTennisSettings().hand, null);
 saveTableTennisSettings({ hand: 'left', pace: 'pro', matchMode: 'arcade', circles: false, practice: false });
-assert.deepEqual(tableTennisSettings(), { hand: 'left', pace: 'pro', matchMode: 'arcade', circles: false, practice: false });
+assert.deepEqual(tableTennisSettings(), { hand: 'left', input: 'hand', pace: 'pro', matchMode: 'arcade', circles: false, practice: false });
 store.set('air.racket.tabletennis.settings.v1', '{broken-json');
 assert.deepEqual(tableTennisSettings(), defaults);
 
 console.log('PASS table tennis settings: unset hand prompt, validation, joint mapping and safe storage.');
+
+assert.equal(saveTableTennisSettings({ input: 'racket' }).input, 'racket');
+assert.equal(normalizeTableTennisSettings({ input: 'invalid' as never }).input, 'hand');

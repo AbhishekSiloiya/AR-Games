@@ -3,6 +3,7 @@ export type TableTennisPace = 'chill' | 'sport' | 'pro';
 export type TableTennisMatchMode = 'set' | 'arcade';
 export type TableTennisSettings = {
   hand: Handedness | null;
+  input: 'hand' | 'racket';
   pace: TableTennisPace;
   matchMode: TableTennisMatchMode;
   circles: boolean;
@@ -18,6 +19,7 @@ export function normalizeTableTennisSettings(value: Partial<TableTennisSettings>
   const matchMode: TableTennisMatchMode = value?.matchMode === 'arcade' ? 'arcade' : 'set';
   return {
     hand,
+    input: value?.input === 'racket' ? 'racket' : 'hand',
     pace,
     matchMode,
     circles: value?.circles !== false,

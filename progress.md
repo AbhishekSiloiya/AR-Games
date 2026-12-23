@@ -302,3 +302,10 @@ Fresh verification: full check/build pass with curated reachability fix; focused
 - V2 browser suite passes both hands, serve/rally, compact recovery, 640x360 layout, First-to-5 result/unlocks, Stage 2 and persistence. Screenshots inspected. Existing and copied rules/type/build checks pass.
 - Public smoke caught inherited simulator listeners not initialized because sim skips camera setup. Fixed V2 mount initialization, verified actual mouse-to-paddle movement and pause locally; legacy source unchanged. Public release record lives in docs/racket-games/RELEASE.md.
 - Final application commit fab426c deployed READY to independent public site https://air-racket-games.vercel.app . Unauthenticated public smoke passes navigation, assets, actual simulator paddle motion, pause and console. Drive snapshot updated to fab426c. Final commit records publication evidence only.
+
+23 December 2026 — Physical-racket V2 implementation
+- User: “lets physical-racket detection. V2 for Table Tennis then we go forward”.
+- Other game work was underway in the original checkout. Isolated this work to /Users/abhisheksiloiya/.codex/worktrees/racket-detection/AR Games, branch feature/racket-detection from origin/feature/racket-games 0a5a813. Removed only this task's copied edits from the original checkout; other edits left untouched.
+- Built opt-in experimental calibrated colored-face tracker, local pixel worker, hand-proximity association, visual calibration/lock box, separate object-to-paddle input and loss/reacquisition lifecycle. No markers, trained weights, shared pose mutation or silent wrist fallback.
+- Standard COCO models have tennis racket but no table-tennis-paddle label; documented choice and limitations. This is appearance tracking, not general semantic racket recognition. Black/edge-on faces unsupported. Real hardware acceptance remains open.
+- Pixel unit checks and real-racket-worker browser fixture pass independent object motion, scored serve, absent face/frozen rally, both hands, recovery, landscape, cleanup and preference persistence. Existing hand-mode browser suite also passes. Screenshots inspected.

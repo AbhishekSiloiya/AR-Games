@@ -11,7 +11,7 @@ const data = (el: HTMLElement, key: string, value: string) => {
   if (el.dataset[key] !== value) el.dataset[key] = value;
 };
 
-export function tableTennisHud(stageHost: HTMLElement, stageNumber: number, hand: Handedness, onPause?: () => void) {
+export function tableTennisHud(stageHost: HTMLElement, stageNumber: number, hand: Handedness, onPause?: () => void, physicalRacket = false) {
   const lesson = tableTennisStage(stageNumber);
   stageHost.classList.add('tt-stage');
   document.body.classList.add('tt-live');
@@ -138,7 +138,7 @@ export function tableTennisHud(stageHost: HTMLElement, stageNumber: number, hand
         put(cueHint, 'Tap Keep playing to resume your rally');
       } else if (opts.recovering) {
         put(cueLabel, 'TRACKING PAUSED');
-        put(cueTitle, 'FINDING YOUR HAND');
+        put(cueTitle, physicalRacket ? 'FINDING YOUR RACKET' : 'FINDING YOUR HAND');
         put(cueHint, opts.recoveryReason || 'Keep torso and paddle hand in view');
       } else if (t < 0 && opts.practiceLeft === null) {
         const left = Math.max(1, Math.ceil(-t));

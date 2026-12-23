@@ -1,3 +1,5 @@
+import { racketTracker } from './racket-tracker.ts';
+import { RacketPreview } from './racket-preview.tsx';
 import '../../moon.css';
 import '../../session-screens.css';
 import './table-tennis-proof.css';
@@ -46,6 +48,17 @@ function App() {
   const [raiseProgress, setRaiseProgress] = useState<{ hand: Handedness | null; pct: number }>({ hand: null, pct: 0 });
   const [framing, setFraming] = useState({ ok: false, progress: 0, message: 'Step into view of the camera' });
   const roundCounter = useRef(1);
+  const [racket, setRacket] = useState(racketTracker.snapshot);
+  const trackingRacket = settings.input === 'racket' && cameraReady && (screen.at === 'setup' || screen.at === 'play');
+  useEffect(() => {
+    if (!trackingRacket || !settings.hand || !video.current) return;
+    return racketTracker.start(video.current, settings.hand);
+  }, [trackingRacket, settings.hand]);
+  useEffect(() => {
+    if (!trackingRacket) return;
+    const timer = setInterval(() => setRacket(racketTracker.snapshot()), 100);
+    return () => clearInterval(timer);
+  }, [trackingRacket]);
 
   const chooseHand = (hand: Handedness) => setSettings(saveTableTennisSettings({ hand }));
   const updateSettings = (patch: Parameters<typeof saveTableTennisSettings>[0]) =>
@@ -98,6 +111,7 @@ function App() {
 
   const startPlay = () => {
     if (!settings.hand) return;
+    if (settings.input === 'racket' && !racketTracker.snapshot().ready) { setScreen({ at: 'setup' }); return; }
     setPaused(false);
     void setAudioPaused(false);
     setScreen({ at: 'play', roundId: ++roundCounter.current });
@@ -126,7 +140,7 @@ function App() {
         return;
       }
     }
-    if (skipToPlay && settings.hand) startPlay();
+    if (skipToPlay && settings.hand && settings.input !== 'racket') startPlay();
     else setScreen({ at: 'setup' });
   };
 
@@ -147,7 +161,7 @@ function App() {
 
       const sample = samplePlayer(0);
       const check = assessPose('tabletennis', sample, now, true, 0, 1);
-      const usable = check.ok && standingPose('tabletennis', players[0].body);
+      const usable = (settings.input !== 'racket' || racketTracker.snapshot().ready) && check.ok && standingPose('tabletennis', players[0].body);
 
       const raised = players[0].present ? detectHandRaise(players[0].body) : null;
       if (raised && raised === raiseHand) {
@@ -167,21 +181,21 @@ function App() {
       setFraming({
         ok: usable,
         progress: Math.min(1, gate.goodMs / 900),
-        message: !check.ok
+        message: settings.input === 'racket' && !racketTracker.snapshot().ready ? racketTracker.snapshot().message : !check.ok
           ? check.message
           : !settings.hand
             ? 'Choose Left or Right hand — tap or raise your paddle hand'
-            : 'Looking good — starting match…',
+            : settings.input === 'racket' ? 'Racket ready · press Start Table Tennis' : 'Looking good — starting match…',
       });
 
-      if (gate.ready && settings.hand) {
+      if (gate.ready && settings.hand && settings.input !== 'racket') {
         startPlayRef.current();
       }
     };
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [screen.at, settings.hand]);
+  }, [screen.at, settings.hand, settings.input]);
 
   // Expose standard automated inspection hook on window.
   useEffect(() => {
@@ -189,6 +203,8 @@ function App() {
       const playSnapshot = (window as Window & { __tabletennis?: { snapshot: () => unknown } }).__tabletennis?.snapshot();
       return JSON.stringify({
         screen: screen.at,
+        input: settings.input,
+        racket: settings.input === 'racket' ? racketTracker.snapshot() : null,
         hand: settings.hand,
         stage,
         pace: settings.pace,
@@ -225,9 +241,17 @@ function App() {
               <p className="moon-eyebrow">YOUR NEXT RALLY STARTS HERE</p>
               <h1>TABLE TENNIS</h1>
               <p className="tt-lead">
-                Choose your paddle hand and step onto the court. Camera hand controls are ready; physical-racket detection is coming next.
+                Choose your paddle hand and step onto the court. Choose hand controls or try tracking the colored face of your real racket.
               </p>
 
+              <fieldset className="tt-input-picker">
+                <legend>Controller</legend>
+                <div className="seg">
+                  <button type="button" aria-pressed={settings.input === 'hand'} onClick={() => updateSettings({ input: 'hand' })}>Hand controls</button>
+                  <button type="button" aria-pressed={settings.input === 'racket'} disabled={sim} onClick={() => updateSettings({ input: 'racket' })}>Physical racket · experimental</button>
+                </div>
+                {settings.input === 'racket' && <p className="dim">Use a red, blue or brightly colored face. Show it to calibrate in camera setup. Black faces and edge-on swings need reacquisition. No marker or camera upload.</p>}
+              </fieldset>
               <fieldset className="tt-hand-picker">
                 <legend>Which hand holds your paddle?</legend>
                 <div className="tt-hand-grid">
@@ -238,7 +262,7 @@ function App() {
                     onClick={() => chooseHand('left')}
                   >
                     <strong>Left-handed</strong>
-                    <small>Left wrist controls paddle · left-side forehand</small>
+                    <small>{settings.input === 'racket' ? 'Racket in left hand · left-side forehand' : 'Left wrist controls paddle · left-side forehand'}</small>
                   </button>
                   <button
                     type="button"
@@ -247,7 +271,7 @@ function App() {
                     onClick={() => chooseHand('right')}
                   >
                     <strong>Right-handed</strong>
-                    <small>Right wrist controls paddle · right-side forehand</small>
+                    <small>{settings.input === 'racket' ? 'Racket in right hand · right-side forehand' : 'Right wrist controls paddle · right-side forehand'}</small>
                   </button>
                 </div>
                 {!settings.hand && (
@@ -263,7 +287,7 @@ function App() {
                 >
                   {settings.hand ? `Ready with ${settings.hand} hand ↗` : 'Open Camera & Pick Hand ↗'}
                 </button>
-                {sim && settings.hand && (
+                {sim && settings.hand && settings.input === 'hand' && (
                   <button type="button" onClick={startPlay}>
                     Play in Simulator
                   </button>
@@ -414,7 +438,7 @@ function App() {
 
           <div className="setup-workspace">
             <div className="setup-camera">
-              <CameraView game="tabletennis" n={1} guide />
+              {settings.input === 'racket' ? <RacketPreview video={video} target /> : <CameraView game="tabletennis" n={1} guide />}
               <span className="camera-label">
                 {sim ? 'SIMULATOR · synthetic pose' : 'LIVE CAMERA · stays on your device'}
               </span>
@@ -455,15 +479,22 @@ function App() {
                 </button>
               </div>
 
+              {settings.input === 'racket' && <section className="racket-calibration">
+                <h3>Show your racket face</h3>
+                <p>Hold the colored face flat toward the camera, inside the yellow oval, near your selected hand. Press Calibrate racket, then hold steady for the 3-second countdown.</p>
+                <button type="button" disabled={!settings.hand || racket.calibrating || !racket.active} onClick={() => racketTracker.calibrate()}>Calibrate racket</button>
+                <p role="status" aria-live="polite">{racket.message}</p>
+                {racket.profile && <small>Keep the colored face visible. Movement follows the racket center.</small>}
+              </section>}
               <button
                 type="button"
                 className="primary"
-                disabled={!settings.hand || (!framing.ok && !sim)}
+                disabled={!settings.hand || (!framing.ok && !sim) || (settings.input === 'racket' && !racket.ready)}
                 onClick={startPlay}
               >
                 Start Table Tennis
               </button>
-              {sim && settings.hand && (
+              {sim && settings.hand && settings.input === 'hand' && (
                 <button type="button" onClick={startPlay}>
                   Continue in simulator
                 </button>
@@ -476,8 +507,8 @@ function App() {
       {screen.at === 'play' && settings.hand && (
         <>
           <div className="player-inset">
-            <CameraView game="tabletennis" n={1} guide compact />
-            <span>You · {settings.hand === 'left' ? 'Left' : 'Right'} hand</span>
+            {settings.input === 'racket' ? <RacketPreview video={video} /> : <CameraView game="tabletennis" n={1} guide compact />}
+            <span>{settings.input === 'racket' ? `${racket.ready ? 'Racket' : 'Show face'} · ${settings.hand === 'left' ? 'Left' : 'Right'}` : `You · ${settings.hand === 'left' ? 'Left' : 'Right'} hand`}</span>
           </div>
           <div className="moon-game" data-game="tabletennis">
             <TableTennisPlay

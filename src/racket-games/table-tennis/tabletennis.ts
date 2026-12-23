@@ -1,3 +1,5 @@
+import { racketTracker } from './racket-tracker.ts';
+import { racketInput } from './racket-input.ts';
 // Table Tennis AR: baked stadium + corner live camera inset + responsive handed paddle.
 import { blip, hitSound, hitStop, music, round, sfx, whoosh, type Game, type PauseChange } from '../../kit.ts';
 import { effects, pace } from '../../pace.ts';
@@ -68,7 +70,7 @@ export default async function tableTennis({
 
   const paddle = tableTennisPaddle(scene, hand, activePaddleSkin());
   const stageEl = document.querySelector<HTMLElement>('.stage')!;
-  const ui = tableTennisHud(stageEl, stage, hand, onPauseToggle);
+  const ui = tableTennisHud(stageEl, stage, hand, onPauseToggle, settings.input === 'racket');
   const matchMode = mode === 'arcade' ? 'arcade' : mode === 'set' ? 'set' : settings.matchMode;
   const durationLimit = matchMode === 'set' ? 300 : 60;
   const state = newTableTennis({
@@ -81,6 +83,8 @@ export default async function tableTennis({
     targetPoints: 5,
   });
   const motion = tableTennisMotion();
+  const objectInput = racketInput();
+  const usesRacket = settings.input === 'racket';
   const armFilter = forearmSmoother();
   const anchor = sportAnchor();
   const recovery = tableTennisRecovery();
@@ -119,6 +123,7 @@ export default async function tableTennis({
     );
     paddle.reset();
     motion.reset();
+    objectInput.reset();
     armFilter.reset();
     anchor.reset();
     lastTossVy = 0;
@@ -228,6 +233,8 @@ export default async function tableTennis({
     time,
     stage,
     hand,
+    input: settings.input,
+    racket: usesRacket ? racketTracker.snapshot() : null,
     pace: settings.pace,
     circles: settings.circles,
     practice: practicing,
@@ -274,6 +281,7 @@ export default async function tableTennis({
     if (layoutChanging || layoutRebase) {
       if (!layoutChanging) layoutRebase = false;
       motion.reset();
+      objectInput.reset();
       armFilter.reset();
       anchor.reset();
       lastTossVy = 0;
@@ -283,12 +291,17 @@ export default async function tableTennis({
     // Transient tablet GC / HDMI hitches (>350ms) rebase velocity deltas without blinking or resetting the paddle rig.
     if (!manual && wall > 350) {
       motion.reset();
+      objectInput.reset();
       lastTossVy = 0;
       return;
     }
 
     const sample = readSample(now);
-    const read = motion.read(sample, hand, now);
+    const poseRead = motion.read(sample, hand, now);
+    const object = racketTracker.snapshot();
+    const objectRead = objectInput.read(object.observation, object.profile, object.ready && poseRead.valid, now);
+    const read = usesRacket ? { ...poseRead, valid: poseRead.valid && objectRead.valid, fresh: objectRead.fresh,
+      reason: !poseRead.valid ? poseRead.reason : objectRead.valid ? '' : 'Show your racket face' } : poseRead;
 
     if (!read.valid) {
       lostSince ??= now;
@@ -302,6 +315,7 @@ export default async function tableTennis({
         recovery.start(now);
         paddle.reset();
         motion.reset();
+        objectInput.reset();
         armFilter.reset();
         lastTossVy = 0;
       }
@@ -316,6 +330,7 @@ export default async function tableTennis({
         lostSince = null;
         paddle.reset();
         motion.reset();
+        objectInput.reset();
         armFilter.reset();
         lastTossVy = 0;
       }
@@ -341,6 +356,12 @@ export default async function tableTennis({
       return;
     }
 
+    if (usesRacket && !read.valid) {
+      paddle.reset();
+      paddle.update(dt, false, motionFx);
+      ui.update(state, 0, time, { paused: false, recovering: true, recoveryReason, practiceLeft: practicing ? Math.max(0, 12 - practiceTime) : null });
+      return;
+    }
     let t: number | null;
     if (practicing) {
       if (read.valid) practiceTime += dt;
@@ -358,11 +379,11 @@ export default async function tableTennis({
     if (t === null) return;
     time = t;
 
-    if (read.valid) anchor.observe(sample.hand, dt, practicing || t < 0);
-    const anchoredHand = read.valid ? anchor.apply(sample.hand.x, sample.hand.y) : undefined;
+    if (read.valid && !usesRacket) anchor.observe(sample.hand, dt, practicing || t < 0);
+    const anchoredHand = usesRacket ? { x: objectRead.hand.x, y: objectRead.hand.y } : read.valid ? anchor.apply(sample.hand.x, sample.hand.y) : undefined;
     const rawForearm = read.valid ? forearmPoseMetrics(sample.body, hand, sample.aspect) : { forearmAngle: 0, extension: 0 };
     const forearm = armFilter.update(rawForearm, dt);
-    const pState = paddle.update(dt, read.valid, motionFx, forearm, !practicing && state.powerReady, anchoredHand, read.fresh);
+    const pState = paddle.update(dt, read.valid, motionFx, forearm, !practicing && state.powerReady, anchoredHand, read.fresh, usesRacket ? objectRead.hand : undefined);
     if (pState.on && pState.speed > 7.5 && whooshArmed) {
       whooshArmed = false;
       whoosh(Math.min(1, pState.speed / 16));
@@ -501,6 +522,7 @@ export default async function tableTennis({
       manual = change.paused;
       lastWall = performance.now();
       motion.reset();
+      objectInput.reset();
       armFilter.reset();
       if (!change.paused && time < 0) anchor.reset();
       lastTossVy = 0;
