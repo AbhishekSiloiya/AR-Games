@@ -173,6 +173,8 @@ export async function createCastActor(
   const scale = opts.scale ?? 1.25;
   holder.setLocalPosition(cx, cy, cz);
   holder.setLocalScale(scale, scale, scale);
+  // Normalize soles precisely onto the floor contact shadow (y = 0 within ±0.01m).
+  if (profile.groundOffsetY !== 0) model.setLocalPosition(0, profile.groundOffsetY, 0);
   holder.addChild(model);
 
   const bm = profile.boneMap;

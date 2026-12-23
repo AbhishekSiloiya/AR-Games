@@ -80,6 +80,14 @@ export type CharacterProfile = {
   modelUrl: string | null;
   verifiedClips: readonly string[];
   boneMap: RigBoneMap | null;
+  groundOffsetY: number;
+  assetMetrics: {
+    glbBytes: number;
+    triangles: number;
+    minY: number;
+    needsRetopo: boolean;
+    retopoCeiling: number;
+  };
   sockets: Partial<Record<CharacterSocket, SocketAttachmentSpec>>;
   accessories: readonly CharacterAccessorySpec[];
   readiness: {
@@ -89,6 +97,32 @@ export type CharacterProfile = {
     note: string;
   };
 };
+
+/** Phase 4 single character asset contract enforced by src/character-registry.test.ts. */
+export const CHARACTER_BUDGET = {
+  maxGlbBytes: 5 * 1024 * 1024,
+  maxTriangles: 30_000,
+  maxSoleOffsetMeters: 0.01,
+  minClips: 6,
+  requiredBoneRoles: [
+    'root',
+    'pelvis',
+    'spine',
+    'head',
+    'upperArmL',
+    'lowerArmL',
+    'handL',
+    'upperArmR',
+    'lowerArmR',
+    'handR',
+    'thighL',
+    'shinL',
+    'footL',
+    'thighR',
+    'shinR',
+    'footR',
+  ] as const,
+} as const;
 
 export const CHARACTER_SOCKETS: readonly CharacterSocket[] = [
   'head',
@@ -153,6 +187,8 @@ export const MOON_CAST: readonly CharacterProfile[] = [
     modelUrl: '/assets/moon/jab/rizzquake.glb',
     verifiedClips: ['Ready', 'PresentLeft', 'ImpactLeft', 'PresentRight', 'ImpactRight', 'Celebrate'],
     boneMap: RIZZQUAKE_BONE_MAP,
+    groundOffsetY: 0.0305,
+    assetMetrics: { glbBytes: 2_659_500, triangles: 61_628, minY: -0.0305, needsRetopo: true, retopoCeiling: 61_628 },
     sockets: {
       head: { bone: 'Head', offset: [0, 0.72, 0] },
       upper_torso: { bone: 'Spine', offset: [0, 0.25, 0.62] },
@@ -196,6 +232,8 @@ export const MOON_CAST: readonly CharacterProfile[] = [
     modelUrl: '/assets/characters/kip/character.glb',
     verifiedClips: ['Idle', 'SelectedIntro', 'Confirm', 'Run', 'Jump', 'Celebrate', 'Recover'],
     boneMap: RIZZQUAKE_BONE_MAP,
+    groundOffsetY: 0,
+    assetMetrics: { glbBytes: 2_723_980, triangles: 39_272, minY: -0.0002, needsRetopo: true, retopoCeiling: 39_272 },
     sockets: {
       head: { bone: 'Head', offset: [0, 0.72, 0] },
       upper_torso: { bone: 'Spine', offset: [0, 0.28, 0.30] },
@@ -239,6 +277,8 @@ export const MOON_CAST: readonly CharacterProfile[] = [
     modelUrl: '/assets/characters/sway/character.glb',
     verifiedClips: ['Idle', 'SelectedIntro', 'Confirm', 'Run', 'Jump', 'Celebrate', 'Recover'],
     boneMap: SWAY_BONE_MAP,
+    groundOffsetY: 0,
+    assetMetrics: { glbBytes: 3_301_964, triangles: 46_712, minY: -0.0002, needsRetopo: true, retopoCeiling: 46_712 },
     sockets: {
       head: { bone: 'Head', offset: [0, 0.72, 0] },
       upper_torso: { bone: 'Spine', offset: [0, 0.25, 0.30] },

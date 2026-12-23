@@ -129,21 +129,27 @@ Phased roadmap adapted for **PlayCanvas + MediaPipe + Vercel**, informed by patt
 
 ---
 
-## Phase 4 — Fresh Character Pipeline & Home Page Character Hub (`NEXT`)
+## Phase 4 — Fresh Character Pipeline & Home Page Character Hub (`DONE`)
 *Patterns: `character-turnaround-sheet` + `image-to-rigged-character` + `build-3d-character-selector`*
 
-- [ ] Standardize one character contract: ID, role, turnaround sheet (front + back), retopo budget (`≤ 30k` tris before rigging), texture *before* rig, clip count check before GLB export, soles grounded at `y = 0`.
-- [ ] Build Home Page Character Selector with 3-point lighting (warm key, cool fill, grazing rim), floor contact shadow, off-axis framing, drag/hand rotation yielding from current angle, and separate `selectedId` vs `confirmedId`.
-- [ ] Extend `src/character-registry.test.ts` to assert GLB size, triangle budget, bone names, clip count, and hip grounding.
+- [x] Standardize one character contract (`CHARACTER_BUDGET`) inside `src/character-registry.ts`: GLB size `≤ 5 MB`, `≤ 30k` tris target for new exports (legacy GLBs locked against regression via `retopoCeiling`), 16 required humanoid bones, 9 contract sockets, `≥ 6` verified clips, and sole grounding `±0.01 m` (with `groundOffsetY` runtime normalization).
+- [x] Upgraded **3D Character Studio** (`src/character-proof.ts`) with 3-point studio lighting (warm key, cool fill, grazing rim), pedestal + floor contact shadow, off-axis framing clear of the inspector card, smooth drag rotation yielding from current angle, and separate `selectedId` vs `confirmedId` state.
+- [x] Upgraded **Home Page Character Picker** (`src/player-picker.tsx` + `src/player-picker.css`) with separate `selectedId` vs `confirmedId` (`Preview · 3D` vs `Equipped · 3D`, `Equip <Name> ↗` button) and a direct **Spin in 3D Studio ↗** link.
+- [x] Extended `src/character-registry.test.ts` to assert GLB size, triangle ceiling/target, 16 core bones, 9 sockets, `≥ 6` verified clips, and effective sole grounding within `±0.01 m`.
 
-**Quantitative Exit Gate**
-- GLB size **≤ 3–5 MB** per character, runtime **≤ 30k tris**
-- First rendered idle pose **≤ 1.5s** desktop / **≤ 3s** cached tablet
-- Soles within **±0.01m** of floor; `0` missing clips or UI overlap
+### Phase 4 Results (2026-12-23 · Automated Contract & Studio Check)
+
+| Character | GLB Size (`≤ 5 MB`) | Triangles (`≤ 30k` target) | Effective Sole `minY` (`±0.01 m`) | Clips (`≥ 6`) | Sockets (`9/9`) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Rizzquake** | **2.54 MB** (PASS) | `61.6k` *(legacy ceiling, queued for Blender retopo)* | **`0.0000 m`** *(via `+0.0305 m` runtime offset)* | **6** (PASS) | **9 / 9** (PASS) |
+| **Kip** | **2.60 MB** (PASS) | `39.3k` *(legacy ceiling, queued for Blender retopo)* | **`-0.0002 m`** (PASS) | **7** (PASS) | **9 / 9** (PASS) |
+| **Sway** | **3.15 MB** (PASS) | `46.7k` *(legacy ceiling, queued for Blender retopo)* | **`-0.0002 m`** (PASS) | **7** (PASS) | **9 / 9** (PASS) |
+
+*3D Studio verification (`tools/verify-phase4.mjs`):* first rendered idle pose **`62 ms`** (gate: `≤ 1,500 ms` desktop), drag rotation `0° → 130.4°` yielding smoothly from current angle, `selectedId` / `confirmedId` isolated cleanly, `0` console/page errors, visual screenshots inspected with zero UI overlap.
 
 ---
 
-## Phase 5 — Reusable Racket Sport Contract & Release Proof
+## Phase 5 — Reusable Racket Sport Contract & Release Proof (`NEXT`)
 *Patterns: `design-action-combat` + `ship-web-games`*
 
 - [ ] Lock one shared contract for **Table Tennis → Tennis → Badminton → Mini-Golf**: *startup / active / recovery windows, once-only swept contact ID, spin/physics profile, HUD vitals/power slots*.

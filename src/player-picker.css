@@ -21,6 +21,8 @@
 .moon-power-card {margin-top:8px;padding-top:8px;border-top:1px solid rgba(19,29,34,.12);}
 .moon-power-card strong {display:block;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:#125d62;}
 .moon-power-card small {display:block;font-size:11px;line-height:1.35;margin-top:2px;color:#394a4f;}
+.moon-studio-link {display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:11px;font-weight:700;color:#125d62;text-decoration:none;padding:4px 8px;border-radius:6px;background:rgba(18,93,98,.08);}
+.moon-studio-link:hover {background:rgba(18,93,98,.16);}
 .moon-tour-nav {display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:11px;font-weight:700;}
 .moon-identity-options label {font-size:15px;font-weight:600;display:block;margin-bottom:8px;}
 .moon-identity-options label small {font-size:11px;font-weight:400;color:var(--moon-secondary);margin-left:8px;}

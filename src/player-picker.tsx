@@ -7,7 +7,11 @@ import './player-picker.css';
 export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;current:string;slot:number;onSave:(db:Db)=>void;onSwitch:(index:number)=>void;onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [nickname,setNickname]=useState(current.startsWith('Player ')||current==='Guest'?'':current);
-  const [avatar,setAvatar]=useState<string>(crewOf(db.avatars?.[current]).id);
+  const confirmedId=crewOf(db.avatars?.[current]).id;
+  const [selectedId,setSelectedId]=useState<string>(confirmedId);
+  const avatar=selectedId;
+  const setAvatar=setSelectedId;
+  const isChanged=selectedId!==confirmedId;
   const [tourIndex,setTourIndex]=useState<number|null>(null);
   const [error,setError]=useState('');
   const reducedMotion=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -50,7 +54,7 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
           <figcaption>
             <div className="moon-cast-status-row">
               <b>{selectedCrew.name}</b>
-              {selectedCast&&<span className="moon-ready-pill" data-ready={String(selectedCast.readiness.modelReady)}>{selectedCast.readiness.modelReady?'3D Rig Ready':'Concept · Rig Queued'}</span>}
+              {selectedCast&&<span className="moon-ready-pill" data-ready={String(selectedCast.readiness.modelReady)}>{selectedCast.id===confirmedId?'Equipped · 3D':'Preview · 3D'}</span>}
             </div>
             <span>{selectedCrew.tag}</span>
             {selectedCast&&<>
@@ -59,6 +63,7 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
                 <strong>Style power · {selectedCast.power.name}</strong>
                 <small>{tourIndex!==null?selectedCast.openingBeat:selectedCast.power.detail}</small>
               </div>
+              <a className="moon-studio-link" href={`/tools/character-proof.html?character=${selectedCast.id}`} target="_blank" rel="noreferrer">Spin {selectedCast.name} in 3D Studio ↗</a>
               {tourIndex!==null&&<div className="moon-tour-nav"><span>{tourIndex+1} / {MOON_CAST.length}</span>{tourIndex+1<MOON_CAST.length&&<button type="button" className="ghost" onClick={()=>setTourIndex(tourIndex+1)}>Next →</button>}</div>}
             </>}
           </figcaption>
@@ -79,7 +84,7 @@ export function PlayerPicker({db,current,slot,onSave,onSwitch,onClose}:{db:Db;cu
         </div>
       </div>
       {error&&<p className="error" role="alert">{error}</p>}
-      <footer><div><span>Already in the crew?</span><div className="moon-existing-players">{db.profiles.filter(p=>p!==current).map(p=><button type="button" key={p} onClick={()=>{onSwitch(db.profiles.indexOf(p));onClose();}}><img src={crewOf(db.avatars?.[p]).art} alt="" />{p}</button>)}</div></div><button type="submit" className="primary">Let’s play ↗</button></footer>
+      <footer><div><span>Already in the crew?</span><div className="moon-existing-players">{db.profiles.filter(p=>p!==current).map(p=><button type="button" key={p} onClick={()=>{onSwitch(db.profiles.indexOf(p));onClose();}}><img src={crewOf(db.avatars?.[p]).art} alt="" />{p}</button>)}</div></div><button type="submit" className="primary">{isChanged?`Equip ${selectedCrew.name} ↗`:'Let’s play ↗'}</button></footer>
     </form>
   </dialog>;
 }
