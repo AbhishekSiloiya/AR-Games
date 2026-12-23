@@ -54,6 +54,8 @@ function App() {
 
   useEffect(() => {
     void TableTennisPlay.warm();
+    // Simulator readiness skips camera setup, but still needs the input listeners.
+    if (sim && video.current) void startPose(video.current);
   }, []);
 
   const shell = useMemo(

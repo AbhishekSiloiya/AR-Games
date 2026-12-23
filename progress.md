@@ -299,3 +299,5 @@ Fresh verification: full check/build pass with curated reachability fix; focused
 - Separate catalog/build output dist-racket-games. Original game files and MOON build entry preserved.
 - User supplied MengTo/Skills agent-skills/game-development. Read directory README plus test-playable-web-games, ship-web-games and build-game-audio-feedback; mapped relevant lessons in docs/racket-games/GUIDELINES.md.
 - Physical-racket detection is planned, not implemented. Current prototype uses camera hand tracking; other three games are planned.
+- V2 browser suite passes both hands, serve/rally, compact recovery, 640x360 layout, First-to-5 result/unlocks, Stage 2 and persistence. Screenshots inspected. Existing and copied rules/type/build checks pass.
+- Public smoke caught inherited simulator listeners not initialized because sim skips camera setup. Fixed V2 mount initialization, verified actual mouse-to-paddle movement and pause locally; legacy source unchanged. Public release record lives in docs/racket-games/RELEASE.md.

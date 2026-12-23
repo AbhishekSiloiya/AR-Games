@@ -24,3 +24,9 @@ This is a new independent site. Roll back later changes to this foundation relea
 
 AR Games / Racket Games: https://drive.google.com/drive/folders/1lRX_mt6u6cKa2ti9pBXsrI3UG29KgnAe
 Contains guidelines, plan, catalog, physical-racket roadmap and per-game folders. Code remains authoritative in Git; the source ZIP is a point-in-time snapshot, not an independently maintained checkout.
+
+## Publication
+
+Initial source `37112f6` reached Vercel READY at `dpl_H7keZAnD6zA2VTcvoXZGeRbG7kS7` with public alias https://air-racket-games.vercel.app . The unauthenticated smoke check loaded the catalog, game lobby and all scene assets, then caught an inherited standalone simulator initialization omission. V2 now calls the shared simulator initializer on mount in `?sim`; the legacy prototype stays unchanged. Local mouse movement and pause smoke then passed. The corrected deployment and public smoke result are recorded in the follow-up publication note.
+
+Reusable smoke command: `RACKET_GAMES_URL=https://air-racket-games.vercel.app node tools/test-racket-games-smoke.mjs`. It loads the catalog without authentication, follows the game link, starts the simulator, verifies paddle movement, pauses and checks browser errors. Default target is a local preview at port 4190. This does not validate real camera inference or physical-racket recognition.
