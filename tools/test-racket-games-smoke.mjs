@@ -7,7 +7,7 @@ const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 let chromium;
 let executablePath = process.env.CHROMIUM_EXECUTABLE_PATH;
 try {
-  ({ chromium } = await import('playwright'));
+  ({ chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ?? 'playwright'));
 } catch (error) {
   if (error.code !== 'ERR_MODULE_NOT_FOUND' || !existsSync(macPlaywright)) throw error;
   ({ chromium } = await import(macPlaywright));

@@ -28,20 +28,18 @@ jobs:
         run: npm run check:racket-games
       - name: Build Racket Games
         run: npm run build:racket-games
-      - name: Install Chromium for the smoke test
-        run: |
-          npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
+      - name: Install the browser test driver
+        timeout-minutes: 2
+        run: npm install --prefix "$RUNNER_TEMP/racket-smoke" --no-package-lock --no-audit --no-fund --fetch-retries=1 playwright-core@1.56.1
       - name: Smoke test the built site
         run: |
           ./node_modules/.bin/vite preview --outDir dist-racket-games --host 127.0.0.1 --port 4190 --strictPort &
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4190/ -o /dev/null
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          export PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/racket-smoke/node_modules/playwright-core/index.mjs"
           node tools/test-racket-games-smoke.mjs
-      - name: Record the source revision
-        if: github.event_name == 'push'
-        run: printf '%s\n' "$GITHUB_SHA" > dist-racket-games/commit.txt
       - name: Save the verified build
         if: github.event_name == 'push'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
