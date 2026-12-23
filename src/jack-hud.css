@@ -165,3 +165,34 @@
   .jack-hud[data-players='2'] .jack-loadout{grid-template-columns:1fr;gap:3px}
 }
 @media(prefers-reduced-motion:reduce){.jack-crt{display:none}}
+
+/* Narrow portrait phones (e.g. 375x812 where the 16:9 stage is ~375x211): single-row compact HUD keeping the Mech clear! */
+@media(max-width:520px){
+  .jack-hud{padding:6px 8px}
+  .jack-top-left{flex-direction:row;align-items:center;gap:5px}
+  .jack-identity,.jack-status{padding:3px 6px;border-radius:7px;border-width:1px}
+  .jack-identity strong{font-size:10px}
+  .jack-score{font-size:10px;margin-top:0}
+  .jack-score small{display:none}
+  .jack-lives-bar{padding:3px 5px;gap:3px;border-radius:7px;border-width:1px}
+  .jack-lives-label{display:none}
+  .jack-heart{width:12px;height:12px}
+  .jack-status>span{display:none}
+  .jack-wave{font-size:8px}
+  .jack-time{font-size:12px}
+  .jack-attack-clock{font-size:7px;padding:1px 4px}
+  .jack-toast-stack{top:34px;max-width:60vw}
+  .jack-cue{padding:2px 8px;border-width:1px}
+  .jack-cue b{font-size:9px}
+  .jack-hud footer{bottom:4px;left:6px;right:6px}
+  .jack-seat{flex-direction:row;align-items:center;gap:4px;width:auto}
+  .jack-energy{padding:3px 6px;gap:4px 6px;border-radius:7px;border-width:1px}
+  .jack-energy>span{font-size:7px}
+  .jack-energy-pct{font-size:9px}
+  .jack-energy>progress{width:42px;height:6px}
+  .jack-loadout{display:flex;gap:4px;align-items:center}
+  .jack-rapid{padding:3px 6px;border-radius:7px;border-width:1px;font-size:7px}
+  .jack-power{padding:3px 6px;border-radius:7px;border-width:1px;gap:2px 4px}
+  .jack-power>span{font-size:7px}
+  .jack-power>progress{height:4px}
+}

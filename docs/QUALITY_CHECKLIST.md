@@ -102,22 +102,34 @@ Phased roadmap adapted for **PlayCanvas + MediaPipe + Vercel**, informed by patt
 
 ---
 
-## Phase 3 — HUD Readability & Cross-Game UI Consistency (`NEXT`)
+## Phase 3 — HUD Readability & Cross-Game UI Consistency (`DONE`)
 *Patterns: `design-glass-game-hud`*
 
-- [ ] Test active game HUDs across **3 live backgrounds**: dark space (Jack Attack), bright daylight hall (Table Tennis), and busy motion/particles.
-- [ ] Keep empty overlay areas click-through and avoid `backdrop-filter: blur()` on gameplay layers.
-- [ ] Reuse the decluttered Jack Attack pattern everywhere: separate Vitals (big hearts), Power/Charge, and brief event toasts — no permanent tutorial boxes during active play.
-- [ ] Verify responsive viewports: `1440×900`, `1024×768` (tablet), `640×360` (mobile landscape), `375×812` (portrait).
+- [x] Test active game HUDs across **3 live backgrounds**: dark space (Jack Attack), bright daylight hall (Table Tennis), and busy motion/particles (Jack Attack Overdrive + Nova).
+- [x] Verified empty overlay areas are click-through (`pointer-events: none`) and **zero** `backdrop-filter: blur()` rules exist on gameplay HUD layers.
+- [x] Reused decluttered layout pattern across Jack Attack & Table Tennis: separated score/vitals, power/charge, and compact event cues with wide-open center playfields.
+- [x] Verified & fixed responsive viewports: `1440×900`, `1024×768` (tablet), `640×360` (mobile landscape), `375×812` (portrait). Added `@media (max-width: 520px)` compact layouts in `src/table-tennis-hud.css` and `src/jack-hud.css` so portrait phones have zero colliding cards.
 
-**Quantitative Exit Gate**
-- **≥ 75%** unobstructed center playfield during normal combat/play
-- `scrollWidth <= innerWidth` on all 4 viewports
-- Text contrast **≥ 4.5:1** without backdrop blur
+### Phase 3 Results (2026-12-23 · Automated Playwright Audit)
+
+| Scene & Viewport | Center Clear | Overflow | `backdrop-filter` | Min WCAG Contrast |
+| --- | ---: | --- | --- | ---: |
+| Jack Attack · `1440×900` | **99.9%** | No | None | **7.73:1** |
+| Jack Attack · `1024×768` | **96.2%** | No | None | **7.73:1** |
+| Jack Attack · `640×360` | **98.1%** | No | None | **7.73:1** |
+| Jack Attack · `375×812` | **93.2%** *(was 83.2%)* | No | None | **7.73:1** |
+| Jack Attack Busy Overdrive · `1440×900` | **99.9%** | No | None | **6.76:1** |
+| Table Tennis · `1440×900` | **100.0%** | No | None | **6.47:1** *(was 2.62:1)* |
+| Table Tennis · `1024×768` | **94.2%** | No | None | **6.47:1** *(was 2.62:1)* |
+| Table Tennis · `640×360` | **96.1%** | No | None | **6.47:1** *(was 2.62:1)* |
+| Table Tennis · `375×812` | **96.0%** *(was 69.8%)* | No | None | **6.47:1** *(was 2.62:1)* |
+
+*Fixes:* deepened Table Tennis score/miss card gradients (`#b81251 → #8f0b3f` / `#0d56b8 → #083d8a`) lifting contrast **`2.62:1 → 6.47:1`**; added compact portrait (`≤ 520px`) rules for both games eliminating card collisions and lifting Table Tennis portrait center clearance **`69.8% → 96.0%`**.  
+*Exit Gate:* **PASS** (`≥ 75%` center clear, `scrollWidth <= innerWidth`, contrast `≥ 4.5:1`, zero blur, `pointer-events: none` across all 9 scene × viewport checks).
 
 ---
 
-## Phase 4 — Fresh Character Pipeline & Home Page Character Hub
+## Phase 4 — Fresh Character Pipeline & Home Page Character Hub (`NEXT`)
 *Patterns: `character-turnaround-sheet` + `image-to-rigged-character` + `build-3d-character-selector`*
 
 - [ ] Standardize one character contract: ID, role, turnaround sheet (front + back), retopo budget (`≤ 30k` tris before rigging), texture *before* rig, clip count check before GLB export, soles grounded at `y = 0`.

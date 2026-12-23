@@ -74,13 +74,13 @@
   padding: 8px 16px 10px;
   border-radius: 10px;
   border: 3px solid var(--tt-ink);
-  background: linear-gradient(180deg, #ff6f9c 0 54%, #ea3a72 54% 100%);
+  background: linear-gradient(180deg, #b81251 0 54%, #8f0b3f 54% 100%);
   box-shadow: 0 5px 0 var(--tt-ink);
   transform: skewX(-6deg);
 }
 
 .tt-hud[data-hand='left'] .tt-score {
-  background: linear-gradient(180deg, #3fb0ff 0 54%, #1f84ea 54% 100%);
+  background: linear-gradient(180deg, #0d56b8 0 54%, #083d8a 54% 100%);
 }
 
 .tt-score small {
@@ -165,7 +165,7 @@
 
 .tt-hud[data-phase='miss'] .tt-cue,
 .tt-hud[data-phase='early'] .tt-cue {
-  background: linear-gradient(180deg, #ff7b9b 0 54%, #e83e6d 54% 100%);
+  background: linear-gradient(180deg, #b81251 0 54%, #8f0b3f 54% 100%);
   color: #fff;
 }
 
@@ -377,5 +377,74 @@
   .tt-score {
     top: 20%;
     padding: 5px 10px 7px;
+  }
+}
+
+/* Narrow portrait phones (e.g. 375x812 where the 16:9 stage is ~375x211): zero card collisions & wide-open table! */
+@media (max-width: 520px) {
+  .tt-brand {
+    display: none;
+  }
+  .tt-score {
+    left: 2%;
+    top: 3%;
+    min-width: 0;
+    padding: 3px 8px 4px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--tt-ink);
+  }
+  .tt-score small {
+    font-size: 7px;
+    letter-spacing: 0.08em;
+  }
+  .tt-score b {
+    font-size: 18px;
+    -webkit-text-stroke: 1.5px var(--tt-ink);
+    text-shadow: 0 1px 0 var(--tt-ink);
+  }
+  .tt-rally {
+    display: none;
+  }
+  .tt-tools {
+    top: 3%;
+    right: 2%;
+    gap: 4px;
+  }
+  .tt-clock {
+    padding: 3px 7px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--tt-ink);
+    font-size: 11px;
+  }
+  .tt-tools button {
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--tt-ink);
+    font-size: 12px;
+  }
+  .tt-cue {
+    top: auto;
+    bottom: 3%;
+    min-width: 0;
+    padding: 2px 10px 3px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--tt-ink);
+  }
+  .tt-cue small,
+  .tt-cue > span {
+    display: none;
+  }
+  .tt-cue strong {
+    font-size: 13px;
+  }
+  .tt-streak {
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .tt-streak i {
+    width: 14px;
+    height: 4px;
   }
 }
