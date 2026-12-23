@@ -1,0 +1,52 @@
+name: Racket Games build
+
+on:
+  push:
+    branches: [release/racket-games]
+  pull_request:
+    branches: [release/racket-games]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check Racket Games
+        run: npm run check:racket-games
+      - name: Build Racket Games
+        run: npm run build:racket-games
+      - name: Install Chromium for the smoke test
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Smoke test the built site
+        run: |
+          ./node_modules/.bin/vite preview --outDir dist-racket-games --host 127.0.0.1 --port 4190 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4190/ -o /dev/null
+          node tools/test-racket-games-smoke.mjs
+      - name: Record the source revision
+        if: github.event_name == 'push'
+        run: printf '%s\n' "$GITHUB_SHA" > dist-racket-games/commit.txt
+      - name: Save the verified build
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: air-racket-games-${{ github.sha }}
+          path: dist-racket-games/
+          if-no-files-found: error
+          retention-days: 30
