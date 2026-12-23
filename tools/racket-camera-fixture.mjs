@@ -7,7 +7,7 @@ export const installStubs = async (page) => {
 
     const fx = {
       present: true,
-      racket: { visible: true, x: .5, y: .45, color: '#dc2332' },
+      racket: { visible: true, x: .5, y: .45, color: '#dc2332', rx: 60, ry: 72 },
       left: { x: -0.45, y: 0, seen: true, raised: false },
       right: { x: 0.45, y: 0, seen: true, raised: false },
     };
@@ -71,7 +71,7 @@ export const installStubs = async (page) => {
       }
       if (fx.racket.visible) {
         ctx.fillStyle = fx.racket.color;
-        ctx.beginPath(); ctx.ellipse(fx.racket.x * 1280, fx.racket.y * 720, 60, 72, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(fx.racket.x * 1280, fx.racket.y * 720, fx.racket.rx, fx.racket.ry, 0, 0, Math.PI * 2); ctx.fill();
       }
     };
     drawFrame();

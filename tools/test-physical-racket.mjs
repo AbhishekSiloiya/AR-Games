@@ -3,9 +3,20 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { installStubs, installPoseFixture } from './racket-camera-fixture.mjs';
 const { chromium } = await import(process.env.AR_PLAYWRIGHT_MODULE || '/opt/homebrew/lib/node_modules/@playwright/mcp/node_modules/playwright/index.mjs');
-const OUT = 'output/playwright/physical-racket';fs.mkdirSync(OUT,{recursive:true});
-const server = spawn('npx',['vite','preview','--outDir','dist-racket-games','--host','127.0.0.1','--port','4193','--strictPort'],{stdio:['ignore','pipe','pipe']});
-await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('preview timeout')),15000);server.stdout.on('data',d=>{if(String(d).includes('4193')){clearTimeout(timer);resolve()}});server.stderr.on('data',d=>{if(String(d).includes('Error'))reject(Error(String(d)))})});
+const publicUrl = process.env.RACKET_GAMES_URL;
+const baseUrl = publicUrl || 'http://127.0.0.1:4193';
+const OUT = publicUrl ? 'output/playwright/physical-racket-public' : 'output/playwright/physical-racket';
+fs.mkdirSync(OUT, { recursive: true });
+const server = publicUrl ? null : spawn('npx', ['vite', 'preview', '--outDir', 'dist-racket-games', '--host', '127.0.0.1', '--port', '4193', '--strictPort'], { stdio: ['ignore','pipe','pipe'] });
+if (server) await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(Error('preview timeout')), 15000);
+  server.stdout.on('data', data => {
+    if (String(data).includes('4193')) { clearTimeout(timer); resolve(); }
+  });
+  server.stderr.on('data', data => {
+    if (String(data).includes('Error')) reject(Error(String(data)));
+  });
+});
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 const errors=[];
 let page;
@@ -13,7 +24,7 @@ try {
  page=await browser.newPage({viewport:{width:1280,height:720},permissions:['camera']});
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
  await installStubs(page);
- await page.goto('http://127.0.0.1:4193/racket-games/table-tennis.html');
+ await page.goto(new URL('/racket-games/table-tennis.html', baseUrl).href);
  await page.getByRole('button',{name:'Physical racket · experimental'}).click();
  await page.locator('button[data-hand="right"]').click();
  await page.getByLabel(/Practice warm-up first/).uncheck();
@@ -22,17 +33,28 @@ try {
  // Negative case: no colored face cannot calibrate or enter play.
  await page.evaluate(()=>{window.__ttFixture.racket.visible=false});await page.waitForTimeout(150);
  await page.getByRole('button',{name:'Calibrate racket',exact:true}).click();
- await page.locator('.racket-calibration').getByText(/Face not clear/).waitFor();
+ await page.locator('.racket-calibration').getByText(/Cover the center/).waitFor();
+ await page.waitForFunction(() => !document.querySelector('.racket-calibration button').disabled);
  assert.equal(await page.getByRole('button',{name:'Start Table Tennis',exact:true}).isDisabled(),true);
- await page.evaluate(()=>{window.__ttFixture.racket.visible=true});await page.waitForTimeout(150);
+ // Laptop framing from the report: large, slightly off-center blade and wrist below the handle.
+ await page.evaluate(() => {
+   const { racket, right, left } = window.__ttFixture;
+   Object.assign(racket, { visible: true, x: .475, y: .455, rx: 100, ry: 108, color: '#f64e36' });
+   Object.assign(right, { x: .48, y: -1.35, seen: false });
+   left.seen = false;
+ });
  await page.getByRole('button',{name:'Calibrate racket',exact:true}).click();
+ await page.locator('.racket-calibration').getByText(/Keep your selected wrist/).waitFor();
+ // Bring the gripping hand into view within the same attempt. The off hand is out of frame.
+ await page.evaluate(() => { window.__ttFixture.right.seen = true; });
  await page.getByText('Racket locked · ready to play',{exact:true}).waitFor({timeout:10000});
  await page.screenshot({path:`${OUT}/01-calibration.png`});
  await page.getByRole('button',{name:'Start Table Tennis',exact:true}).click();await page.locator('.tt-hud').waitFor();
+ await page.evaluate(() => { window.__ttFixture.left.seen = true; });
  await page.waitForFunction(()=>window.__tabletennis?.snapshot().paddle.on===true);
  const before=await page.evaluate(()=>window.__tabletennis.snapshot().paddle.x);
  // Real pixel worker, static wrist: physical face movement must move the paddle.
- await page.evaluate(()=>{window.__ttFixture.racket.x=.445});
+ await page.evaluate(()=>{window.__ttFixture.racket.x=.415});
  await page.waitForFunction(x=>window.__tabletennis.snapshot().paddle.x>x+.35,before);
  const after=await page.evaluate(()=>window.__tabletennis.snapshot());
  assert.equal(after.input,'racket');assert.ok(after.racket.ready);
@@ -97,4 +119,4 @@ try {
  assert.deepEqual(errors,[]);
  console.log('PASS physical racket: real camera-pixel worker calibration, object-driven paddle, absence/freeze/no fallback, recovery, both hands, landscape, cleanup and persistence.');
 } catch(error){if(page){await page.screenshot({path:`${OUT}/failure.png`});console.error(await page.locator('body').innerText());console.error(await page.evaluate(()=>window.render_game_to_text?.()));}console.error(errors);throw error;}
-finally{await browser.close();server.kill('SIGTERM')}
+finally{await browser.close();server?.kill('SIGTERM')}

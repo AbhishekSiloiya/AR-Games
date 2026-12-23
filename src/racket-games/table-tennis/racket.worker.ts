@@ -8,9 +8,14 @@ self.onmessage = (event: MessageEvent<{ bitmap: ImageBitmap; sequence: number; c
     ctx.drawImage(bitmap, 0, 0, 320, 180);
     const image = ctx.getImageData(0, 0, 320, 180);
     const frame = { pixels: image.data, width: 320, height: 180 };
-    if (calibrate) profile = calibrateRacket(frame, wrist, shoulderSpan);
-    const candidate = profile ? findRacket(frame, profile.hue, wrist, profile) : null;
-    self.postMessage({ sequence, capturedAt, profile, candidate, calibrated: calibrate });
+    if (calibrate) {
+      const result = calibrateRacket(frame, wrist, shoulderSpan);
+      profile = result.profile;
+      self.postMessage({ sequence, capturedAt, ...result, calibrated: true });
+    } else {
+      const candidate = profile ? findRacket(frame, profile.hue, wrist, profile) : null;
+      self.postMessage({ sequence, capturedAt, profile, candidate, calibrated: false });
+    }
   } catch (error) {
     self.postMessage({ sequence, capturedAt, error: String(error) });
   } finally { bitmap.close(); }

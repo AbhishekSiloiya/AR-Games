@@ -8,10 +8,10 @@ import { createRoot } from 'react-dom/client';
 import { loadAudio, setAudioPaused } from '../../audio.ts';
 import { assessPose, quickReadiness, standingPose, type QuickReadiness } from '../../calibration.ts';
 import { toggleFullscreen } from '../../fullscreen.ts';
-import { players, sim, startPose } from '../../pose.ts';
+import { players, poseSamples, sim, startPose } from '../../pose.ts';
 import { CameraView, samplePlayer } from '../../setup.tsx';
 import { Shell, play } from '../../stage.tsx';
-import { detectHandRaise } from './table-tennis-motion.ts';
+import { detectHandRaise, tableTennisSampleStatus } from './table-tennis-motion.ts';
 import {
   PADDLE_SKINS,
   selectPaddleSkin,
@@ -20,6 +20,7 @@ import {
   type PaddleSkinId,
 } from './table-tennis-progression.ts';
 import {
+  dominantHandIndex,
   saveTableTennisSettings,
   tableTennisSettings,
   type Handedness,
@@ -159,11 +160,22 @@ function App() {
       if (last && now - last < 70) return;
       last = now;
 
-      const sample = samplePlayer(0);
-      const check = assessPose('tabletennis', sample, now, true, 0, 1);
-      const usable = (settings.input !== 'racket' || racketTracker.snapshot().ready) && check.ok && standingPose('tabletennis', players[0].body);
+      const player = players[0];
+      const physical = settings.input === 'racket';
+      const racket = physical ? racketTracker.snapshot() : null;
+      const check = assessPose('tabletennis', samplePlayer(0), now, true, 0, 1);
+      const poseIssue = physical && settings.hand ? tableTennisSampleStatus({
+        present: player.present,
+        body: player.body,
+        aspect: player.frame.aspect || 16 / 9,
+        hand: player.hands[dominantHandIndex(settings.hand)],
+        ...poseSamples[0],
+      }, settings.hand, now) : '';
+      const usable = physical
+        ? !!settings.hand && !!racket?.ready && !poseIssue
+        : check.ok && standingPose('tabletennis', player.body);
 
-      const raised = players[0].present ? detectHandRaise(players[0].body) : null;
+      const raised = player.present && (!physical || !settings.hand) ? detectHandRaise(player.body) : null;
       if (raised && raised === raiseHand) {
         raiseMs += dt;
         if (raiseMs >= 900) {
@@ -181,11 +193,13 @@ function App() {
       setFraming({
         ok: usable,
         progress: Math.min(1, gate.goodMs / 900),
-        message: settings.input === 'racket' && !racketTracker.snapshot().ready ? racketTracker.snapshot().message : !check.ok
-          ? check.message
-          : !settings.hand
-            ? 'Choose Left or Right hand — tap or raise your paddle hand'
-            : settings.input === 'racket' ? 'Racket ready · press Start Table Tennis' : 'Looking good — starting match…',
+        message: physical
+          ? !settings.hand ? 'Choose the hand holding your racket'
+            : racket?.ready ? poseIssue || 'Press Start Table Tennis'
+            : racket?.message ?? ''
+          : !check.ok ? check.message
+            : !settings.hand ? 'Choose Left or Right hand — tap or raise your paddle hand'
+            : 'Looking good — starting match…',
       });
 
       if (gate.ready && settings.hand && settings.input !== 'racket') {
@@ -452,7 +466,9 @@ function App() {
 
             <aside className="setup-instructions">
               <h2>Which hand holds your paddle?</h2>
-              <p>Tap a button below or raise your paddle hand above your shoulder for 1 second.</p>
+              <p>{settings.input === 'racket'
+                ? 'Select the hand holding the racket.'
+                : 'Tap a button below or raise your paddle hand above your shoulder for 1 second.'}</p>
 
               <div className="tt-hand-grid">
                 <button
@@ -481,7 +497,7 @@ function App() {
 
               {settings.input === 'racket' && <section className="racket-calibration">
                 <h3>Show your racket face</h3>
-                <p>Hold the colored face flat toward the camera, inside the yellow oval, near your selected hand. Press Calibrate racket, then hold steady for the 3-second countdown.</p>
+                <p>Press Calibrate racket. Hold the colored face flat so it covers the center of the yellow oval. Keep your gripping wrist and both shoulders in view.</p>
                 <button type="button" disabled={!settings.hand || racket.calibrating || !racket.active} onClick={() => racketTracker.calibrate()}>Calibrate racket</button>
                 <p role="status" aria-live="polite">{racket.message}</p>
                 {racket.profile && <small>Keep the colored face visible. Movement follows the racket center.</small>}

@@ -32,8 +32,7 @@ export function sampleRacketHue(frame: RacketFrame): number | null {
   return count >= total * .65 ? (best + .5) / 36 : null;
 }
 
-export function findRacket(frame: RacketFrame, hue: number, wrist: Point | null, profile?: RacketProfile): RacketCandidate | null {
-  if (!wrist || !Number.isFinite(wrist.x + wrist.y + hue)) return null;
+function racketFaces(frame: RacketFrame, hue: number, profile?: RacketProfile): RacketCandidate[] {
   const { pixels, width: w, height: h } = frame;
   const size = w * h, mask = new Uint8Array(size), queue = new Int32Array(size);
   for (let k = 0; k < size; k++) {
@@ -55,22 +54,73 @@ export function findRacket(frame: RacketFrame, hue: number, wrist: Point | null,
     }
     const bw = maxX - minX + 1, bh = maxY - minY + 1, fill = tail / (bw * bh), ratio = bw / bh;
     const area = tail / size, x = sx / tail / w, y = sy / tail / h;
-    const distance = Math.hypot((x - wrist.x) * w / h, y - wrist.y);
-    if (tail < 24 || area > .035 || bw < 5 || bh < 5 || ratio < .4 || ratio > 2.5 || fill < .5 || fill > .93 || distance > .29) continue;
+    if (tail < 24 || area > .075 || bw > w * .27 || bh > h * .44) continue;
+    if (bw < 5 || bh < 5 || ratio < .4 || ratio > 2.5 || fill < .5 || fill > .93) continue;
     if (minX === 0 || maxX === w - 1 || minY === 0 || maxY === h - 1) continue;
     if (profile && (area < profile.area * .25 || area > profile.area * 3.5)) continue;
-    candidates.push({ x, y, area, bounds: { x: minX / w, y: minY / h, w: bw / w, h: bh / h }, confidence: clamp(1 - distance * 1.3 - Math.abs(fill - .78), 0, 1) });
+    candidates.push({
+      x, y, area,
+      bounds: { x: minX / w, y: minY / h, w: bw / w, h: bh / h },
+      confidence: 1 - Math.abs(fill - .78) * .72,
+    });
   }
-  candidates.sort((a, b) => b.confidence - a.confidence);
-  // Ambiguous same-color objects near the selected hand are not a safe source of contact.
-  if (candidates.length > 1 && candidates[0].confidence - candidates[1].confidence < .18) return null;
-  return candidates[0] ?? null;
+  return candidates;
 }
 
-export function calibrateRacket(frame: RacketFrame, wrist: Point | null, shoulderSpan: number): RacketProfile | null {
+function heldFace(faces: RacketCandidate[], wrist: Point, aspect: number) {
+  const ranked: RacketCandidate[] = [];
+  for (const face of faces) {
+    const { x, y, w, h } = face.bounds;
+    // The wrist sits past the edge of the face because of the handle and grip.
+    const dx = Math.max(0, x - wrist.x, wrist.x - x - w) * aspect;
+    const dy = Math.max(0, y - wrist.y, wrist.y - y - h);
+    const gap = Math.hypot(dx, dy);
+    if (gap > .20) continue;
+    const centerGap = Math.hypot((face.x - wrist.x) * aspect, face.y - wrist.y);
+    const confidence = face.confidence - gap * .85 - centerGap * .27;
+    if (confidence >= .5) ranked.push({ ...face, confidence });
+  }
+  ranked.sort((a, b) => b.confidence - a.confidence);
+  if (ranked.length > 1 && ranked[0].confidence - ranked[1].confidence < .18) {
+    return { candidate: null, ambiguous: true };
+  }
+  return { candidate: ranked[0] ?? null, ambiguous: false };
+}
+
+const hasWrist = (wrist: Point | null): wrist is Point =>
+  !!wrist && Number.isFinite(wrist.x + wrist.y);
+
+export function findRacket(frame: RacketFrame, hue: number, wrist: Point | null, profile?: RacketProfile): RacketCandidate | null {
+  if (!hasWrist(wrist)) return null;
+  return heldFace(racketFaces(frame, hue, profile), wrist, frame.width / frame.height).candidate;
+}
+
+export type CalibrationIssue = 'target' | 'shape' | 'wrist' | 'grip' | 'ambiguous';
+type CalibrationResult =
+  | { profile: RacketProfile; candidate: RacketCandidate; issue: null }
+  | { profile: null; candidate: null; issue: CalibrationIssue };
+
+export function calibrateRacket(frame: RacketFrame, wrist: Point | null, shoulderSpan: number): CalibrationResult {
   const hue = sampleRacketHue(frame);
-  if (hue === null) return null;
-  const face = findRacket(frame, hue, wrist);
-  if (!face || Math.hypot((face.x - .5) * frame.width / frame.height, face.y - .45) > .085) return null;
-  return { hue, area: face.area, neutral: { x: face.x, y: face.y }, reachX: clamp(shoulderSpan * 1.6, .18, .4), reachY: .24 };
+  if (hue === null) return { profile: null, candidate: null, issue: 'target' };
+
+  const faces = racketFaces(frame, hue).filter(({ bounds }) =>
+    bounds.x <= .5 && bounds.x + bounds.w >= .5 &&
+    bounds.y <= .45 && bounds.y + bounds.h >= .45);
+  if (!faces.length) return { profile: null, candidate: null, issue: 'shape' };
+  if (!hasWrist(wrist)) return { profile: null, candidate: null, issue: 'wrist' };
+
+  const { candidate, ambiguous } = heldFace(faces, wrist, frame.width / frame.height);
+  if (!candidate) return { profile: null, candidate: null, issue: ambiguous ? 'ambiguous' : 'grip' };
+  return {
+    candidate,
+    issue: null,
+    profile: {
+      hue,
+      area: candidate.area,
+      neutral: { x: candidate.x, y: candidate.y },
+      reachX: clamp(shoulderSpan * 1.6, .18, .4),
+      reachY: .24,
+    },
+  };
 }
