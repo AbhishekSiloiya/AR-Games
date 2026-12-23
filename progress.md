@@ -292,3 +292,10 @@ Fresh verification: full check/build pass with curated reachability fix; focused
 - Freeze now earns small hand-positioned confetti inside the actual camera view, and fresh observed hands/feet get amber movement / green steady-pose checks. Correct match, eligibility and observed stability required. Missing/stale marks hide; reduced effects keep essential status; cleanup removes the whole layer.
 - Full rules/TypeScript and production build PASS. Focused Jack actual-input suite PASS including first-frame launch, real contact pickup, expiry, pause, VS isolation and compact paired layouts. Updated legacy aiming test PASS; standard game client two bursts/state/screenshots inspected. Freeze actual-input/rules suite PASS, independent paired/reduced effects, wrong/missing/stale poses and cleanup covered. Independent review found no blocking P1/P2 issues.
 - No new art or broad unrelated retesting. Real-camera latency/comfort remains a hands-on acceptance check. QA: docs/qa/2026-11-01-rapid-freeze-release.md. Ready for user-authorized master merge.
+
+23 December 2026 — Racket Games foundation (current user request)
+- Create a separate Git branch and public URL, a Drive branch within Air/AR Games, preserve original table tennis, copy V2, plan physical-racket detection, catalog table tennis/lawn tennis/squash/golf before implementing the remaining games.
+- Branch feature/racket-games from ae299a0. New V2 under src/racket-games/table-tennis; independent storage prefix air.racket.tabletennis. Common engine/tracking/audio reused.
+- Separate catalog/build output dist-racket-games. Original game files and MOON build entry preserved.
+- User supplied MengTo/Skills agent-skills/game-development. Read directory README plus test-playable-web-games, ship-web-games and build-game-audio-feedback; mapped relevant lessons in docs/racket-games/GUIDELINES.md.
+- Physical-racket detection is planned, not implemented. Current prototype uses camera hand tracking; other three games are planned.

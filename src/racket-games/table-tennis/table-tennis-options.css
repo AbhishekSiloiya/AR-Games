@@ -1,0 +1,80 @@
+.tt-hub-options {
+  display: grid;
+  gap: 14px;
+}
+
+.tt-hub-options fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tt-hub-options legend {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.tt-hub-options p {
+  font-size: 12px;
+  color: var(--moon-muted);
+  margin: 6px 0 0;
+}
+
+.tt-hub-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tt-hub-options input {
+  width: 18px;
+  height: 18px;
+  accent-color: #f59e0b;
+}
+
+.tt-hub-options small {
+  font-size: 11px;
+  color: var(--moon-muted);
+  font-weight: 400;
+}
+
+.tt-hub-lesson {
+  padding: 12px 0;
+  border-block: 1px solid var(--moon-line, #53655d40);
+}
+
+.tt-hub-lesson small {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.tt-hub-lesson h3 {
+  font: 700 clamp(18px, 2.2vw, 24px)/1.15 var(--moon-face);
+  margin: 4px 0;
+}
+
+.tt-hub-skins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tt-hub-skins button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.tt-hub-skins button i {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid;
+  display: inline-block;
+}
