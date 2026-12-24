@@ -32,6 +32,8 @@ back till your whole body is in view; point and close your fist to press. Home �
 
 ## Developing
 
+> **Central Implementation Guide & Learnings (Dec 2026):** [`docs/IMPLEMENTATION_GUIDE_AND_LEARNINGS.md`](docs/IMPLEMENTATION_GUIDE_AND_LEARNINGS.md) · **Quality Checklist:** [`docs/QUALITY_CHECKLIST.md`](docs/QUALITY_CHECKLIST.md) · **4-Sport Framework Guide:** [`docs/RACKET_SPORT_FRAMEWORK_GUIDE.md`](docs/RACKET_SPORT_FRAMEWORK_GUIDE.md)
+
 ```bash
 npm run dev      # http://localhost:5180 — add ?sim to play with the mouse, no camera
 npm run check    # input-maths + streak asserts, then tsc
