@@ -12,6 +12,7 @@ import { PlayerPicker } from './player-picker.tsx';
 import { crewOf, updateIdentity } from './moon-profile.ts';
 import { castOf, resolveActiveCastId } from './character-registry.ts';
 import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonCardArt } from './moon-catalog.ts';
+import { GameDeck } from './game-deck.tsx';
 import {JabOptions} from './jab-options.tsx';
 import {GoalieOptions} from './goalie-options.tsx';
 import { PartyOptions } from './party-options.tsx';
@@ -200,6 +201,7 @@ function App() {
   const [error, setError] = useState('');
   const [db, setDb] = useState(load);
   const [editingPlayer, setEditingPlayer] = useState<number|null>(null);
+  const [questsOpen, setQuestsOpen] = useState(false);
   const [who, setWho] = useState([0, 1]); // profile index per player slot
   const [mode, setMode] = useState<Mode>('solo');
   const [fx, setFx] = useState(effects.on);
@@ -424,15 +426,61 @@ function App() {
         <div className="screen library moon-playroom">
           <header className="moon-masthead"><Logo /><span className="moon-eyebrow">1 CREW → 2 GAMES → 3 JUICE PLAY</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'tracking' }); }}>Tracking</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'badges' }); }}>Badges</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'stats' }); }}>Stats</button></nav></header>
           <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{n===1&&<div className="moon-quick-crew" role="group" aria-label="Quick crew switch">{[castOf('rizzquake'),castOf('kip'),castOf('sway'),crewOf('moodi')].map((c,idx)=>{const on=crewOf(db.avatars?.[name(0)]).id===c.id;return <button key={c.id} type="button" aria-pressed={on} title={`${c.name} — ${'tagline' in c ? c.tagline : c.tag}`} style={{'--crew-tone':c.tone} as CSSProperties} onClick={e=>quickCrew(c.id,idx,e.currentTarget)}><img src={c.art} alt="" /><span>{c.name.split(' ')[0]}</span></button>;})}</div>}{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>{playUiCue('tap');setEditingPlayer(i);}} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
-          <div className="moon-selection-label"><h2>THE MOON SEVEN</h2><span className="moon-crew-status"><b>{crewOf(db.avatars?.[name(0)]).name}</b> · {crewOf(db.avatars?.[name(0)]).tag} · RIGHT HAND TO CHOOSE</span></div>
-          <div className="moon-posters">
-            {GAMES.filter(g => g.maxPlayers >= n).map((g,i) => <button className="moon-poster" data-game={g.id} key={g.id} style={toneOf(g)} disabled={clash} onClick={e=>{playUiCue('pick',i);burstUi(e.currentTarget,g.tone[0]);go({at:'brief',game:g,stage:open(g, g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='shapeup'?shapeUpVariant(shapeUpSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''),mode:g.id==='goalie'?keeperVariant(goalieSettings()):g.id==='shapeup'?shapeUpVariant(shapeUpSettings()):g.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':''});}} aria-label={`${g.name} — ${MOON_CATALOG[g.id].hook}`}>
-              <div className="moon-poster-art"><img src={g.id==='freeze'&&swayInFreeze?swayFreezePoster:moonCardArt(g.id)} alt="" loading={i>2?'lazy':'eager'} /><span className="moon-poster-index">0{i+1}</span><span className="moon-poster-arrow" aria-hidden="true">↗</span><span className="moon-poster-world">{MOON_CATALOG[g.id].world}</span></div>
-              <div className="moon-poster-copy"><div><h3>{g.name}</h3><p>{MOON_CATALOG[g.id].hook}</p></div><span className="moon-poster-move">{MOON_CATALOG[g.id].move}<small>{g.id==='freeze'?'Five stops · Star Coins':`Stage ${open(g)} / ${STAGES}`}</small></span></div>
-            </button>)}
-          </div>
-          <section className="moon-dailies"><div><p className="moon-eyebrow">A LITTLE EXTRA MOTIVATION</p><h2>TODAY’S SIDE QUESTS</h2><p>For {name(0)} · +{CHALLENGE_XP} XP each</p></div><div className="moon-quest-list">{dailyChallenges(db.sessions,name(0),NAMES).map(c=><div key={c.id} className={c.done?'quest done':'quest'}><span className="tick">{c.done?'✓':''}</span><span className="what">{c.text}<small>{c.have} / {c.goal}</small></span><span className="meter"><i style={{width:`${100*c.have/c.goal}%`}} /></span></div>)}</div></section>
-          <footer className="moon-room-footer"><Logo /><span>MOve ON. A little further every time.</span><span>{totalStars(db.sessions,name(0))} stars collected</span></footer>
+          <GameDeck
+            games={GAMES.filter(g => g.maxPlayers >= n)}
+            clash={clash}
+            swayInFreeze={swayInFreeze}
+            crewName={crewOf(db.avatars?.[name(0)]).name}
+            crewTag={crewOf(db.avatars?.[name(0)]).tag}
+            stages={STAGES}
+            openStage={g => open(g as Game)}
+            toneOf={g => toneOf(g as Game)}
+            onSelect={(g, i, el) => {
+              const full = g as Game;
+              const nextMode = full.id==='goalie'?keeperVariant(goalieSettings()):full.id==='shapeup'?shapeUpVariant(shapeUpSettings()):full.id==='tabletennis'&&tableTennisSettings().matchMode==='arcade'?'arcade':'';
+              playUiCue('pick', i);
+              burstUi(el, full.tone[0]);
+              go({ at: 'brief', game: full, stage: open(full, nextMode), mode: nextMode });
+            }}
+          />
+          {(() => {
+            const quests = dailyChallenges(db.sessions, name(0), NAMES);
+            const doneCount = quests.filter(q => q.done).length;
+            return (
+              <footer className="moon-room-footer moon-home-bar">
+                <div className="moon-home-bar-left">
+                  <Logo />
+                  <span>{totalStars(db.sessions, name(0))} stars collected</span>
+                </div>
+                <button
+                  type="button"
+                  className="moon-quests-toggle"
+                  aria-expanded={questsOpen}
+                  aria-controls="moon-quests-drawer"
+                  onClick={() => { playUiCue('toggle'); setQuestsOpen(v => !v); }}
+                >
+                  <span>Today’s Side Quests</span>
+                  <small>{doneCount}/{quests.length} done · +{CHALLENGE_XP} XP</small>
+                  <i aria-hidden="true">{questsOpen ? '▾' : '▴'}</i>
+                </button>
+                {questsOpen && (
+                  <section id="moon-quests-drawer" className="moon-dailies moon-quests-drawer" aria-label="Today's Side Quests">
+                    <div className="moon-quests-drawer-head">
+                      <div>
+                        <p className="moon-eyebrow">A LITTLE EXTRA MOTIVATION</p>
+                        <h2>TODAY’S SIDE QUESTS</h2>
+                        <p>For {name(0)} · +{CHALLENGE_XP} XP each</p>
+                      </div>
+                      <button type="button" className="ghost" onClick={() => setQuestsOpen(false)} aria-label="Close side quests">Close</button>
+                    </div>
+                    <div className="moon-quest-list">
+                      {quests.map(c => <div key={c.id} className={c.done ? 'quest done' : 'quest'}><span className="tick">{c.done ? '✓' : ''}</span><span className="what">{c.text}<small>{c.have} / {c.goal}</small></span><span className="meter"><i style={{ width: `${100 * c.have / c.goal}%` }} /></span></div>)}
+                    </div>
+                  </section>
+                )}
+              </footer>
+            );
+          })()}
         </div>
       )}
       {editingPlayer!==null&&<PlayerPicker db={db} current={name(editingPlayer)} slot={editingPlayer} onSave={update} onSwitch={index=>setWho(w=>w.map((v,i)=>i===editingPlayer?index:v))} onClose={()=>setEditingPlayer(null)} />}
