@@ -1,0 +1,104 @@
+.moon-gesture-guide {
+  position:fixed;
+  inset:0;
+  margin:auto;
+  width:min(820px,calc(100vw - 32px));
+  max-height:calc(100dvh - 32px);
+  padding:26px 28px;
+  border-radius:18px;
+  border:1.5px solid var(--moon-stroke);
+  background:var(--moon-carbon);
+  color:var(--moon-chalk);
+  box-shadow:0 24px 80px rgba(0,0,0,.65);
+  overflow:auto;
+  font-family:var(--moon-face);
+}
+.moon-gesture-guide::backdrop {background:rgba(8,10,9,.72);}
+.moon-gesture-guide header {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:16px;
+  flex-wrap:wrap;
+  margin-bottom:20px;
+}
+.moon-gesture-guide h2 {font-size:clamp(26px,3vw,36px);margin-top:6px;line-height:1.05;}
+.moon-gesture-header-right {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.moon-live-hand-pill {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:7px 12px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:700;
+  background:var(--moon-card);
+  border:1px solid var(--moon-stroke);
+  color:var(--moon-secondary);
+}
+.moon-live-hand-pill i {width:8px;height:8px;border-radius:50%;background:var(--moon-secondary);display:block;}
+.moon-live-hand-pill[data-on='true'] {border-color:var(--moon-acid);color:var(--moon-acid);}
+.moon-live-hand-pill[data-on='true'] i {background:var(--moon-acid);box-shadow:0 0 8px var(--moon-acid);}
+
+.moon-gesture-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin-bottom:18px;
+}
+.moon-gesture-grid article {
+  background:var(--moon-card);
+  border:1px solid var(--moon-stroke);
+  border-radius:14px;
+  padding:14px 16px;
+}
+.moon-g-icon {font-size:22px;display:block;margin-bottom:6px;}
+.moon-gesture-grid h3 {font-size:15px;font-weight:800;margin:0 0 4px;color:var(--moon-chalk);}
+.moon-gesture-grid p {font-size:12px;line-height:1.4;color:var(--moon-secondary);margin:0;}
+.moon-gesture-grid strong {color:var(--moon-chalk);}
+
+.moon-gesture-settings {
+  display:grid;
+  gap:14px;
+  padding:16px 18px;
+  border-radius:14px;
+  border:1px solid var(--moon-stroke);
+  background:rgba(255,255,255,.025);
+}
+.moon-gesture-settings>div {display:flex;flex-direction:column;gap:4px;}
+.moon-gesture-settings strong {font-size:14px;color:var(--moon-chalk);}
+.moon-gesture-settings small {font-size:12px;color:var(--moon-secondary);}
+.moon-g-pills {display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+.moon-g-pills button {
+  min-height:40px;
+  padding:0 14px;
+  border-radius:10px;
+  border:1.5px solid var(--moon-stroke);
+  background:var(--moon-card);
+  color:var(--moon-chalk);
+  font:700 12px/1 var(--moon-face);
+  cursor:pointer;
+}
+.moon-g-pills button:hover {border-color:var(--moon-acid);}
+.moon-g-pills button[aria-pressed='true'] {
+  background:var(--moon-acid);
+  border-color:var(--moon-acid);
+  color:var(--moon-ink);
+}
+
+.moon-gesture-guide footer {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-top:18px;
+  padding-top:16px;
+  border-top:1px solid var(--moon-stroke);
+}
+.moon-g-note {font-size:12px;color:var(--moon-secondary);}
+
+@media(max-width:600px){
+  .moon-gesture-guide {padding:18px;}
+  .moon-gesture-grid {grid-template-columns:1fr;}
+}

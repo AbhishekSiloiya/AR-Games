@@ -13,6 +13,7 @@ import { crewOf, updateIdentity } from './moon-profile.ts';
 import { castOf, resolveActiveCastId } from './character-registry.ts';
 import { MOON_GAME_IDS, MOON_CATALOG, moonArt, moonCardArt } from './moon-catalog.ts';
 import { GameDeck } from './game-deck.tsx';
+import { GestureGuide } from './gesture-guide.tsx';
 import {JabOptions} from './jab-options.tsx';
 import {GoalieOptions} from './goalie-options.tsx';
 import { PartyOptions } from './party-options.tsx';
@@ -202,6 +203,7 @@ function App() {
   const [db, setDb] = useState(load);
   const [editingPlayer, setEditingPlayer] = useState<number|null>(null);
   const [questsOpen, setQuestsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [who, setWho] = useState([0, 1]); // profile index per player slot
   const [mode, setMode] = useState<Mode>('solo');
   const [fx, setFx] = useState(effects.on);
@@ -424,7 +426,7 @@ function App() {
       )}
       {screen.at === 'home' && (
         <div className="screen library moon-playroom">
-          <header className="moon-masthead"><Logo /><span className="moon-eyebrow">1 CREW → 2 GAMES → 3 JUICE PLAY</span><nav aria-label="Playroom tools"><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'tracking' }); }}>Tracking</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'badges' }); }}>Badges</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'stats' }); }}>Stats</button></nav></header>
+          <header className="moon-masthead"><Logo /><span className="moon-eyebrow">1 CREW → 2 GAMES → 3 JUICE PLAY</span><nav aria-label="Playroom tools"><button className="ghost" onClick={() => { playUiCue('tap'); setGuideOpen(true); }}>✋ Hand guide</button><button className="ghost" onClick={toggleFx}>Effects {fx ? 'on' : 'off'}</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'tracking' }); }}>Tracking</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'badges' }); }}>Badges</button><button className="ghost" onClick={() => { playUiCue('tap'); go({ at: 'stats' }); }}>Stats</button></nav></header>
           <section className="moon-session moon-session-compact" aria-label="Players and play mode"><div><h1>What are we playing?</h1><div className="seg">{(Object.keys(MODES) as Mode[]).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>chooseMode(m)}>{MODES[m]}</button>)}</div></div><div className="moon-player-slots">{n===1&&<div className="moon-quick-crew" role="group" aria-label="Quick crew switch">{[castOf('rizzquake'),castOf('kip'),castOf('sway'),crewOf('moodi')].map((c,idx)=>{const on=crewOf(db.avatars?.[name(0)]).id===c.id;return <button key={c.id} type="button" aria-pressed={on} title={`${c.name} — ${'tagline' in c ? c.tagline : c.tag}`} style={{'--crew-tone':c.tone} as CSSProperties} onClick={e=>quickCrew(c.id,idx,e.currentTarget)}><img src={c.art} alt="" /><span>{c.name.split(' ')[0]}</span></button>;})}</div>}{slots.map(i=><button className="moon-player-chip" key={i} onClick={()=>{playUiCue('tap');setEditingPlayer(i);}} aria-label={`Choose player ${i+1}: ${name(i)}`}><img src={crewOf(db.avatars?.[name(i)]).art} alt="" /><span><b>{name(i)}</b><small>{crewOf(db.avatars?.[name(i)]).name} · Level {levelOf(xpOf(db.sessions,name(i))).level}</small></span><span aria-hidden="true">⌄</span></button>)}</div>{clash&&<p className="error">Pick two different players.</p>}</section>
           <GameDeck
             games={GAMES.filter(g => g.maxPlayers >= n)}
@@ -484,6 +486,7 @@ function App() {
         </div>
       )}
       {editingPlayer!==null&&<PlayerPicker db={db} current={name(editingPlayer)} slot={editingPlayer} onSave={update} onSwitch={index=>setWho(w=>w.map((v,i)=>i===editingPlayer?index:v))} onClose={()=>setEditingPlayer(null)} />}
+      {guideOpen&&<GestureGuide onClose={()=>setGuideOpen(false)} />}
       {screen.at === 'brief' && (() => {
         const { game } = screen, team = teamOf(game), variant = scoreVariant(game.id,screen.mode,team,n), opened = open(game, screen.mode);
         return (

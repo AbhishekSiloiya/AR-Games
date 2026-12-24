@@ -114,6 +114,33 @@ export function GameDeck({ games, clash, swayInFreeze, crewName, crewTag, stages
     syncControls();
   };
 
+  useEffect(() => {
+    const rail = railRef.current;
+    const el = trackRef.current;
+    if (!rail || !el) return;
+    const onHandScrub = (ev: Event) => {
+      const ratio = Number((ev as CustomEvent<{ ratio: number }>).detail?.ratio);
+      if (!Number.isFinite(ratio)) return;
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (maxScroll <= 0) return;
+      el.classList.add('scrubbing');
+      const clamped = Math.max(0, Math.min(1, ratio));
+      el.scrollLeft = clamped * maxScroll;
+      setPct(clamped);
+    };
+    const onHandScrubEnd = () => {
+      el.classList.remove('scrubbing');
+      syncControls();
+    };
+    rail.addEventListener('moon-hand-scrub', onHandScrub);
+    rail.addEventListener('moon-hand-scrub-end', onHandScrubEnd);
+    return () => {
+      el.classList.remove('scrubbing');
+      rail.removeEventListener('moon-hand-scrub', onHandScrub);
+      rail.removeEventListener('moon-hand-scrub-end', onHandScrubEnd);
+    };
+  }, [canPrev, canNext, syncControls]);
+
   // Grab-and-drag directly on the cards track too (mouse/pen; touch uses native momentum swipe).
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
@@ -197,7 +224,7 @@ export function GameDeck({ games, clash, swayInFreeze, crewName, crewTag, stages
       {/* Row 2: Full-bleed wide rectangular showcase cards filling the viewport */}
       <div
         ref={trackRef}
-        className={`moon-posters moon-deck-track${dragging ? ' dragging' : ''}`}
+        className={`moon-posters moon-deck-track${dragging || scrubbing ? ' dragging' : ''}`}
         onScroll={syncControls}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -255,6 +282,7 @@ export function GameDeck({ games, clash, swayInFreeze, crewName, crewTag, stages
           <div
             ref={railRef}
             className={`moon-grab-rail${scrubbing ? ' active' : ''}`}
+            data-hand-slider="true"
             role="slider"
             tabIndex={0}
             aria-label="Grab and drag to scroll games"
