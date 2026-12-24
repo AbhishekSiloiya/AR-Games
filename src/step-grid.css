@@ -1,0 +1,608 @@
+/* STEP GRID — Option A: 3x3 Neon Floor Matrix (6 Lit Pads + HOME Center)
+   Follows Phase 3 HUD rules: zero backdrop-filter blur, >= 4.5:1 contrast, pointer-events: none on overlay wrappers. */
+
+.sg-root {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: "Space Grotesk", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  color: #f6f7fb;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 77, 141, 0.28), rgba(110, 36, 190, 0.16) 36%, transparent 66%),
+    linear-gradient(180deg, #090219 0%, #190734 32%, #2e0a45 43%, #0c0918 44%, #07050f 100%);
+}
+
+/* Sky, pulsing sunset sun & wireframe mountains */
+.sg-stars {
+  position: absolute;
+  inset: 0 0 54% 0;
+  opacity: 0.78;
+  background-image:
+    radial-gradient(2px 2px at 10% 14%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 22% 31%, #2ef2c2, transparent),
+    radial-gradient(2px 2px at 34% 18%, #ff99cc, transparent),
+    radial-gradient(1.5px 1.5px at 66% 12%, #fbbf24, transparent),
+    radial-gradient(2px 2px at 78% 24%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 88% 36%, #deff75, transparent),
+    radial-gradient(1.5px 1.5px at 49% 10%, #fff, transparent);
+}
+
+.sg-pulse-rings {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  width: min(44vw, 620px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) scale(calc(1 + var(--beat, 0) * 0.055));
+  transition: transform 80ms ease-out;
+}
+
+.sg-pulse-rings i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(46, 242, 194, 0.22);
+}
+
+.sg-pulse-rings i:nth-child(2) {
+  inset: -14%;
+  border-color: rgba(255, 77, 141, 0.14);
+}
+
+.sg-sun {
+  position: absolute;
+  left: 50%;
+  top: 17%;
+  width: clamp(160px, 21vw, 310px);
+  aspect-ratio: 1;
+  transform: translateX(-50%) scale(calc(1 + var(--beat, 0) * 0.035));
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe45e 0%, #ff9a3c 44%, #ff4d8d 82%, #b5179e 100%);
+  box-shadow: 0 0 90px rgba(255, 94, 142, 0.45);
+  -webkit-mask-image: linear-gradient(180deg, #000 0 52%, transparent 52% 55%, #000 55% 63%, transparent 63% 67%, #000 67% 74%, transparent 74% 79%, #000 79% 86%, transparent 86% 92%, #000 92% 100%);
+  mask-image: linear-gradient(180deg, #000 0 52%, transparent 52% 55%, #000 55% 63%, transparent 63% 67%, #000 67% 74%, transparent 74% 79%, #000 79% 86%, transparent 86% 92%, #000 92% 100%);
+}
+
+.sg-mountains {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 31%;
+  height: 12%;
+  width: 100%;
+}
+
+.sg-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42.5%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #ff4d8d 18%, #deff75 50%, #2ef2c2 82%, transparent);
+  box-shadow: 0 0 22px #ff4d8d;
+}
+
+.sg-grid-bg {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: 42.6%;
+  bottom: -14%;
+  perspective: 640px;
+  overflow: hidden;
+}
+
+.sg-grid-plane {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0%;
+  transform: rotateX(72deg);
+  background-image:
+    linear-gradient(90deg, rgba(168, 85, 247, 0.25) 2px, transparent 2px),
+    linear-gradient(0deg, rgba(46, 242, 194, 0.22) 2px, transparent 2px);
+  background-size: 96px 96px;
+  background-position: 0 var(--scroll-px, 0px);
+}
+
+/* Zero-blur Phase 3 HUD */
+.sg-hud {
+  position: absolute;
+  top: 22px;
+  left: 32px;
+  right: 32px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 16px;
+  z-index: 20;
+}
+
+.sg-card {
+  background: rgba(12, 9, 24, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  padding: 10px 16px;
+}
+
+.sg-left {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sg-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #cfc8ee;
+}
+
+.sg-score {
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: clamp(32px, 3.2vw, 48px);
+  font-weight: 900;
+  line-height: 0.95;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-mult {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #deff75;
+  color: #101211;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.sg-center {
+  justify-self: center;
+  text-align: center;
+  padding: 9px 22px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.sg-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sg-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.sg-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  display: block;
+}
+
+.sg-dots i.on {
+  background: #ff4d8d;
+  box-shadow: 0 0 8px #ff4d8d;
+}
+
+.sg-dots i.now {
+  background: #deff75;
+  box-shadow: 0 0 8px #deff75;
+}
+
+.sg-bpm {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f6f7fb;
+}
+
+.sg-cue {
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: clamp(22px, 2.2vw, 32px);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.sg-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #d8d2f4;
+}
+
+.sg-right {
+  justify-self: end;
+  min-width: 220px;
+}
+
+.sg-groove-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.sg-groove-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #deff75;
+}
+
+.sg-groove-track {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sg-groove-fill {
+  height: 100%;
+  width: 22%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2ef2c2, #deff75 65%, #fbbf24);
+  transition: width 120ms ease-out;
+}
+
+.sg-time {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cfc8ee;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Perspective Runway + Option A 3x3 Floor Matrix */
+.sg-runway-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 41.5%;
+  bottom: 6.5%;
+  display: flex;
+  justify-content: center;
+  perspective: 680px;
+  z-index: 10;
+}
+
+.sg-runway {
+  position: relative;
+  width: min(760px, 90vw);
+  height: 100%;
+  transform-origin: 50% 0%;
+  transform: rotateX(27deg);
+  background: linear-gradient(180deg, rgba(12, 10, 24, 0.72) 0%, rgba(12, 10, 24, 0.96) 86%);
+  border-left: 3px solid rgba(255, 77, 141, 0.62);
+  border-right: 3px solid rgba(46, 242, 194, 0.62);
+  border-bottom: 3px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0 0 18px 18px;
+  box-shadow: 0 0 70px rgba(0, 0, 0, 0.65) inset;
+  overflow: visible;
+}
+
+.sg-lanes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.sg-lanes > div {
+  flex: 1;
+  border-right: 1.5px solid rgba(255, 255, 255, 0.1);
+}
+
+.sg-lanes > div:last-child {
+  border-right: 0;
+}
+
+.sg-notes-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 46%;
+  pointer-events: none;
+}
+
+.sg-note {
+  position: absolute;
+  height: 28px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #0b031d;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  background: var(--c, #deff75);
+  box-shadow: 0 0 20px var(--c, #deff75), 0 5px 0 rgba(0, 0, 0, 0.42);
+  will-change: top, transform;
+  transform: translateY(-50%);
+}
+
+.sg-note.lane-0 { left: 3%; width: 27.3%; }
+.sg-note.lane-1 { left: 36.3%; width: 27.3%; }
+.sg-note.lane-2 { left: 69.6%; width: 27.3%; }
+.sg-note.jump { left: 6%; width: 88%; color: #0b031d; background: linear-gradient(90deg, #fbbf24, #ffe066, #fbbf24); }
+
+/* 3x3 Neon Dance Mat (6 Active Pads + Center HOME / JUMP) */
+.sg-matrix {
+  position: absolute;
+  left: 50%;
+  bottom: 3.5%;
+  transform: translateX(-50%);
+  width: 93%;
+  height: 44%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.sg-pad {
+  position: relative;
+  appearance: none;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: rgba(16, 13, 30, 0.88);
+  border: 3px solid var(--c, rgba(255, 255, 255, 0.16));
+  color: #f6f7fb;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 0 20px color-mix(in srgb, var(--c, transparent) 38%, transparent), inset 0 0 18px color-mix(in srgb, var(--c, transparent) 14%, transparent);
+  transition: transform 90ms ease, background 90ms ease, box-shadow 90ms ease, opacity 160ms ease;
+}
+
+.sg-pad.dim {
+  opacity: 0.28;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.sg-pad.off {
+  background: rgba(16, 13, 30, 0.34);
+  border: 2px dashed rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.sg-pad.home {
+  --c: #deff75;
+  background: rgba(20, 17, 36, 0.92);
+  border: 2.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.08);
+  gap: 3px;
+}
+
+.sg-pad.home.jump-cue {
+  --c: #fbbf24;
+  border-color: #fbbf24;
+  box-shadow: 0 0 30px rgba(251, 191, 36, 0.72), inset 0 0 20px rgba(251, 191, 36, 0.25);
+}
+
+.sg-pad.active,
+.sg-pad:active {
+  background: color-mix(in srgb, var(--c) 34%, #101211);
+  border-width: 4px;
+  box-shadow: 0 0 38px var(--c), inset 0 0 28px var(--c);
+  transform: scale(0.97);
+}
+
+.sg-pad.hit-flash {
+  background: color-mix(in srgb, var(--c) 46%, #101211);
+  box-shadow: 0 0 46px var(--c), inset 0 0 32px var(--c);
+}
+
+.sg-pad b {
+  font-size: clamp(20px, 2.3vw, 32px);
+  line-height: 1;
+  color: var(--c);
+  font-weight: 900;
+}
+
+.sg-pad small {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #f6f7fb;
+  text-transform: uppercase;
+}
+
+.sg-feet-pair {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 1px;
+}
+
+.sg-feet-pair svg {
+  width: 15px;
+  height: 22px;
+}
+
+/* Live tracked feet marker inside the 3x3 mat — subtle ring when calibrating, bright on live camera */
+.sg-foot-dot {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #deff75;
+  background: rgba(222, 255, 117, 0.24);
+  box-shadow: 0 0 12px #deff75;
+  pointer-events: none;
+  z-index: 6;
+  transition: left 70ms linear, top 70ms linear, opacity 160ms ease;
+}
+
+/* Judgement popup perched cleanly above the incoming note stream on the horizon seam */
+.sg-pop {
+  position: absolute;
+  left: 50%;
+  top: 34.5%;
+  transform: translateX(-50%);
+  z-index: 24;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: clamp(34px, 4vw, 54px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pc, #deff75);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.92), 0 0 24px var(--pc, #deff75);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+  pointer-events: none;
+}
+
+.sg-pop.show {
+  opacity: 1;
+}
+
+/* Compact bottom-left floor status + control tip (keeps bottom-right clear for Stage live camera inset) */
+.sg-tip {
+  position: absolute;
+  left: 32px;
+  bottom: 18px;
+  z-index: 22;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(12, 9, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #cfc8ee;
+  letter-spacing: 0.03em;
+}
+
+.sg-floor-badge {
+  position: absolute;
+  left: 32px;
+  bottom: 54px;
+  z-index: 22;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(12, 9, 24, 0.92);
+  border: 1.5px solid rgba(46, 242, 194, 0.45);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #2ef2c2;
+}
+
+.sg-floor-badge i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2ef2c2;
+  box-shadow: 0 0 8px #2ef2c2;
+  display: block;
+}
+
+.sg-floor-badge[data-ok='false'] {
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fbbf24;
+}
+
+.sg-floor-badge[data-ok='false'] i {
+  background: #fbbf24;
+  box-shadow: 0 0 8px #fbbf24;
+}
+
+.sg-countdown {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: clamp(72px, 10vw, 132px);
+  font-weight: 900;
+  color: #deff75;
+  text-shadow: 0 8px 36px rgba(0, 0, 0, 0.85), 0 0 38px rgba(222, 255, 117, 0.65);
+  pointer-events: none;
+}
+
+/* Reduced motion keeps all state clear without pulsing */
+@media (prefers-reduced-motion: reduce) {
+  .sg-pulse-rings,
+  .sg-sun {
+    transform: translateX(-50%);
+  }
+  .sg-pulse-rings {
+    transform: translate(-50%, -50%);
+  }
+  .sg-grid-plane {
+    background-position: 0 0;
+  }
+  .sg-pad,
+  .sg-foot-dot,
+  .sg-groove-fill {
+    transition: none;
+  }
+}
+
+/* Responsive Tablet & Portrait Phone (Phase 3 — zero collisions, >= 75% center clear) */
+@media (max-width: 900px) {
+  .sg-hud { top: 14px; left: 16px; right: 16px; gap: 10px; }
+  .sg-right { min-width: 150px; }
+  .sg-tip { display: none; }
+}
+
+@media (max-width: 520px) {
+  .sg-hud {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .sg-center {
+    grid-column: 1 / -1;
+    order: 3;
+    padding: 6px 12px;
+  }
+  .sg-right { min-width: 0; }
+  .sg-score { font-size: 26px; }
+  .sg-mult { font-size: 18px; padding: 4px 8px; }
+  .sg-sub { display: none; }
+  .sg-runway-wrap { top: 43%; bottom: 7%; perspective: 540px; }
+  .sg-runway { width: 96vw; transform: rotateX(18deg); }
+  .sg-matrix { gap: 6px; width: 96%; height: 48%; }
+  .sg-pad b { font-size: 20px; }
+  .sg-pad small { font-size: 8px; }
+  .sg-floor-badge { left: 10px; right: auto; bottom: 10px; font-size: 9px; padding: 5px 9px; }
+}

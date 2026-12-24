@@ -27,6 +27,15 @@ export const SONGS: Song[] = [
     alt: [[0, 10, 2], [2, 9, 2], [4, 8, 2], [6, 7, 2], [8, 8, 8], [16, 9, 2], [18, 8, 2], [20, 7, 2], [22, 5, 2], [24, 7, 8]] },
 ];
 
+/** 88 BPM starter groove dedicated to STEP GRID & BEAT KIT (clean kick 1&3 / snare 2&4 separation). */
+export const WARMUP_SONG: Song = {
+  id: 'warmup', name: 'Warmup Groove', bpm: 88, root: 60,
+  chords: [[0, 3, 7], [-4, 0, 3], [5, 8, 12], [-2, 2, 5]],
+  verse: [[0, 3, 4], [8, 4, 4], [16, 5, 4], [24, 3, 6]],
+  drop: [[0, 5, 4], [4, 6, 4], [8, 7, 4], [12, 5, 4], [16, 6, 4], [20, 7, 4], [24, 8, 6]],
+  alt: [[0, 7, 4], [8, 8, 4], [16, 7, 4], [24, 5, 8]],
+};
+
 // Every sound of the song, in beats from its start. Also what a chart is built from.
 export function arrange(song: Song) {
   const events: SongEvent[] = [], add = (beat: number, kind: SongEvent['kind'], semi = 0, len = 0.25, section: Section = 'intro') => events.push({ beat, kind, semi, len, section });

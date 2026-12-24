@@ -43,6 +43,7 @@ const Pulse = play(() => import('./games/pulse.ts'));
 const Leaks = play(() => import('./games/leaks.ts')), Keepy = play(() => import('./games/keepy.ts'));
 const Rocket = play(() => import('./games/rocket.ts')), Freeze = play(() => import('./games/freeze.ts')), Wipe = play(() => import('./games/wipe.ts'));
 const TableTennis = play(() => import('./games/tabletennis.ts'));
+const StepGrid = play(() => import('./games/stepgrid.ts'));
 
 type GameMode = { id: string; name: string; blurb: string }; // id '' is the standard mode
 // `team`: the game knows how to be played by two as one team (a shared score); otherwise two players are always rivals.
@@ -72,6 +73,7 @@ const LEGACY_GAMES: Game[] = [
   { id: 'shapeup', name: 'Shape Up', icon: '🤸', tone: ['#fb7185', '#b0186a'], blurb: 'Eight poses. Collect stars. Build a combo.', how: 'Copy the new pose set in each stage beside your live view. Green markers show matched limbs. Hold a good match briefly to bank up to three stars, then relax for the next pose. Chain all eight poses. Play solo, take turns or compete side by side.', maxPlayers: 2, Play: ShapeUp },
   { id: 'tabletennis', name: 'Table Tennis', icon: '🏓', tone: ['#38bdf8', '#2563eb'], blurb: 'Spin, slice & toss-serve rallies.', how: 'Pick Left or Right handedness in Game settings or setup. Lift your off-hand to toss and serve, then swipe smoothly for forehand, backhand, topspin, or slice.', maxPlayers: 1, Play: TableTennis,
     modes: [{ id: '', name: 'First to 5', blurb: 'Win 5 points to beat each stage rival' }, { id: 'arcade', name: '60s Rally', blurb: 'High-speed rally scoring for 60 seconds' }] },
+  { id: 'stepgrid', name: 'Step Grid', icon: '🕹️', tone: ['#ff4d8d', '#2ef2c2'], blurb: 'Retro 3x3 air floor. Step on the beat.', how: 'Stand on the center HOME tile with both feet visible. Step onto glowing Left, Front, Right, FL, FR, or Back pads in time with the synthwave beat — jump on gold bars!', maxPlayers: 1, Play: StepGrid },
 ];
 const GAMES = MOON_GAME_IDS.map(id => LEGACY_GAMES.find(g => g.id === id)!);
 const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.name]));
@@ -270,7 +272,7 @@ function App() {
     return ()=>{tuning.look=previous;};
   }, [activeGame,playerView,n]);
   useEffect(() => {
-    const render = () => {const freeze=(window as Window&{__freeze?:{snapshot:()=>{recovering:boolean}}}).__freeze?.snapshot();return JSON.stringify({screen:screen.at,game:'game' in screen?screen.game.id:null,players:n,paused,trackingLost:trackingLost||!!freeze?.recovering,view:playerView,selection:menuSelectionView,...(freeze?{freeze}:{}),coordinates:'camera: mirrored x right, y down; stage: x right, y up',...(['jab','goalie','freeze','slice','shapeup','jacks','tabletennis'].includes(activeGame)?{play:activeGame==='jacks'?(window as Window&{__jacks?:{snapshot:()=>unknown}}).__jacks?.snapshot():activeGame==='shapeup'?(window as Window&{__shapeup?:{snapshot:()=>unknown}}).__shapeup?.snapshot():activeGame==='jab'?(window as Window&{__jab?:{snapshot:()=>unknown}}).__jab?.snapshot():activeGame==='slice'?(window as Window&{__slice?:{snapshot:()=>unknown}}).__slice?.snapshot():activeGame==='freeze'?(window as Window&{__freeze?:{snapshot:()=>unknown}}).__freeze?.snapshot():activeGame==='tabletennis'?(window as Window&{__tabletennis?:{snapshot:()=>unknown}}).__tabletennis?.snapshot():(window as Window&{__goalie?:{snapshot:()=>unknown}}).__goalie?.snapshot()}:{} )});};
+    const render = () => {const freeze=(window as Window&{__freeze?:{snapshot:()=>{recovering:boolean}}}).__freeze?.snapshot();return JSON.stringify({screen:screen.at,game:'game' in screen?screen.game.id:null,players:n,paused,trackingLost:trackingLost||!!freeze?.recovering,view:playerView,selection:menuSelectionView,...(freeze?{freeze}:{}),coordinates:'camera: mirrored x right, y down; stage: x right, y up',...(['jab','goalie','freeze','slice','shapeup','jacks','tabletennis','stepgrid'].includes(activeGame)?{play:activeGame==='jacks'?(window as Window&{__jacks?:{snapshot:()=>unknown}}).__jacks?.snapshot():activeGame==='shapeup'?(window as Window&{__shapeup?:{snapshot:()=>unknown}}).__shapeup?.snapshot():activeGame==='jab'?(window as Window&{__jab?:{snapshot:()=>unknown}}).__jab?.snapshot():activeGame==='slice'?(window as Window&{__slice?:{snapshot:()=>unknown}}).__slice?.snapshot():activeGame==='freeze'?(window as Window&{__freeze?:{snapshot:()=>unknown}}).__freeze?.snapshot():activeGame==='tabletennis'?(window as Window&{__tabletennis?:{snapshot:()=>unknown}}).__tabletennis?.snapshot():activeGame==='stepgrid'?(window as Window&{__stepgrid?:{snapshot:()=>unknown}}).__stepgrid?.snapshot():(window as Window&{__goalie?:{snapshot:()=>unknown}}).__goalie?.snapshot()}:{} )});};
     Object.assign(window,{render_game_to_text:render});
     return ()=>{delete (window as Window & {render_game_to_text?:()=>string}).render_game_to_text;};
   }, [screen,n,paused,trackingLost,playerView]);

@@ -466,7 +466,7 @@ try {
   await hubPage.locator('.moon-quick-crew button').nth(0).click();
   assert.match(await hubPage.locator('.moon-crew-status').textContent(), /Rizzquake/);
   await hubPage.screenshot({ path: `${OUT}/07b-moon-home-crew.png` });
-  assert.equal(await hubPage.locator('.moon-poster').count(), 7, 'Main MOON hub presents 7 games including Table Tennis');
+  assert.equal(await hubPage.locator('.moon-poster').count(), 8, 'Main MOON hub presents 8 games including Table Tennis & Step Grid');
   const ttCard = hubPage.locator('button.moon-poster[data-game="tabletennis"]');
   await ttCard.waitFor();
   await ttCard.scrollIntoViewIfNeeded();
