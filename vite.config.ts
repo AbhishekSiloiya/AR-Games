@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => ({
       input: mode === 'racket-games' ? {
         catalog: resolve(__dirname, 'racket-games/index.html'),
         tabletennis: resolve(__dirname, 'racket-games/table-tennis.html'),
+        tennis: resolve(__dirname, 'racket-games/tennis.html'),
       } : {
         main: resolve(__dirname, 'index.html'),
         tabletennis: resolve(__dirname, 'table-tennis-proof.html'),

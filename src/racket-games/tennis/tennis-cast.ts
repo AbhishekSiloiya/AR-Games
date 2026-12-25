@@ -1,0 +1,115 @@
+/** Dedicated Lawn Tennis cast matching the Wii-Sports arcade concepts (4 unique players for 2v2 Doubles). */
+export type TennisAthleteId = 'leo' | 'maya' | 'kai' | 'zoe';
+
+export type TennisAthleteProfile = {
+  id: TennisAthleteId;
+  name: string;
+  gender: 'boy' | 'girl';
+  styleTag: string;
+  handDefault: 'right' | 'left';
+  hairStyle: 'short' | 'ponytail' | 'spiky' | 'bob';
+  bottomStyle: 'shorts' | 'skirt';
+  visor: boolean;
+  skinHex: string;
+  hairHex: string;
+  shirtHex: string;
+  trimHex: string;
+  bottomHex: string;
+  shoeHex: string;
+  racketHex: string;
+  trailHex: string;
+  /** Slot for future high-detail rigged GLB upgrade without changing gameplay code. */
+  glbUrl: string | null;
+};
+
+export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
+  {
+    id: 'leo',
+    name: 'Leo',
+    gender: 'boy',
+    styleTag: 'Grass Ace · Power Drive',
+    handDefault: 'right',
+    hairStyle: 'short',
+    bottomStyle: 'shorts',
+    visor: false,
+    skinHex: '#e6b894',
+    hairHex: '#5c3b28',
+    shirtHex: '#84cc16',
+    trimHex: '#6d28d9',
+    bottomHex: '#5b21b6',
+    shoeHex: '#f8fafc',
+    racketHex: '#84cc16',
+    trailHex: '#fde047',
+    glbUrl: null,
+  },
+  {
+    id: 'maya',
+    name: 'Maya',
+    gender: 'girl',
+    styleTag: 'Clay Spin · Quick Footwork',
+    handDefault: 'right',
+    hairStyle: 'ponytail',
+    bottomStyle: 'skirt',
+    visor: true,
+    skinHex: '#e9bd9d',
+    hairHex: '#6b4226',
+    shirtHex: '#fb7185',
+    trimHex: '#c4b5fd',
+    bottomHex: '#a78bfa',
+    shoeHex: '#fdf2f8',
+    racketHex: '#f472b6',
+    trailHex: '#facc15',
+    glbUrl: null,
+  },
+  {
+    id: 'kai',
+    name: 'Kai',
+    gender: 'boy',
+    styleTag: 'Hard Court · Net Charger',
+    handDefault: 'right',
+    hairStyle: 'spiky',
+    bottomStyle: 'shorts',
+    visor: false,
+    skinHex: '#d9a47b',
+    hairHex: '#4f3222',
+    shirtHex: '#14b8a6',
+    trimHex: '#f97316',
+    bottomHex: '#0f766e',
+    shoeHex: '#f8fafc',
+    racketHex: '#22d3ee',
+    trailHex: '#38bdf8',
+    glbUrl: null,
+  },
+  {
+    id: 'zoe',
+    name: 'Zoe',
+    gender: 'girl',
+    styleTag: 'Pro Finals · Big Serve',
+    handDefault: 'left',
+    hairStyle: 'bob',
+    bottomStyle: 'skirt',
+    visor: true,
+    skinHex: '#c68d65',
+    hairHex: '#241c1b',
+    shirtHex: '#1e3a8a',
+    trimHex: '#facc15',
+    bottomHex: '#1d4ed8',
+    shoeHex: '#fefce8',
+    racketHex: '#facc15',
+    trailHex: '#fbbf24',
+    glbUrl: null,
+  },
+] as const;
+
+export function athleteOf(id?: string): TennisAthleteProfile {
+  return TENNIS_CAST.find((a) => a.id === id) ?? TENNIS_CAST[0];
+}
+
+export function defaultPartnerFor(hero: TennisAthleteId): TennisAthleteId {
+  return TENNIS_CAST.find((a) => a.id !== hero)?.id ?? 'maya';
+}
+
+export function defaultRivalsFor(hero: TennisAthleteId, partner?: TennisAthleteId): [TennisAthleteId, TennisAthleteId] {
+  const pool = TENNIS_CAST.map((a) => a.id).filter((id) => id !== hero && id !== partner);
+  return [pool[0] ?? 'kai', pool[1] ?? 'zoe'];
+}

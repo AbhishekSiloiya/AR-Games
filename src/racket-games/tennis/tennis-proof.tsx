@@ -1,0 +1,483 @@
+import '../../ui.css';
+import '../../moon.css';
+import '../../session-screens.css';
+import './tennis-proof.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { loadAudio, setAudioPaused } from '../../audio.ts';
+import { toggleFullscreen } from '../../fullscreen.ts';
+import { players, setPlayers, sim, startPose } from '../../pose.ts';
+import { CameraView } from '../../setup.tsx';
+import { Shell, play } from '../../stage.tsx';
+import { TENNIS_CAST, athleteOf, defaultPartnerFor, defaultRivalsFor, type TennisAthleteId } from './tennis-cast.ts';
+import { calibrateBodyProportions, detectHandRaise } from './tennis-motion.ts';
+import { RACKET_SKINS, selectTennisSkin, tennisProgress, type RacketSkinId } from './tennis-progression.ts';
+import {
+  saveTennisSettings,
+  tennisSettings,
+  type Handedness,
+  type TennisMatchFormat,
+  type TennisMusicChoice,
+  type TennisPace,
+  type TennisTeamMode,
+} from './tennis-settings.ts';
+import { TENNIS_SURFACE_LIST, TENNIS_SURFACES, type TennisSurfaceId } from './tennis-surfaces.ts';
+
+const LawnTennisPlay = play(() => import('./tennis.ts'));
+
+type Screen =
+  | { at: 'lobby' }
+  | { at: 'setup' }
+  | { at: 'play'; roundId: number }
+  | { at: 'results'; score: number; notes: string[] };
+
+function App() {
+  const video = useRef<HTMLVideoElement>(null);
+  const [settings, setSettings] = useState(tennisSettings);
+  const [progress, setProgress] = useState(tennisProgress);
+  const [screen, setScreen] = useState<Screen>({ at: 'lobby' });
+  const [paused, setPaused] = useState(false);
+  const [cameraReady, setCameraReady] = useState(sim);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('Step into view so your shoulders and hands show clearly.');
+  const [legsStatus, setLegsStatus] = useState('Checking full-body framing…');
+  const [raisePct, setRaisePct] = useState<{ hand: Handedness | null; pct: number }>({ hand: null, pct: 0 });
+  const roundCounter = useRef(1);
+
+  const update = (patch: Parameters<typeof saveTennisSettings>[0]) => setSettings(saveTennisSettings(patch));
+  const chooseHero = (hero: TennisAthleteId) => {
+    const partner = settings.partner === hero ? defaultPartnerFor(hero) : settings.partner;
+    const [rival, rival2] = settings.rival === hero ? defaultRivalsFor(hero, partner) : [settings.rival, settings.rival2];
+    update({ hero, partner, rival, rival2 });
+  };
+  const equipSkin = (id: RacketSkinId) => setProgress(selectTennisSkin(id));
+
+  useEffect(() => {
+    void LawnTennisPlay.warm();
+    if (sim && video.current) void startPose(video.current);
+  }, []);
+
+  const shell = useMemo(
+    () => ({
+      paused,
+      reason: paused ? ('manual' as const) : null,
+      pause: () => {
+        setPaused(true);
+        void setAudioPaused(true);
+      },
+    }),
+    [paused],
+  );
+  const resume = () => {
+    setPaused(false);
+    void setAudioPaused(false);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && screen.at === 'play') shell.pause();
+      if (e.key.toLowerCase() === 'f' && screen.at === 'play' && !e.repeat) {
+        e.preventDefault();
+        void toggleFullscreen();
+      }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [screen.at, shell]);
+
+  const startPlay = () => {
+    if (!settings.hand) return;
+    setPaused(false);
+    void setAudioPaused(false);
+    setPlayers(settings.teamMode === 'coop-doubles' ? 2 : 1);
+    setScreen({ at: 'play', roundId: ++roundCounter.current });
+  };
+
+  const openSetup = async () => {
+    setError('');
+    void setAudioPaused(false);
+    void loadAudio();
+    if (!cameraReady) {
+      try {
+        await startPose(video.current!);
+        setCameraReady(true);
+      } catch (err) {
+        setError(`Camera unavailable: ${(err as Error).message}. Allow camera access or open with ?sim.`);
+        return;
+      }
+    }
+    setPlayers(settings.teamMode === 'coop-doubles' ? 2 : 1);
+    setScreen({ at: 'setup' });
+  };
+
+  useEffect(() => {
+    if (screen.at !== 'setup') return;
+    let raf = 0;
+    let last = 0;
+    let raiseHand: Handedness | null = null;
+    let raiseMs = 0;
+
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = last ? Math.min(120, Math.max(0, now - last)) : 0;
+      if (last && now - last < 80) return;
+      last = now;
+      const p = players[0];
+      const cal = p.present ? calibrateBodyProportions(p.body) : null;
+      if (!cal) {
+        setStatus('Step into view — keep shoulders and racket hand visible.');
+        setLegsStatus('Waiting for player silhouette…');
+        setRaisePct({ hand: null, pct: 0 });
+        return;
+      }
+      const kidNote = cal.scale >= 1.25 ? 'Kid-size reach boost active' : 'Full-body scale locked';
+      setLegsStatus(cal.legsVisible ? `Full body ready · ${kidNote}` : `Upper-body assist ready · ${kidNote}`);
+      const raised = detectHandRaise(p.body);
+      if (raised && raised === raiseHand) {
+        raiseMs += dt;
+        if (raiseMs >= 850) {
+          update({ hand: raised });
+          raiseMs = 0;
+          raiseHand = null;
+        }
+      } else {
+        raiseHand = raised;
+        raiseMs = raised ? dt : 0;
+      }
+      setRaisePct({ hand: raiseHand, pct: Math.min(1, raiseMs / 850) });
+      setStatus(settings.hand ? 'Looks great — press Start Match!' : 'Tap Left or Right, or raise your racket hand.');
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [screen.at, settings.hand]);
+
+  useEffect(() => {
+    Object.assign(window, {
+      render_game_to_text: () => {
+        const snap = (window as Window & { __tennis?: { snapshot: () => unknown } }).__tennis?.snapshot();
+        return JSON.stringify({
+          screen: screen.at,
+          surface: settings.surface,
+          pace: settings.pace,
+          format: settings.format,
+          teamMode: settings.teamMode,
+          hero: settings.hero,
+          rival: settings.rival,
+          hand: settings.hand,
+          paused,
+          ...(snap ? { play: snap } : {}),
+        });
+      },
+    });
+    return () => {
+      delete (window as Window & { render_game_to_text?: () => string }).render_game_to_text;
+    };
+  }, [screen.at, settings, paused]);
+
+  const activeSurface = TENNIS_SURFACES[settings.surface];
+  const hero = athleteOf(settings.hero);
+  const rival = athleteOf(settings.rival);
+
+  return (
+    <Shell.Provider value={shell}>
+      <video className="mirror" ref={video} muted playsInline />
+
+      {screen.at === 'lobby' && (
+        <main className="screen lt-lobby" data-surface={settings.surface}>
+          <header className="moon-masthead">
+            <a className="logo" href="/">AIR GAMES</a>
+            <span className="moon-eyebrow">RACKET CLUB · LAWN TENNIS</span>
+          </header>
+
+          <section className="lt-hero">
+            <div className="lt-copy">
+              <p className="moon-eyebrow">WII-STYLE FULL-BODY ARCADE TENNIS · NO REAL RACKET NEEDED</p>
+              <h1>LAWN TENNIS</h1>
+              <p className="lt-lead">
+                Hands, arms, body, and legs control your 3D athlete across four championship courts — solo or 2v2 doubles, from kids Chill to fast Pro mode.
+              </p>
+
+              <fieldset className="lt-group">
+                <legend>Choose your court</legend>
+                <div className="lt-court-grid">
+                  {TENNIS_SURFACE_LIST.map((surf) => (
+                    <button
+                      key={surf.id}
+                      type="button"
+                      className="lt-court-card"
+                      data-court={surf.id}
+                      aria-pressed={settings.surface === surf.id}
+                      onClick={() => update({ surface: surf.id as TennisSurfaceId })}
+                    >
+                      <span className="lt-swatch" style={{ background: `linear-gradient(135deg, ${surf.courtHex}, ${surf.apronHex})`, borderColor: surf.ballTrailHex }} />
+                      <strong>{surf.shortName}</strong>
+                      <small>{surf.stats.speedLabel} · {surf.stats.bounceLabel} bounce</small>
+                    </button>
+                  ))}
+                </div>
+                <p className="dim">{activeSurface.name} — {activeSurface.tagline}</p>
+              </fieldset>
+
+              <fieldset className="lt-group">
+                <legend>Choose your player ({hero.name})</legend>
+                <div className="lt-cast-grid">
+                  {TENNIS_CAST.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      className="lt-cast-btn"
+                      data-hero={a.id}
+                      aria-pressed={settings.hero === a.id}
+                      onClick={() => chooseHero(a.id)}
+                    >
+                      <span className="lt-avatar" style={{ background: a.shirtHex, borderColor: a.trimHex }}>{a.name[0]}</span>
+                      <div>
+                        <strong>{a.name}</strong>
+                        <small>{a.gender === 'boy' ? 'Boy' : 'Girl'} · {a.styleTag}</small>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="lt-group">
+                <legend>Choose rival ({rival.name})</legend>
+                <div className="seg">
+                  {TENNIS_CAST.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      data-rival={a.id}
+                      aria-pressed={settings.rival === a.id}
+                      onClick={() => update({ rival: a.id })}
+                    >
+                      {a.name}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="lt-actions">
+                <button type="button" className="primary giant" onClick={() => void openSetup()}>
+                  Step on Court ↗
+                </button>
+                {sim && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!settings.hand) update({ hand: 'right' });
+                      setPaused(false);
+                      setScreen({ at: 'play', roundId: ++roundCounter.current });
+                    }}
+                  >
+                    Play in Simulator
+                  </button>
+                )}
+              </div>
+              {error && <p className="error">{error}</p>}
+            </div>
+
+            <aside className="panel lt-options">
+              <h2>Match settings</h2>
+
+              <fieldset>
+                <legend>Players &amp; mode</legend>
+                <div className="seg">
+                  {([
+                    ['singles', 'Singles 1v1'],
+                    ['solo-doubles', 'Doubles (AI Partner)'],
+                    ['coop-doubles', 'Doubles (2 Humans)'],
+                  ] as [TennisTeamMode, string][]).map(([m, label]) => (
+                    <button key={m} type="button" aria-pressed={settings.teamMode === m} onClick={() => update({ teamMode: m })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Speed &amp; skill</legend>
+                <div className="seg">
+                  {([
+                    ['chill', 'Chill (Kids)'],
+                    ['club', 'Club'],
+                    ['pro', 'Pro ⚡'],
+                  ] as [TennisPace, string][]).map(([p, label]) => (
+                    <button key={p} type="button" aria-pressed={settings.pace === p} onClick={() => update({ pace: p })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Match format</legend>
+                <div className="seg">
+                  {([
+                    ['practice', 'Practice'],
+                    ['quick', '1 Set (4g)'],
+                    ['bo3', 'Best of 3'],
+                    ['bo5', 'Best of 5'],
+                  ] as [TennisMatchFormat, string][]).map(([f, label]) => (
+                    <button key={f} type="button" aria-pressed={settings.format === f} onClick={() => update({ format: f })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Racket hand</legend>
+                <div className="seg">
+                  <button type="button" data-hand="left" aria-pressed={settings.hand === 'left'} onClick={() => update({ hand: 'left' })}>Left</button>
+                  <button type="button" data-hand="right" aria-pressed={settings.hand === 'right'} onClick={() => update({ hand: 'right' })}>Right</button>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Stadium music</legend>
+                <div className="seg">
+                  {([
+                    ['auto', 'Court Mix'],
+                    ['funky-disco', 'Disco'],
+                    ['city-loop', 'City'],
+                    ['ascend-loop', 'Finals'],
+                    ['off', 'Off'],
+                  ] as [TennisMusicChoice, string][]).map(([m, label]) => (
+                    <button key={m} type="button" aria-pressed={settings.music === m} onClick={() => update({ music: m })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Racket locker</legend>
+                <div className="lt-skins">
+                  {RACKET_SKINS.map((sk) => {
+                    const unlocked = progress.unlocked.includes(sk.id);
+                    return (
+                      <button
+                        key={sk.id}
+                        type="button"
+                        disabled={!unlocked}
+                        aria-pressed={progress.selectedSkin === sk.id}
+                        title={unlocked ? sk.name : sk.unlockHint}
+                        onClick={() => equipSkin(sk.id)}
+                      >
+                        <i style={{ background: sk.frameHex }} />
+                        <span>{sk.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <label className="lt-check">
+                <input type="checkbox" checked={settings.targetGuides} onChange={(e) => update({ targetGuides: e.target.checked })} />
+                Show landing ring &amp; service box target
+              </label>
+            </aside>
+          </section>
+        </main>
+      )}
+
+      {screen.at === 'setup' && (
+        <main className="screen lt-setup">
+          <header className="moon-masthead">
+            <a className="logo" href="/">AIR GAMES</a>
+            <span className="moon-eyebrow">BODY SETUP · {activeSurface.shortName.toUpperCase()}</span>
+            <button type="button" className="ghost" onClick={() => setScreen({ at: 'lobby' })}>← Back</button>
+          </header>
+
+          <div className="setup-workspace">
+            <div className="setup-camera">
+              <CameraView game="tennis" n={settings.teamMode === 'coop-doubles' ? 2 : 1} guide />
+              <span className="camera-label">{sim ? 'SIMULATOR' : 'LIVE CAMERA · stays on your device'}</span>
+              <div className="setup-prompt" role="status" aria-live="polite">
+                <strong>{status}</strong>
+                <small>{legsStatus}</small>
+              </div>
+            </div>
+
+            <aside className="setup-instructions">
+              <h2>Full-body ready check</h2>
+              <p>Keep arm’s-length space around walls and TV. Kids &amp; adults auto-scale automatically — no real racket needed!</p>
+
+              <div className="lt-hand-grid">
+                <button type="button" data-hand="left" aria-pressed={settings.hand === 'left'} onClick={() => update({ hand: 'left' })}>
+                  <strong>Left-handed</strong>
+                  {raisePct.hand === 'left' && <small>Holding… {Math.round(raisePct.pct * 100)}%</small>}
+                </button>
+                <button type="button" data-hand="right" aria-pressed={settings.hand === 'right'} onClick={() => update({ hand: 'right' })}>
+                  <strong>Right-handed</strong>
+                  {raisePct.hand === 'right' && <small>Holding… {Math.round(raisePct.pct * 100)}%</small>}
+                </button>
+              </div>
+
+              <button type="button" className="primary" disabled={!settings.hand} onClick={startPlay}>
+                Start {activeSurface.shortName} Match
+              </button>
+            </aside>
+          </div>
+        </main>
+      )}
+
+      {screen.at === 'play' && settings.hand && (
+        <>
+          <div className="player-inset">
+            <CameraView game="tennis" n={settings.teamMode === 'coop-doubles' ? 2 : 1} guide compact />
+            <span>{hero.name} vs {rival.name} · {settings.pace.toUpperCase()}</span>
+          </div>
+          <div className="moon-game" data-game="tennis">
+            <LawnTennisPlay
+              key={screen.roundId}
+              n={settings.teamMode === 'coop-doubles' ? 2 : 1}
+              stage={1}
+              mode={settings.pace}
+              team={settings.teamMode !== 'singles'}
+              best={progress.bestRally}
+              onEnd={(scores, notes) => {
+                setPaused(false);
+                setProgress(tennisProgress());
+                setScreen({ at: 'results', score: scores[0] ?? 0, notes: notes?.[0] ?? [] });
+              }}
+            />
+          </div>
+          {paused && (
+            <div className="pause">
+              <div className="panel">
+                <h1>Match Paused</h1>
+                <p className="muted">{activeSurface.name} · {settings.teamMode.replace('-', ' ')}</p>
+                <div className="row" style={{ justifyContent: 'center' }}>
+                  <button type="button" className="primary" onClick={resume}>Resume match</button>
+                  <button type="button" onClick={() => { resume(); setScreen({ at: 'setup' }); }}>Setup / hand</button>
+                  <button type="button" onClick={() => { resume(); setScreen({ at: 'lobby' }); }}>Change court</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {screen.at === 'results' && (
+        <main className="screen lt-results" style={{ alignItems: 'center', justifyContent: 'center' }}>
+          <p className="moon-eyebrow">{activeSurface.name.toUpperCase()} · MATCH COMPLETE</p>
+          <h1>{hero.name} vs {rival.name}</h1>
+          <div className="panel result" style={{ textAlign: 'center', minWidth: 'min(480px, 92vw)' }}>
+            <p className="score num">{screen.score}</p>
+            <ul className="lt-result-notes">
+              {screen.notes.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          </div>
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <button type="button" className="primary" onClick={startPlay}>↻ Rematch</button>
+            <button type="button" onClick={() => setScreen({ at: 'lobby' })}>Switch court / cast</button>
+          </div>
+        </main>
+      )}
+    </Shell.Provider>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);

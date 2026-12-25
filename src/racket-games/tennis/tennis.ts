@@ -1,0 +1,327 @@
+import { hitStop, sfx, whoosh, type Game, type PauseChange } from '../../kit.ts';
+import { effects } from '../../pace.ts';
+import { players, poseSamples, setPlayers, sim } from '../../pose.ts';
+import { createTennisArena } from './tennis-arena.ts';
+import { createTennisAthlete } from './tennis-athlete.ts';
+import { callUmpire, playCourtBounce, playTennisHit, setTennisMusicIntensity, startTennisMusic, stopTennisMusic } from './tennis-audio.ts';
+import { athleteOf } from './tennis-cast.ts';
+import { createTennisHud } from './tennis-hud.ts';
+import { calibrateBodyProportions, sortDoublesPlayers, tennisMotionTracker, type BodyCalibration } from './tennis-motion.ts';
+import { activeTennisSkin, recordTennisMatch } from './tennis-progression.ts';
+import {
+  createTennisController,
+  newTennisState,
+  type PlayerSwingInput,
+} from './tennis-rules.ts';
+import { dominantHandIndex, tennisSettings } from './tennis-settings.ts';
+import { TENNIS_SURFACES } from './tennis-surfaces.ts';
+
+export const view = {
+  position: [0, 4.9, 17.6] as [number, number, number],
+  fov: 50,
+  near: 0.2,
+  far: 160,
+  lookAt: [0, 0.7, -4.0] as [number, number, number],
+};
+
+export type TennisGameOptions = {
+  onPauseToggle?: () => void;
+};
+
+export default async function lawnTennis({
+  onEnd,
+  scene,
+  cleanup,
+  onPauseToggle,
+}: Game & TennisGameOptions) {
+  let disposed = false;
+  cleanup(() => {
+    disposed = true;
+    stopTennisMusic();
+    setPlayers(1);
+  });
+
+  const cfg = tennisSettings();
+  const hand = cfg.hand ?? 'right';
+  const surface = TENNIS_SURFACES[cfg.surface];
+  const doubles = cfg.teamMode !== 'singles';
+  const coop = cfg.teamMode === 'coop-doubles';
+  const heroProfile = athleteOf(cfg.hero);
+  const partnerProfile = athleteOf(cfg.partner);
+  const rivalProfile = athleteOf(cfg.rival);
+  const rival2Profile = athleteOf(cfg.rival2);
+  const skin = activeTennisSkin();
+
+  if (coop) setPlayers(2);
+  else setPlayers(1);
+
+  const arena = createTennisArena(scene, cfg.surface, doubles);
+  if (disposed) return () => {};
+
+  const heroRig = createTennisAthlete(scene, heroProfile, skin, hand, true, surface.racketTrailHex);
+  const rivalRig = createTennisAthlete(scene, rivalProfile, skin, rivalProfile.handDefault, false, surface.racketTrailHex);
+  const partnerRig = doubles
+    ? createTennisAthlete(scene, partnerProfile, skin, cfg.p2Hand, true, surface.racketTrailHex)
+    : null;
+  const rival2Rig = doubles
+    ? createTennisAthlete(scene, rival2Profile, skin, rival2Profile.handDefault, false, surface.racketTrailHex)
+    : null;
+
+  const stageEl = document.querySelector<HTMLElement>('.stage')!;
+  const hud = createTennisHud(
+    stageEl,
+    doubles ? `${heroProfile.name} & ${partnerProfile.name}` : heroProfile.name,
+    doubles ? `${rivalProfile.name} & ${rival2Profile.name}` : rivalProfile.name,
+    onPauseToggle,
+  );
+
+  const state = newTennisState({
+    surface: cfg.surface,
+    pace: cfg.pace,
+    hand,
+    format: cfg.format,
+    teamMode: cfg.teamMode,
+    finalSetSuperTiebreak: cfg.finalSetSuperTiebreak,
+  });
+  const ctrl = createTennisController(state);
+  const trackers = [tennisMotionTracker(), tennisMotionTracker()];
+  const calibrations: Array<BodyCalibration | null> = [null, null];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let manual = false;
+  let ended = false;
+  let celebrateTimer = 0;
+  let lostSince: number | null = null;
+  let recovering = false;
+  let recoveryReason = 'Step into view';
+  let simSeq = 0;
+  let lastWall = performance.now();
+
+  startTennisMusic(cfg.surface, cfg.music);
+
+  const finishMatch = () => {
+    if (ended) return;
+    ended = true;
+    stopTennisMusic();
+    const won = state.match.winner === 'player' || (state.match.format === 'practice' && state.practiceHits > 0);
+    const { newlyUnlocked } = recordTennisMatch({
+      won,
+      pro: cfg.pace === 'pro',
+      surface: cfg.surface,
+      aces: state.aces,
+      bestRally: state.bestRally,
+    });
+    const setText = state.match.sets.length
+      ? state.match.sets.map((st) => `${st.player}-${st.opponent}`).join('  ')
+      : `${state.match.games[0]}-${state.match.games[1]}`;
+    const notes = [
+      `${surface.name} · ${cfg.pace.toUpperCase()} · ${cfg.teamMode.replace('-', ' ').toUpperCase()}`,
+      `Sets: ${setText}`,
+      `Aces: ${state.aces} · Winners: ${state.winners} · Best rally: ${state.bestRally}`,
+    ];
+    if (newlyUnlocked.length) notes.unshift(`UNLOCKED RACKET: ${newlyUnlocked.map((s) => s.name).join(', ')}!`);
+    onEnd([state.match.setsWon[0] || state.practiceHits], [notes]);
+  };
+
+  cleanup(() => {
+    hud.dispose();
+    delete (window as Window & { __tennis?: unknown }).__tennis;
+    delete (window as Window & { advanceTime?: unknown }).advanceTime;
+  });
+
+  const buildInputs = (now: number): { inputs: PlayerSwingInput[]; anyValid: boolean; upperBodyOnly: boolean; reason: string } => {
+    if (sim && poseSamples[0].sequence === 0) {
+      const idx = dominantHandIndex(hand);
+      const h = players[0].hands[idx];
+      simSeq++;
+      const spd = Math.hypot(h.vx, h.vy);
+      return {
+        anyValid: true,
+        upperBodyOnly: false,
+        reason: '',
+        inputs: [
+          {
+            slot: 0,
+            x: h.x * 4.5,
+            hx: h.x,
+            hy: h.y,
+            vx: h.vx,
+            vy: h.vy,
+            speed: spd,
+            jumping: false,
+            tossUp: players[0].hands[hand === 'left' ? 1 : 0].y > 0.65,
+            aimBias: h.x * 0.6,
+            on: h.seen,
+          },
+        ],
+      };
+    }
+
+    const sorted = coop ? sortDoublesPlayers(players.slice(0, 2)) : [players[0], null];
+    const inputs: PlayerSwingInput[] = [];
+    let anyValid = false;
+    let upperBodyOnly = false;
+    let reason = 'Step into view';
+
+    for (let slot = 0; slot < (coop ? 2 : 1); slot++) {
+      const pl = sorted[slot];
+      const ps = poseSamples[slot] ?? poseSamples[0];
+      if (!pl || !pl.present) continue;
+      if (!calibrations[slot]) calibrations[slot] = calibrateBodyProportions(pl.body);
+      const pHand = slot === 1 ? cfg.p2Hand : hand;
+      const reading = trackers[slot].read(
+        {
+          present: pl.present,
+          body: pl.body,
+          aspect: pl.frame.aspect || 16 / 9,
+          sequence: ps.sequence,
+          capturedAt: ps.capturedAt,
+          receivedAt: ps.receivedAt,
+        },
+        pHand,
+        calibrations[slot],
+        now,
+      );
+      if (reading.valid) {
+        anyValid = true;
+        if (reading.upperBodyOnly) upperBodyOnly = true;
+        inputs.push({
+          slot: slot as 0 | 1,
+          x: reading.moveX * 4.6,
+          hx: reading.hx,
+          hy: reading.hy,
+          vx: reading.vx,
+          vy: reading.vy,
+          speed: reading.speed,
+          jumping: reading.jumping,
+          tossUp: reading.tossUp,
+          aimBias: reading.aimBias,
+          on: true,
+        });
+      } else {
+        reason = reading.reason;
+      }
+    }
+    return { inputs, anyValid, upperBodyOnly, reason };
+  };
+
+  const advance = (ms: number) => {
+    for (let i = 0; i < Math.ceil(ms / (1000 / 60)); i++) update(1 / 60);
+  };
+
+  const snapshot = () => ({
+    surface: state.surface,
+    pace: state.pace,
+    teamMode: state.teamMode,
+    format: state.match.format,
+    phase: state.phase,
+    paused: manual,
+    recovering,
+    setsWon: [...state.match.setsWon],
+    games: [...state.match.games],
+    points: [...state.match.points],
+    lastCall: state.match.lastCall,
+    rallyHits: state.rallyHits,
+    bestRally: state.bestRally,
+    aces: state.aces,
+    winners: state.winners,
+    winner: state.match.winner,
+    ball: { x: state.ball.x, y: state.ball.y, z: state.ball.z },
+    hero: { x: state.nearPlayers[0].x, z: state.nearPlayers[0].z, id: cfg.hero },
+    rival: { x: state.farPlayers[0].x, z: state.farPlayers[0].z, id: cfg.rival },
+  });
+  Object.assign(window, { __tennis: { state, snapshot, advance }, advanceTime: advance });
+
+  const update = (rawDt: number) => {
+    if (disposed || ended) return;
+    const now = performance.now();
+    const wall = now - lastWall;
+    lastWall = now;
+    if (!manual && wall > 350) {
+      trackers.forEach((tr) => tr.reset());
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0, rawDt));
+    const motionFx = effects.on && !reduced;
+
+    if (manual) {
+      hud.update(state, 0, { paused: true, recovering: false, reason: '', upperBodyOnly: false });
+      return;
+    }
+
+    const { inputs, anyValid, upperBodyOnly, reason } = buildInputs(now);
+    if (!anyValid) {
+      lostSince ??= now;
+      recoveryReason = reason;
+      if (now - lostSince >= 1100) recovering = true;
+    } else {
+      lostSince = null;
+      recovering = false;
+    }
+
+    if (!recovering) {
+      const ev = ctrl.step(state, dt, inputs);
+      if (ev) {
+        if (ev.kind === 'toss') {
+          whoosh(0.4);
+          hud.flash('TOSS!', 'Swing at the peak', 'hit', 0.55);
+        } else if (ev.kind === 'serve') {
+          playTennisHit('serve');
+        } else if (ev.kind === 'bounce') {
+          arena.triggerBounce(ev.x, ev.z);
+          playCourtBounce(cfg.surface);
+        } else if (ev.kind === 'hit') {
+          playTennisHit(ev.shot, ev.powered);
+          if (ev.powered || ev.shot === 'smash') {
+            if (motionFx) hitStop(0.05);
+            hud.flash(ev.powered ? 'POWER SHOT!' : 'SMASH!', `${ev.wing.toUpperCase()}`, 'power', 0.85);
+          } else if (ev.shot === 'slice' || ev.shot === 'topspin') {
+            hud.flash(`${ev.shot.toUpperCase()}!`, ev.wing.toUpperCase(), 'hit', 0.65);
+          }
+          setTennisMusicIntensity(Math.min(1, 0.35 + state.rallyHits * 0.06));
+        } else if (ev.kind === 'net') {
+          sfx('impactWood_light', { vol: 0.38, rate: 0.72 });
+          hud.flash('NET!', 'Clipped the tape', 'fault', 0.85);
+        } else if (ev.kind === 'fault') {
+          hud.flash(ev.doubleFault ? 'DOUBLE FAULT' : 'FAULT!', ev.doubleFault ? 'Point to rival' : 'Second serve', 'fault', 1.0);
+          callUmpire(ev.doubleFault ? 'Double fault' : 'Fault');
+        } else if (ev.kind === 'point') {
+          if (ev.winner === 'player') {
+            arena.triggerCheer(ev.setWon ? 2.2 : 1.2);
+            sfx('confirmation', { vol: 0.65 });
+          }
+          hud.flash(ev.reason, ev.call, ev.winner === 'player' ? 'point' : 'fault', 1.35);
+          callUmpire(ev.call);
+          setTennisMusicIntensity(ev.setWon ? 0.95 : 0.4);
+          arena.resetTrail();
+        }
+      }
+    }
+
+    if (state.match.winner) {
+      celebrateTimer += dt;
+      if (celebrateTimer >= 1.5) {
+        finishMatch();
+        return;
+      }
+    }
+
+    const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && state.lastOutcome.includes('WINNER'));
+    const rivalWon = state.match.winner === 'opponent';
+    heroRig.update(dt, { x: state.nearPlayers[0].x, z: state.nearPlayers[0].z, swing: state.nearPlayers[0].swing, celebrating: playerWon, jumping: inputs[0]?.jumping }, motionFx);
+    partnerRig?.update(dt, { x: state.nearPlayers[1].x, z: state.nearPlayers[1].z, swing: state.nearPlayers[1].swing, celebrating: playerWon }, motionFx);
+    rivalRig.update(dt, { x: state.farPlayers[0].x, z: state.farPlayers[0].z, swing: state.farPlayers[0].swing, celebrating: rivalWon }, motionFx);
+    rival2Rig?.update(dt, { x: state.farPlayers[1].x, z: state.farPlayers[1].z, swing: state.farPlayers[1].swing, celebrating: rivalWon }, motionFx);
+
+    arena.update(state, dt, motionFx, cfg.targetGuides);
+    hud.update(state, dt, { paused: manual, recovering, reason: recoveryReason, upperBodyOnly });
+  };
+
+  return Object.assign(update, {
+    onPauseChange(change: PauseChange) {
+      manual = change.paused;
+      trackers.forEach((tr) => tr.reset());
+      if (change.paused) arena.resetTrail();
+    },
+  });
+}
