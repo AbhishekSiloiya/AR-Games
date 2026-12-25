@@ -42,7 +42,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     racketHex: '#84cc16',
     trailHex: '#fde047',
     portraitUrl: '/assets/racket-games/tennis/portrait-leo.jpg',
-    glbUrl: null,
+    glbUrl: '/assets/racket-games/tennis/models/leo.glb',
   },
   {
     id: 'maya',
@@ -62,7 +62,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     racketHex: '#f472b6',
     trailHex: '#facc15',
     portraitUrl: '/assets/racket-games/tennis/portrait-maya.jpg',
-    glbUrl: null,
+    glbUrl: '/assets/racket-games/tennis/models/maya.glb',
   },
   {
     id: 'kai',
@@ -82,7 +82,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     racketHex: '#22d3ee',
     trailHex: '#38bdf8',
     portraitUrl: '/assets/racket-games/tennis/portrait-kai.jpg',
-    glbUrl: null,
+    glbUrl: '/assets/racket-games/tennis/models/kai.glb',
   },
   {
     id: 'zoe',
@@ -102,7 +102,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     racketHex: '#facc15',
     trailHex: '#fbbf24',
     portraitUrl: '/assets/racket-games/tennis/portrait-zoe.jpg',
-    glbUrl: null,
+    glbUrl: '/assets/racket-games/tennis/models/zoe.glb',
   },
 ] as const;
 

@@ -55,17 +55,14 @@ export default async function lawnTennis({
   if (coop) setPlayers(2);
   else setPlayers(1);
 
-  const arena = await createTennisArena(scene, cfg.surface, doubles, view);
-  if (disposed || !arena) return () => {};
-
-  const heroRig = createTennisAthlete(scene, heroProfile, skin, hand, true, surface.racketTrailHex);
-  const rivalRig = createTennisAthlete(scene, rivalProfile, skin, rivalProfile.handDefault, false, surface.racketTrailHex);
-  const partnerRig = doubles
-    ? createTennisAthlete(scene, partnerProfile, skin, cfg.p2Hand, true, surface.racketTrailHex)
-    : null;
-  const rival2Rig = doubles
-    ? createTennisAthlete(scene, rival2Profile, skin, rival2Profile.handDefault, false, surface.racketTrailHex)
-    : null;
+  const [arena, heroRig, rivalRig, partnerRig, rival2Rig] = await Promise.all([
+    createTennisArena(scene, cfg.surface, doubles, view),
+    createTennisAthlete(scene, heroProfile, skin, hand, true, surface.racketTrailHex),
+    createTennisAthlete(scene, rivalProfile, skin, rivalProfile.handDefault, false, surface.racketTrailHex),
+    doubles ? createTennisAthlete(scene, partnerProfile, skin, cfg.p2Hand, true, surface.racketTrailHex) : Promise.resolve(null),
+    doubles ? createTennisAthlete(scene, rival2Profile, skin, rival2Profile.handDefault, false, surface.racketTrailHex) : Promise.resolve(null),
+  ]);
+  if (disposed || !arena || !heroRig || !rivalRig) return () => {};
 
   const stageEl = document.querySelector<HTMLElement>('.stage')!;
   const hud = createTennisHud(

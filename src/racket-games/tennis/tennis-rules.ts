@@ -361,8 +361,8 @@ export function createTennisController(initial: TennisState) {
     if (isPlayerServing) {
       s.phase = 'serveHold';
       s.phaseTimer = 0.25;
-      s.ball.x = sign * 1.45;
-      s.ball.y = 1.18;
+      s.ball.x = sign * 0.85;
+      s.ball.y = 1.05;
       s.ball.z = COURT.nearBaselineZ - 0.55;
       s.targetX = -sign * 2.15;
       s.targetZ = -COURT.serviceBoxZ * 0.72;
