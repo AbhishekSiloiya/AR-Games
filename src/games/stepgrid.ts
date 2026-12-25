@@ -17,8 +17,25 @@ import { audio, blip, inputLag, sfx, stopAllSfx, type Game, type PauseChange } f
 import { players, sim } from '../pose.ts';
 import '../step-grid.css';
 
-const SHOE_SVG = (side: 'L' | 'R', fill = 'rgba(222,255,117,.22)', stroke = '#deff75') =>
-  `<svg viewBox="0 0 64 96" style="${side === 'R' ? 'transform:scaleX(-1);' : ''}"><path d="M22 10c10-2 20 8 22 24 1 11-2 20-3 28-1 9 2 18-4 24-5 5-16 4-21-2-6-7-4-17-3-26 1-10-4-18-3-29 1-11 4-17 12-19Z" fill="${fill}" stroke="${stroke}" stroke-width="4.2" stroke-linejoin="round"/><path d="M18 28h18M17 40h20M19 52h18" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round" opacity=".82"/></svg>`;
+const SHOE_SVG = (side: 'L' | 'R', fill = 'rgba(222,255,117,.22)', stroke = '#deff75', badge?: 'L' | 'R') =>
+  `<svg viewBox="0 0 64 96">${
+    side === 'R' ? '<g transform="translate(64,0) scale(-1,1)">' : '<g>'
+  }<path d="M22 10c10-2 20 8 22 24 1 11-2 20-3 28-1 9 2 18-4 24-5 5-16 4-21-2-6-7-4-17-3-26 1-10-4-18-3-29 1-11 4-17 12-19Z" fill="${fill}" stroke="${stroke}" stroke-width="4.2" stroke-linejoin="round"/><path d="M18 28h18M17 40h20M19 52h18" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" opacity=".78"/></g>${
+    badge
+      ? `<circle cx="${side === 'L' ? 27 : 37}" cy="58" r="12" fill="#0b031d" stroke="#fff" stroke-width="2"/><text x="${side === 'L' ? 27 : 37}" y="62.5" text-anchor="middle" fill="#fff" font-size="13" font-weight="900" font-family="system-ui,sans-serif">${badge}</text>`
+      : ''
+  }</svg>`;
+
+/** Clean magnetic visual centers (%) inside .sg-matrix so boots sit crisply inside pads (zero border-hover jitter!). */
+const PAD_BOOT_CENTER: Record<StepPadId, [number, number]> = {
+  fl: [25, 17],
+  front: [50, 17],
+  fr: [75, 17],
+  left: [25, 50],
+  right: [75, 50],
+  back: [50, 83],
+  jump: [50, 50],
+};
 
 /** Vertical target center (%) inside .sg-runway for each 3x3 matrix row (0=front, 1=mid, 2=back). */
 const ROW_TARGET_PCT: Record<0 | 1 | 2, number> = {
@@ -142,8 +159,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         <div class="sg-notes-layer" aria-hidden="true"></div>
         <div class="sg-matrix" role="group" aria-label="3x3 floor dance mat">
           ${matrixCells.join('')}
-          <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.88)', '#fff')}<span>L</span></div>
-          <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.88)', '#fff')}<span>R</span></div>
+          <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.90)', '#fff', 'L')}</div>
+          <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.90)', '#fff', 'R')}</div>
         </div>
       </div>
     </div>
@@ -184,6 +201,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
   let musicCtrl: ReturnType<typeof playSong> | null = null;
   let lastFloor: ReturnType<typeof tracker.update> | null = null;
+  let bootLX = 45.5, bootLY = 50, bootRX = 54.5, bootRY = 50;
   let elapsed = -2.4; // crisp 3-2-1-GO lead-in
   let ended = false;
   let paused = false;
@@ -390,34 +408,51 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       floorBadgeText.textContent = 'SHOW FEET';
       bootL.style.opacity = '0';
       bootR.style.opacity = '0';
-      bootL.style.left = '45%';
-      bootL.style.top = '50%';
-      bootR.style.left = '55%';
-      bootR.style.top = '50%';
+      bootLX = 45.5; bootLY = 50; bootRX = 54.5; bootRY = 50;
     } else if (!floor.calibrated) {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'CALIBRATING…';
       bootL.style.opacity = '0.88';
       bootR.style.opacity = '0.88';
-      bootL.style.left = '45%';
-      bootL.style.top = '50%';
-      bootR.style.left = '55%';
-      bootR.style.top = '50%';
+      bootLX = 45.5; bootLY = 50; bootRX = 54.5; bootRY = 50;
+      bootL.style.left = `${bootLX}%`;
+      bootL.style.top = `${bootLY}%`;
+      bootR.style.left = `${bootRX}%`;
+      bootR.style.top = `${bootRY}%`;
     } else {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Hip-relative placement: boots rest snugly inside HOME and glide directly onto each pad!
-      const lx = Math.max(14, Math.min(86, 45 + floor.left.dx * 34));
-      const ly = Math.max(16, Math.min(84, 50 - Math.max(floor.left.dz, floor.left.lift * (spec.padCount === 3 ? 0.85 : 0)) * 30));
-      const rx = Math.max(14, Math.min(86, 55 + floor.right.dx * 34));
-      const ry = Math.max(16, Math.min(84, 50 - Math.max(floor.right.dz, floor.right.lift * (spec.padCount === 3 ? 0.85 : 0)) * 30));
-      bootL.style.left = `${lx.toFixed(1)}%`;
-      bootL.style.top = `${ly.toFixed(1)}%`;
+      // Magnetic pad snapping + silky exponential smoothing -> ZERO jitter & NEVER stuck on seams!
+      const rawTarget = (foot: typeof floor.left, homeX: number): [number, number] => {
+        if (foot.pad && foot.pad !== 'jump') {
+          const [cx, cy] = PAD_BOOT_CENTER[foot.pad];
+          if (foot.pad === 'front' || foot.pad === 'back') return [cx + (homeX < 50 ? -4.5 : 4.5), cy];
+          return [cx, cy];
+        }
+        if (foot.pad === 'jump') return [homeX, 44];
+        // Resting softly inside HOME with gentle micro-lean (clamped cleanly inside center box!)
+        return [homeX + Math.max(-3.5, Math.min(3.5, foot.dx * 12)), 50 - Math.max(-4, Math.min(4, foot.lift * 12))];
+      };
+      const [tlx, tly] = rawTarget(floor.left, 45.5);
+      const [trx, try_] = rawTarget(floor.right, 54.5);
+      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 18);
+      bootLX += (tlx - bootLX) * smooth;
+      bootLY += (tly - bootLY) * smooth;
+      bootRX += (trx - bootRX) * smooth;
+      bootRY += (try_ - bootRY) * smooth;
+      // Keep boots cleanly separated inside HOME so they never stack on top of each other.
+      if (Math.abs(bootRY - bootLY) < 12 && bootRX - bootLX < 7.5) {
+        const mid = (bootLX + bootRX) * 0.5;
+        bootLX = mid - 3.8;
+        bootRX = mid + 3.8;
+      }
+      bootL.style.left = `${bootLX.toFixed(1)}%`;
+      bootL.style.top = `${bootLY.toFixed(1)}%`;
       bootL.style.setProperty('--lift', floor.left.lift.toFixed(2));
-      bootR.style.left = `${rx.toFixed(1)}%`;
-      bootR.style.top = `${ry.toFixed(1)}%`;
+      bootR.style.left = `${bootRX.toFixed(1)}%`;
+      bootR.style.top = `${bootRY.toFixed(1)}%`;
       bootR.style.setProperty('--lift', floor.right.lift.toFixed(2));
     }
 

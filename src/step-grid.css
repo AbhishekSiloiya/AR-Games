@@ -390,9 +390,14 @@
 }
 
 .sg-pad.dim {
-  opacity: 0.28;
+  opacity: 0.16;
   border-style: dashed;
   box-shadow: none;
+}
+
+.sg-pad.dim b,
+.sg-pad.dim small {
+  opacity: 0;
 }
 
 .sg-pad.off {
@@ -469,21 +474,21 @@
   height: 22px;
 }
 
-/* Two crisp independent Left (pink) & Right (mint) retro boots/sneakers on the 3x3 mat */
+/* Two crisp independent Left (pink) & Right (mint) retro boots/sneakers on the 3x3 mat
+   Smoothing is handled mathematically in JS (exp(-dt*18)) -> NO CSS transition lag fighting raw frames! */
 .sg-boot {
   position: absolute;
-  width: 48px;
-  height: 64px;
+  width: 50px;
+  height: 68px;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%) scale(calc(1 + var(--lift, 0) * 0.25));
+  transform: translate(-50%, -50%) scale(calc(1 + var(--lift, 0) * 0.24));
   pointer-events: none;
   z-index: 8;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition: left 75ms ease-out, top 75ms ease-out, transform 75ms ease-out, opacity 150ms ease;
+  transition: opacity 120ms ease;
   filter: drop-shadow(0 0 14px var(--bc));
 }
 
@@ -496,29 +501,8 @@
 }
 
 .sg-boot svg {
-  width: 42px;
-  height: 56px;
-}
-
-.sg-boot span {
-  position: absolute;
-  top: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 24px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 900;
-  color: #0b031d;
-  line-height: 1;
-}
-
-.sg-boot.left span {
-  left: 42%;
-}
-
-.sg-boot.right span {
-  left: 58%;
+  width: 48px;
+  height: 66px;
 }
 
 .sg-recenter {
@@ -540,11 +524,11 @@
   background: rgba(46, 242, 194, 0.28);
 }
 
-/* Judgement popup perched cleanly above the incoming note stream on the horizon seam */
+/* Judgement popup centered cleanly over the golden sun, well above incoming notes */
 .sg-pop {
   position: absolute;
   left: 50%;
-  top: 28.5%;
+  top: 22.5%;
   transform: translateX(-50%);
   z-index: 24;
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
