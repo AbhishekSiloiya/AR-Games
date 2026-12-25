@@ -82,6 +82,14 @@ const makeBody = (lxOff = 0, lyOff = 0, rxOff = 0, ryOff = 0, hipOffset = 0) => 
 };
 
 let t = 0;
+// Partial foot visibility shows independent L FOOT / R FOOT onboarding readiness.
+const onlyLeft = makeBody();
+onlyLeft[28][2] = 0.05;
+const partial = tracker.update(onlyLeft, true, (t += 0.035), 3, false);
+assert.equal(partial.calibrated, false);
+assert.equal(partial.leftInSpot, true, 'Left foot badge turns ready independently');
+assert.equal(partial.rightInSpot, false, 'Missing right foot stays unready');
+
 // 1.8s deliberate calm sweet-spot hold required to lock HOME.
 for (let i = 0; i < 62; i++) {
   t += 0.035;
@@ -90,6 +98,8 @@ for (let i = 0; i < 62; i++) {
 // Standing completely still after sweet-spot lock produces ZERO phantom triggers!
 const still = tracker.update(makeBody(), true, (t += 0.035), 3, false);
 assert.equal(still.calibrated, true);
+assert.equal(still.leftInSpot, true);
+assert.equal(still.rightInSpot, true);
 assert.equal(still.calibrationProgress, 1);
 assert.deepEqual(still.activePads, [], 'Standing still never triggers phantom FRONT/LEFT/RIGHT');
 assert.deepEqual(still.triggered, []);
@@ -116,6 +126,19 @@ for (let i = 0; i < 10; i++) {
   if (res.triggered.length) liftFront = res;
 }
 assert.deepEqual(liftFront.triggered, ['front'], 'Deliberate foot lift triggers FRONT in Stage 1');
+
+// Regression: Lifting ONLY the right leg WITH natural hip rise/tilt must NEVER drag the planted left foot!
+for (let i = 0; i < 12; i++) tracker.update(makeBody(), true, (t += 0.04), 3, false);
+let rightFront = still;
+let rightEnd = still;
+for (let i = 0; i < 10; i++) {
+  const res = tracker.update(makeBody(0, 0, 0, -0.06, -0.018), true, (t += 0.04), 3, false);
+  if (res.triggered.length) rightFront = res;
+  rightEnd = res;
+}
+assert.equal(rightEnd.left.pad, null, 'Planted left foot stays glued to HOME during right-leg lift');
+assert.equal(rightEnd.right.pad, 'front', 'Lifted right foot alone owns FRONT');
+assert.deepEqual(rightFront.triggered, ['front'], 'Right-leg lift triggers FRONT once (never jump)');
 
 for (let i = 0; i < 10; i++) tracker.update(makeBody(), true, (t += 0.04), 6, true);
 let jump = still;

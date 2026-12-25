@@ -408,6 +408,9 @@ export type FloorInputState = {
   calibrationCue: string;
   /** True when the player is framed cleanly in the camera sweet spot (feet visible & centered). */
   inSweetSpot: boolean;
+  /** Per-foot onboarding readiness so L FOOT & R FOOT badges light independently. */
+  leftInSpot: boolean;
+  rightInSpot: boolean;
   /** Combined midpoint offset for legacy consumers. */
   dx: number;
   dz: number;
@@ -443,6 +446,8 @@ export function createFloorTracker() {
   let baseRRelX = 0.22;
   let baseLLeg = 1.65;
   let baseRLeg = 1.65;
+  let baseLY = 0.86;
+  let baseRY = 0.86;
   let baseHipY = 0.58;
 
   // Calibration buffer (median-averaged across calm sweet-spot frames)
@@ -455,6 +460,8 @@ export function createFloorTracker() {
   let bufRRelX: number[] = [];
   let bufLLeg: number[] = [];
   let bufRLeg: number[] = [];
+  let bufLY: number[] = [];
+  let bufRY: number[] = [];
   let bufHipY: number[] = [];
 
   // Input EMA smoothing absorbs raw 30fps MediaPipe ankle jitter so idle boots NEVER wobble on their own.
@@ -462,11 +469,13 @@ export function createFloorTracker() {
   let sRRelX = NaN;
   let sLLeg = NaN;
   let sRLeg = NaN;
+  let sLY = NaN;
+  let sRY = NaN;
   let sHipY = NaN;
   const EMA = 0.28;
   const smoothInput = (prev: number, next: number) => (Number.isFinite(prev) ? prev + (next - prev) * EMA : next);
   const clearSmooth = () => {
-    sLRelX = sRRelX = sLLeg = sRLeg = sHipY = NaN;
+    sLRelX = sRRelX = sLLeg = sRLeg = sLY = sRY = sHipY = NaN;
   };
 
   let calibrated = false;
@@ -485,6 +494,8 @@ export function createFloorTracker() {
     bufRRelX = [];
     bufLLeg = [];
     bufRLeg = [];
+    bufLY = [];
+    bufRY = [];
     bufHipY = [];
   };
 
@@ -496,10 +507,11 @@ export function createFloorTracker() {
     prev: StepPadId | null,
     padCount: 3 | 6,
   ): StepPadId | null => {
-    const enterX = 0.34;
-    const exitX = 0.18;
-    const enterZ = 0.28;
-    const exitZ = 0.14;
+    // Comfortable horizontal thresholds matched to the narrower 3x3 dance mat.
+    const enterX = 0.28;
+    const exitX = 0.15;
+    const enterZ = 0.30;
+    const exitZ = 0.16;
     const enterLift = 0.30;
     const exitLift = 0.16;
 
@@ -533,6 +545,7 @@ export function createFloorTracker() {
       baseLRelX = -0.22;
       baseRRelX = 0.22;
       baseLLeg = baseRLeg = 1.65;
+      baseLY = baseRY = 0.86;
       baseHipY = 0.58;
       clearCalBuffer();
       clearSmooth();
@@ -563,6 +576,18 @@ export function createFloorTracker() {
       const ls = body[11];
       const rs = body[12];
 
+      const hasUpper = present && !!lh && !!rh && !!ls && !!rs && lh[2] >= 0.25 && rh[2] >= 0.25;
+      const rawSw = hasUpper ? Math.abs(ls[0] - rs[0]) : 0;
+      const rawHipX = hasUpper ? (lh[0] + rh[0]) * 0.5 : 0.5;
+      const framed = hasUpper && rawSw >= 0.065 && rawSw <= 0.30 && rawHipX >= 0.24 && rawHipX <= 0.76;
+
+      // Per-foot readiness for live onboarding badges (L FOOT coral-pink / R FOOT cyber-mint).
+      const footReadyVis = calibrated ? 0.2 : 0.30;
+      const leftReady = present && !!la && la[2] >= footReadyVis && la[1] <= 0.99;
+      const rightReady = present && !!ra && ra[2] >= footReadyVis && ra[1] <= 0.99;
+      const leftInSpot = calibrated ? leftReady : framed && leftReady;
+      const rightInSpot = calibrated ? rightReady : framed && rightReady;
+
       const minVis = calibrated ? 0.2 : 0.35;
       const feetVisible =
         present &&
@@ -588,6 +613,8 @@ export function createFloorTracker() {
           calibrationProgress: calibrated ? 1 : 0,
           calibrationCue: present ? 'Step back or tilt camera to show both feet' : 'Step into view of the camera',
           inSweetSpot: false,
+          leftInSpot,
+          rightInSpot,
           dx: 0,
           dz: 0,
           left: neutral,
@@ -612,25 +639,27 @@ export function createFloorTracker() {
       const rRelX = (sRRelX = smoothInput(sRRelX, rawRRelX));
       const lLeg = (sLLeg = smoothInput(sLLeg, rawLLeg));
       const rLeg = (sRLeg = smoothInput(sRLeg, rawRLeg));
+      const lY = (sLY = smoothInput(sLY, la[1]));
+      const rY = (sRY = smoothInput(sRY, ra[1]));
       const hipY = (sHipY = smoothInput(sHipY, rawHipY));
 
       // Sweet-spot framing checks (like Table Tennis!)
       if (!calibrated) {
         if (sw < 0.065) {
           clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Come a little closer', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Come a little closer', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
         if (sw > 0.30) {
           clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Step back slightly for full-body view', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Step back slightly for full-body view', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
-        if (hipX < 0.28) {
+        if (hipX < 0.24) {
           clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your right', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your right', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
-        if (hipX > 0.72) {
+        if (hipX > 0.76) {
           clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your left', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your left', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
 
         const dt = Number.isFinite(lastHoldSec) ? Math.max(0, Math.min(0.1, nowSec - lastHoldSec)) : 0.033;
@@ -646,6 +675,8 @@ export function createFloorTracker() {
             calibrationProgress: holdElapsed / HOLD_SEC,
             calibrationCue: 'Hold still inside HOME…',
             inSweetSpot: true,
+            leftInSpot,
+            rightInSpot,
             dx: 0,
             dz: 0,
             left: neutral,
@@ -662,6 +693,8 @@ export function createFloorTracker() {
         bufRRelX.push(rRelX);
         bufLLeg.push(lLeg);
         bufRLeg.push(rLeg);
+        bufLY.push(lY);
+        bufRY.push(rY);
         bufHipY.push(hipY);
 
         if (holdElapsed >= HOLD_SEC && bufLRelX.length >= 6) {
@@ -669,14 +702,18 @@ export function createFloorTracker() {
           baseRRelX = median(bufRRelX);
           baseLLeg = Math.max(0.8, median(bufLLeg));
           baseRLeg = Math.max(0.8, median(bufRLeg));
+          baseLY = median(bufLY);
+          baseRY = median(bufRY);
           baseHipY = median(bufHipY);
           calibrated = true;
           clearCalBuffer();
           return {
             calibrated: true,
             calibrationProgress: 1,
-            calibrationCue: 'READY!',
+            calibrationCue: 'LOCKED & LOADED!',
             inSweetSpot: true,
+            leftInSpot: true,
+            rightInSpot: true,
             dx: 0,
             dz: 0,
             left: neutral,
@@ -693,6 +730,8 @@ export function createFloorTracker() {
           calibrationProgress: Math.min(0.99, holdElapsed / HOLD_SEC),
           calibrationCue: 'Sweet spot! Hold steady…',
           inSweetSpot: true,
+          leftInSpot,
+          rightInSpot,
           dx: 0,
           dz: 0,
           left: neutral,
@@ -704,18 +743,17 @@ export function createFloorTracker() {
         };
       }
 
-      // Rock-solid hip-relative displacements (NO hipShift dragging the anchor foot off HOME!)
+      // Rock-solid hip-relative X displacements + FLOOR-PINNED ankle lift (immune to hip tilt!)
       const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
       const ldx = clamp((lRelX - baseLRelX) * 1.15, -1.0, 1.0);
       const rdx = clamp((rRelX - baseRRelX) * 1.15, -1.0, 1.0);
 
-      const lLegRatio = (baseLLeg - lLeg) / baseLLeg;
-      const rLegRatio = (baseRLeg - rLeg) / baseRLeg;
-      const lLift = clamp(lLegRatio * 2.4, 0, 1);
-      const rLift = clamp(rLegRatio * 2.4, 0, 1);
+      const lFloorLift = clamp(((baseLY - lY) / sw) * 2.6, 0, 1);
+      const rFloorLift = clamp(((baseRY - rY) / sw) * 2.6, 0, 1);
 
       const hipRise = (baseHipY - hipY) / sw;
-      const bothRise = hipRise > 0.30 && lLegRatio > 0.09 && rLegRatio > 0.09;
+      // Require BOTH ankles genuinely airborne AND torso hip rise for a jump.
+      const bothRise = hipRise > 0.26 && Math.min(lFloorLift, rFloorLift) >= 0.32;
       const ldz = clamp((lLeg - baseLLeg) * 2.2, -0.95, 0.95);
       const rdz = clamp((rLeg - baseRLeg) * 2.2, -0.95, 0.95);
 
@@ -725,8 +763,30 @@ export function createFloorTracker() {
       }
       prevJump = bothRise;
 
-      const nextLeft: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(ldx, ldz, lLift, 'left', leftPad, padCount);
-      const nextRight: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(rdx, rdz, rLift, 'right', rightPad, padCount);
+      let nextLeft: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(ldx, ldz, lFloorLift, 'left', leftPad, padCount);
+      let nextRight: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(rdx, rdz, rFloorLift, 'right', rightPad, padCount);
+
+      // Table-Tennis-style single-dominant-limb isolation:
+      // Lifting ONLY one leg must NEVER drag the planted foot onto FRONT!
+      if (!bothRise) {
+        const lScore = Math.max(lFloorLift, Math.max(0, ldz));
+        const rScore = Math.max(rFloorLift, Math.max(0, rdz));
+        if (nextLeft === 'front' && nextRight === 'front') {
+          if (rScore > lScore * 1.25 || rScore > lScore + 0.08) {
+            nextLeft = null;
+          } else if (lScore > rScore * 1.25 || lScore > rScore + 0.08) {
+            nextRight = null;
+          } else if (rightPad === 'front' && leftPad !== 'front') {
+            nextLeft = null;
+          } else if (leftPad === 'front' && rightPad !== 'front') {
+            nextRight = null;
+          } else if (rFloorLift >= lFloorLift) {
+            nextLeft = null;
+          } else {
+            nextRight = null;
+          }
+        }
+      }
 
       for (const [prev, next] of [
         [leftPad, nextLeft],
@@ -747,12 +807,14 @@ export function createFloorTracker() {
       return {
         calibrated: true,
         calibrationProgress: 1,
-        calibrationCue: 'READY!',
+        calibrationCue: 'LOCKED & LOADED!',
         inSweetSpot: true,
+        leftInSpot: true,
+        rightInSpot: true,
         dx,
         dz,
-        left: { dx: ldx, dz: ldz, lift: lLift, pad: leftPad },
-        right: { dx: rdx, dz: rdz, lift: rLift, pad: rightPad },
+        left: { dx: ldx, dz: ldz, lift: lFloorLift, pad: leftPad },
+        right: { dx: rdx, dz: rdz, lift: rFloorLift, pad: rightPad },
         activePad: activePads[0] ?? null,
         activePads,
         triggered,
