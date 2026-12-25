@@ -48,9 +48,9 @@ export const padSpec = (id: StepPadId): StepPadSpec =>
   id === 'jump' ? JUMP_PAD : (STEP_PADS.find((p) => p.id === id) ?? STEP_PADS[1]);
 
 export const RHYTHM_WINDOWS = {
-  perfect: 0.115,
-  great: 0.195,
-  good: 0.28,
+  perfect: 0.135,
+  great: 0.23,
+  good: 0.34,
 } as const;
 
 export const JUDGEMENT_POINTS: Record<Judgement, number> = {
@@ -390,13 +390,28 @@ export function createRhythmSession(events: readonly RhythmEvent[]) {
   };
 }
 
-export type FloorInputState = {
-  calibrated: boolean;
-  /** Offset in normalized floor coords (-1..+1 X left/right, -1..+1 Z back/front). */
+export type FootState = {
+  /** Normalized offset from that foot's resting HOME position (-1..+1 X left/right, -1..+1 Z back/front). */
   dx: number;
   dz: number;
-  /** Pad currently occupied (null = neutral HOME stance). */
+  /** Upward lift amount relative to standing baseline (0 = planted, 1 = high lift). */
+  lift: number;
+  /** Pad currently occupied by this foot (null = resting on HOME). */
+  pad: StepPadId | null;
+};
+
+export type FloorInputState = {
+  calibrated: boolean;
+  /** Combined midpoint offset for legacy consumers. */
+  dx: number;
+  dz: number;
+  /** Independent Left (screen-left, joint 27) & Right (screen-right, joint 28) foot tracking. */
+  left: FootState;
+  right: FootState;
+  /** Primary occupied pad (null = neutral HOME stance). */
   activePad: StepPadId | null;
+  /** All pads currently touched by either foot. */
+  activePads: StepPadId[];
   /** Pads freshly entered this frame (edge-triggered so standing on a pad never spam-fires). */
   triggered: StepPadId[];
   /** Raw ankle visibility confidence (0..1). */
@@ -404,37 +419,74 @@ export type FloorInputState = {
 };
 
 /**
- * Maps full-body MediaPipe ankle/hip landmarks onto the Option A 3x3 floor matrix.
- * Auto-calibrates neutral HOME stance on the first steady frames so kids & adults get
- * identical comfortable step sensitivity regardless of camera distance.
+ * Independent two-foot MediaPipe ankle/hip tracker mapped onto the Option A 3x3 floor matrix.
+ * - Calibrates each foot's resting HOME anchor once standing still (ignores walking-in motion).
+ * - Gently adapts to slow drift only when both feet rest near HOME.
+ * - Uses forgiving living-room thresholds so natural side/front taps (or a clean knee lift for
+ *   FRONT in Stage 1) trigger effortlessly with either foot.
  */
 export function createFloorTracker() {
+  let baseLX = 0;
+  let baseLY = 0;
+  let baseRX = 0;
+  let baseRY = 0;
   let baseMidX = 0;
-  let baseAnkleY = 0;
   let baseHipY = 0;
+  let lastCalmX = NaN;
+  let lastCalmY = NaN;
   let samples = 0;
   let calibrated = false;
-  let activePad: StepPadId | null = null;
+  let leftPad: StepPadId | null = null;
+  let rightPad: StepPadId | null = null;
   let lastTrigger: Partial<Record<StepPadId, number>> = {};
   let prevJump = false;
 
-  const REARM_SEC = 0.24;
+  const REARM_SEC = 0.22;
+
+  const classifyFoot = (
+    dx: number,
+    dz: number,
+    lift: number,
+    side: 'left' | 'right',
+    padCount: 3 | 6,
+  ): StepPadId | null => {
+    const enterX = 0.30;
+    const enterZ = 0.24;
+    if (padCount === 3) {
+      // Natural side step OR forward tap OR clean foot/knee lift hits FRONT effortlessly!
+      if (dx <= -enterX) return 'left';
+      if (dx >= enterX) return 'right';
+      if (dz >= enterZ * 0.85 || dz <= -enterZ * 1.15 || lift >= 0.26) return 'front';
+      // Small outward bias on the active foot makes alternating taps even snappier.
+      if (lift >= 0.16 && Math.abs(dx) >= enterX * 0.6) return side === 'left' ? 'left' : 'right';
+      return null;
+    }
+    if (dz >= enterZ) {
+      if (dx <= -enterX * 0.8) return 'fl';
+      if (dx >= enterX * 0.8) return 'fr';
+      return 'front';
+    }
+    if (dz <= -enterZ) return 'back';
+    if (dx <= -enterX) return 'left';
+    if (dx >= enterX) return 'right';
+    return null;
+  };
 
   return {
     reset() {
-      baseMidX = 0;
-      baseAnkleY = 0;
-      baseHipY = 0;
+      baseLX = baseLY = baseRX = baseRY = baseMidX = baseHipY = 0;
+      lastCalmX = lastCalmY = NaN;
       samples = 0;
       calibrated = false;
-      activePad = null;
+      leftPad = rightPad = null;
       lastTrigger = {};
       prevJump = false;
     },
     recenter() {
+      lastCalmX = lastCalmY = NaN;
       samples = 0;
       calibrated = false;
-      activePad = null;
+      leftPad = rightPad = null;
     },
     update(
       body: number[][],
@@ -444,6 +496,7 @@ export function createFloorTracker() {
       allowJump = true,
     ): FloorInputState {
       const triggered: StepPadId[] = [];
+      const neutral: FootState = { dx: 0, dz: 0, lift: 0, pad: null };
       const la = body[27];
       const ra = body[28];
       const lh = body[23];
@@ -458,79 +511,122 @@ export function createFloorTracker() {
         !!rh &&
         !!ls &&
         !!rs &&
-        la[2] >= 0.3 &&
-        ra[2] >= 0.3;
+        la[2] >= 0.28 &&
+        ra[2] >= 0.28;
 
       if (!feetVisible) {
-        return { calibrated, dx: 0, dz: 0, activePad, triggered, feetVisible: false };
+        return {
+          calibrated,
+          dx: 0,
+          dz: 0,
+          left: { ...neutral, pad: leftPad },
+          right: { ...neutral, pad: rightPad },
+          activePad: rightPad ?? leftPad,
+          activePads: [leftPad, rightPad].filter((p): p is StepPadId => p !== null),
+          triggered,
+          feetVisible: false,
+        };
       }
 
       const sw = Math.max(0.05, Math.abs(ls[0] - rs[0]));
       const midX = (la[0] + ra[0]) * 0.5;
-      const ankleY = (la[1] + ra[1]) * 0.5;
+      const midY = (la[1] + ra[1]) * 0.5;
       const hipY = (lh[1] + rh[1]) * 0.5;
 
-      // Also track widest foot excursion so stepping one foot out (keeping anchor foot on HOME) works naturally!
-      const lx = (la[0] - baseMidX) / sw;
-      const rx = (ra[0] - baseMidX) / sw;
-      const leadX = Math.abs(lx) > Math.abs(rx) ? lx : rx;
-
+      // Only average calm standing frames when learning HOME so walking back from setup doesn't skew center!
       if (!calibrated) {
-        baseMidX += (midX - baseMidX) / (samples + 1);
-        baseAnkleY += (ankleY - baseAnkleY) / (samples + 1);
-        baseHipY += (hipY - baseHipY) / (samples + 1);
+        const jumpDist = Number.isFinite(lastCalmX) ? Math.hypot(midX - lastCalmX, midY - lastCalmY) : 0;
+        lastCalmX = midX;
+        lastCalmY = midY;
+        if (samples > 0 && jumpDist > sw * 0.28) {
+          samples = 0;
+          baseLX = baseLY = baseRX = baseRY = baseMidX = baseHipY = 0;
+        }
+        const k = 1 / (samples + 1);
+        baseLX += (la[0] - baseLX) * k;
+        baseLY += (la[1] - baseLY) * k;
+        baseRX += (ra[0] - baseRX) * k;
+        baseRY += (ra[1] - baseRY) * k;
+        baseMidX += (midX - baseMidX) * k;
+        baseHipY += (hipY - baseHipY) * k;
         samples++;
-        if (samples >= 12) calibrated = true;
-        return { calibrated, dx: 0, dz: 0, activePad: null, triggered, feetVisible: true };
+        if (samples >= 10) calibrated = true;
+        return {
+          calibrated,
+          dx: 0,
+          dz: 0,
+          left: neutral,
+          right: neutral,
+          activePad: null,
+          activePads: [],
+          triggered,
+          feetVisible: true,
+        };
       }
 
-      // Normalize left/right step and forward/back shift relative to shoulder width.
-      const rawDx = leadX * 0.72 + ((midX - baseMidX) / sw) * 0.45;
-      // Moving forward makes ankles appear slightly lower on screen (larger y); back makes them slightly higher.
-      const ankleShift = (ankleY - baseAnkleY) / sw;
-      const hipDrop = (baseHipY - hipY) / sw; // positive when rising/jumping
-      const dx = Math.max(-1.2, Math.min(1.2, rawDx));
-      const dz = Math.max(-1.2, Math.min(1.2, ankleShift * 2.1));
+      // Compute independent Left & Right offsets from each foot's resting HOME anchor.
+      const ldx = Math.max(-1.25, Math.min(1.25, ((la[0] - baseLX) / sw) * 1.15));
+      const rdx = Math.max(-1.25, Math.min(1.25, ((ra[0] - baseRX) / sw) * 1.15));
+      // Moving forward brings ankles lower in screen y; back raises them higher (note: jump lifts BOTH hips+ankles together!).
+      const lAnkleShift = (la[1] - baseLY) / sw;
+      const rAnkleShift = (ra[1] - baseRY) / sw;
+      const hipRise = (baseHipY - hipY) / sw;
+      const bothRise = hipRise > 0.30 && (baseLY - la[1]) / sw > 0.12 && (baseRY - ra[1]) / sw > 0.12;
 
-      // Jump detection: both hips & ankles rise sharply together above HOME.
-      const bothRise = hipDrop > 0.34 && (baseAnkleY - ankleY) / sw > 0.14;
+      const lLift = Math.max(0, Math.min(1, ((baseLY - la[1]) / sw) * 2.1));
+      const rLift = Math.max(0, Math.min(1, ((baseRY - ra[1]) / sw) * 2.1));
+      // For dz, downward ankle displacement = stepping forward; suppress false "back" when lifting one knee up.
+      const ldz = Math.max(-1.2, Math.min(1.2, lAnkleShift * 2.6));
+      const rdz = Math.max(-1.2, Math.min(1.2, rAnkleShift * 2.6));
+
+      // Gentle HOME drift absorption only when both feet rest quietly inside center.
+      if (!bothRise && Math.abs(ldx) < 0.16 && Math.abs(rdx) < 0.16 && Math.abs(ldz) < 0.16 && Math.abs(rdz) < 0.16 && lLift < 0.12 && rLift < 0.12) {
+        const g = 0.012;
+        baseLX += (la[0] - baseLX) * g;
+        baseLY += (la[1] - baseLY) * g;
+        baseRX += (ra[0] - baseRX) * g;
+        baseRY += (ra[1] - baseRY) * g;
+        baseMidX += (midX - baseMidX) * g;
+        baseHipY += (hipY - baseHipY) * g;
+      }
+
       if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
         triggered.push('jump');
         lastTrigger.jump = nowSec;
       }
       prevJump = bothRise;
 
-      // Determine active pad inside 3x3 Option A matrix with comfortable dead zone around HOME.
-      let pad: StepPadId | null = null;
-      const enterX = 0.42;
-      const enterZ = 0.34;
-      if (bothRise) {
-        pad = 'jump';
-      } else if (padCount === 3) {
-        if (dx <= -enterX) pad = 'left';
-        else if (dx >= enterX) pad = 'right';
-        else if (Math.abs(dz) >= enterZ * 0.85) pad = 'front';
-      } else {
-        if (dz >= enterZ) {
-          if (dx <= -enterX * 0.85) pad = 'fl';
-          else if (dx >= enterX * 0.85) pad = 'fr';
-          else pad = 'front';
-        } else if (dz <= -enterZ) {
-          pad = 'back';
-        } else if (dx <= -enterX) {
-          pad = 'left';
-        } else if (dx >= enterX) {
-          pad = 'right';
+      const nextLeft: StepPadId | null = bothRise ? 'jump' : classifyFoot(ldx, ldz, lLift, 'left', padCount);
+      const nextRight: StepPadId | null = bothRise ? 'jump' : classifyFoot(rdx, rdz, rLift, 'right', padCount);
+
+      // Edge-trigger freshly entered pads from EITHER foot (deduped in one frame).
+      for (const [prev, next] of [
+        [leftPad, nextLeft],
+        [rightPad, nextRight],
+      ] as const) {
+        if (next && next !== 'jump' && next !== prev && !triggered.includes(next) && nowSec - (lastTrigger[next] ?? -9) > REARM_SEC) {
+          triggered.push(next);
+          lastTrigger[next] = nowSec;
         }
       }
+      leftPad = nextLeft;
+      rightPad = nextRight;
 
-      if (pad && pad !== 'jump' && pad !== activePad && nowSec - (lastTrigger[pad] ?? -9) > REARM_SEC) {
-        triggered.push(pad);
-        lastTrigger[pad] = nowSec;
-      }
-      activePad = pad;
+      const activePads = Array.from(new Set([leftPad, rightPad].filter((p): p is StepPadId => p !== null)));
+      const dx = Math.abs(ldx) > Math.abs(rdx) ? ldx : rdx;
+      const dz = Math.abs(ldz) > Math.abs(rdz) ? ldz : rdz;
 
-      return { calibrated, dx, dz, activePad, triggered, feetVisible: true };
+      return {
+        calibrated,
+        dx,
+        dz,
+        left: { dx: ldx, dz: ldz, lift: lLift, pad: leftPad },
+        right: { dx: rdx, dz: rdz, lift: rLift, pad: rightPad },
+        activePad: activePads[0] ?? null,
+        activePads,
+        triggered,
+        feetVisible: true,
+      };
     },
   };
 }

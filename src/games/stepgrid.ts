@@ -17,8 +17,15 @@ import { audio, blip, inputLag, sfx, stopAllSfx, type Game, type PauseChange } f
 import { players, sim } from '../pose.ts';
 import '../step-grid.css';
 
-const SHOE_SVG = (side: 'L' | 'R') =>
-  `<svg viewBox="0 0 64 96" style="${side === 'R' ? 'transform:scaleX(-1);' : ''}"><path d="M22 10c10-2 20 8 22 24 1 11-2 20-3 28-1 9 2 18-4 24-5 5-16 4-21-2-6-7-4-17-3-26 1-10-4-18-3-29 1-11 4-17 12-19Z" fill="rgba(222,255,117,.22)" stroke="#deff75" stroke-width="4" stroke-linejoin="round"/></svg>`;
+const SHOE_SVG = (side: 'L' | 'R', fill = 'rgba(222,255,117,.22)', stroke = '#deff75') =>
+  `<svg viewBox="0 0 64 96" style="${side === 'R' ? 'transform:scaleX(-1);' : ''}"><path d="M22 10c10-2 20 8 22 24 1 11-2 20-3 28-1 9 2 18-4 24-5 5-16 4-21-2-6-7-4-17-3-26 1-10-4-18-3-29 1-11 4-17 12-19Z" fill="${fill}" stroke="${stroke}" stroke-width="4.2" stroke-linejoin="round"/><path d="M18 28h18M17 40h20M19 52h18" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round" opacity=".82"/></svg>`;
+
+/** Vertical target center (%) inside .sg-runway for each 3x3 matrix row (0=front, 1=mid, 2=back). */
+const ROW_TARGET_PCT: Record<0 | 1 | 2, number> = {
+  0: 60.5,
+  1: 75.5,
+  2: 90.0,
+};
 
 const KEY_TO_PAD: Record<string, StepPadId> = {
   q: 'fl',
@@ -132,15 +139,16 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         <div class="sg-notes-layer" aria-hidden="true"></div>
         <div class="sg-matrix" role="group" aria-label="3x3 floor dance mat">
           ${matrixCells.join('')}
-          <div class="sg-foot-dot" aria-hidden="true"></div>
+          <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.86)', '#fff')}<span>L</span></div>
+          <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.86)', '#fff')}<span>R</span></div>
         </div>
       </div>
     </div>
 
     <div class="sg-pop" aria-live="polite"></div>
     <div class="sg-countdown" aria-live="assertive"></div>
-    <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step from HOME onto lit pads · Tap pads or use arrows anytime'}</div>
-    <div class="sg-floor-badge" data-ok="true"><i aria-hidden="true"></i><span>FLOOR READY</span></div>
+    <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step L/R boots onto lit pads · Lift knee/foot for FRONT · R to re-center'}</div>
+    <div class="sg-floor-badge" data-ok="true"><i aria-hidden="true"></i><span>FLOOR READY</span><button type="button" class="sg-recenter" aria-label="Re-center home stance">Re-center</button></div>
   `;
 
   host.appendChild(root);
@@ -155,7 +163,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const cdEl = root.querySelector<HTMLElement>('.sg-countdown')!;
   const floorBadge = root.querySelector<HTMLElement>('.sg-floor-badge')!;
   const floorBadgeText = floorBadge.querySelector('span')!;
-  const footDot = root.querySelector<HTMLElement>('.sg-foot-dot')!;
+  const recenterBtn = root.querySelector<HTMLButtonElement>('.sg-recenter')!;
+  const bootL = root.querySelector<HTMLElement>('.sg-boot.left')!;
+  const bootR = root.querySelector<HTMLElement>('.sg-boot.right')!;
   const padEls = new Map<StepPadId, HTMLButtonElement>();
   root.querySelectorAll<HTMLButtonElement>('.sg-pad[data-pad]').forEach((el) => {
     padEls.set(el.dataset.pad as StepPadId, el);
@@ -258,8 +268,19 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   };
   padEls.forEach((el) => el.addEventListener('pointerdown', onPadClick));
 
+  const onRecenter = () => {
+    tracker.recenter();
+    showPop('RE-CENTERED!', '#2ef2c2');
+  };
+  recenterBtn.addEventListener('click', onRecenter);
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
+    if (e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      onRecenter();
+      return;
+    }
     const id = KEY_TO_PAD[e.key.toLowerCase()];
     if (id) {
       e.preventDefault();
@@ -270,6 +291,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
   const renderNotes = (nowSec: number) => {
     const activeIds = new Set<string>();
+    const padApproach: Partial<Record<StepPadId, number>> = {};
     let jumpSoon = false;
 
     for (const ev of events) {
@@ -278,7 +300,11 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       if (timeUntil > spec.leadSec || timeUntil < -0.35) continue;
 
       activeIds.add(ev.id);
-      if (ev.pad === 'jump' && timeUntil < 0.8) jumpSoon = true;
+      if (ev.pad === 'jump' && timeUntil < 0.85) jumpSoon = true;
+
+      // Track closest approaching note per pad for the crisp landing halo.
+      const appr = Math.max(0, Math.min(1, 1 - timeUntil / 0.85));
+      if (appr > (padApproach[ev.pad] ?? 0)) padApproach[ev.pad] = appr;
 
       let el = noteNodes.get(ev.id);
       if (!el) {
@@ -290,7 +316,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         notesLayer.appendChild(el);
         noteNodes.set(ev.id, el);
       }
-      const pct = Math.max(0, Math.min(108, (1 - timeUntil / spec.leadSec) * 100));
+      const targetPct = ROW_TARGET_PCT[padSpec(ev.pad).row];
+      const progress = Math.max(0, Math.min(1.06, 1 - timeUntil / spec.leadSec));
+      const pct = progress * targetPct;
       el.style.top = `${pct.toFixed(2)}%`;
     }
 
@@ -301,6 +329,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
     }
 
+    padEls.forEach((el, id) => {
+      el.style.setProperty('--approach', (padApproach[id] ?? 0).toFixed(3));
+    });
     const homePad = padEls.get('jump');
     homePad?.classList.toggle('jump-cue', jumpSoon);
   };
@@ -340,31 +371,61 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     if (sim) {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'SIM MODE';
-      footDot.style.opacity = '0';
+      bootL.style.opacity = '0';
+      bootR.style.opacity = '0';
     } else if (!floor.feetVisible) {
       floorBadge.dataset.ok = 'false';
       floorBadgeText.textContent = 'STEP BACK · SHOW FEET';
-      footDot.style.opacity = '0.25';
+      bootL.style.opacity = '0.22';
+      bootR.style.opacity = '0.22';
     } else if (!floor.calibrated) {
       floorBadge.dataset.ok = 'true';
-      floorBadgeText.textContent = 'CALIBRATING HOME...';
-      footDot.style.opacity = '0.9';
+      floorBadgeText.textContent = 'HOLD STILL · CALIBRATING HOME';
+      bootL.style.opacity = '0.82';
+      bootR.style.opacity = '0.82';
+      bootL.style.left = '46%';
+      bootL.style.top = '50%';
+      bootR.style.left = '54%';
+      bootR.style.top = '50%';
     } else {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'LIVE FLOOR · OK';
-      footDot.style.opacity = '1';
-      footDot.style.left = `${Math.max(8, Math.min(92, 50 + floor.dx * 36))}%`;
-      footDot.style.top = `${Math.max(10, Math.min(90, 50 - floor.dz * 34))}%`;
+      bootL.style.opacity = '1';
+      bootR.style.opacity = '1';
+      // Place Left & Right glowing boots independently on the 3x3 mat!
+      const lx = Math.max(9, Math.min(91, 45 + floor.left.dx * 39));
+      const ly = Math.max(12, Math.min(88, 50 - Math.max(floor.left.dz, floor.left.lift * (spec.padCount === 3 ? 0.9 : 0)) * 34));
+      const rx = Math.max(9, Math.min(91, 55 + floor.right.dx * 39));
+      const ry = Math.max(12, Math.min(88, 50 - Math.max(floor.right.dz, floor.right.lift * (spec.padCount === 3 ? 0.9 : 0)) * 34));
+      bootL.style.left = `${lx.toFixed(1)}%`;
+      bootL.style.top = `${ly.toFixed(1)}%`;
+      bootL.style.setProperty('--lift', floor.left.lift.toFixed(2));
+      bootR.style.left = `${rx.toFixed(1)}%`;
+      bootR.style.top = `${ry.toFixed(1)}%`;
+      bootR.style.setProperty('--lift', floor.right.lift.toFixed(2));
     }
 
     for (const padId of floor.triggered) {
       triggerPad(padId, nowSec - inputLag());
     }
 
-    // Highlight active & flashing pads
+    // Forgiving held-foot grace: if a player stepped onto the right pad just ahead of the beat, score it cleanly!
+    if (elapsed >= 0 && floor.activePads.length) {
+      const lagSec = nowSec - inputLag();
+      for (const ev of events) {
+        if (session.resolved.has(ev.id)) continue;
+        const delta = lagSec - ev.timeSec;
+        if (delta >= -0.09 && delta <= 0.08 && floor.activePads.includes(ev.pad)) {
+          const fb = session.hit(ev.pad, lagSec);
+          if (fb) handleFeedback(fb);
+        }
+      }
+    }
+
+    // Highlight ALL pads currently touched by either boot & flashing hit pads
     padEls.forEach((el, id) => {
       const flash = (padFlashUntil[id] ?? -1) > elapsed;
-      el.classList.toggle('active', floor.activePad === id);
+      el.classList.toggle('active', floor.activePads.includes(id));
       el.classList.toggle('hit-flash', flash);
     });
 
@@ -419,6 +480,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     musicCtrl = null;
     stopAllSfx();
     window.removeEventListener('keydown', onKeyDown);
+    recenterBtn.removeEventListener('click', onRecenter);
     padEls.forEach((el) => el.removeEventListener('pointerdown', onPadClick));
     noteNodes.forEach((el) => el.remove());
     noteNodes.clear();

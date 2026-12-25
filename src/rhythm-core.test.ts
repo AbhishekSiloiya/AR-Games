@@ -68,34 +68,41 @@ assert.equal(missed[0].judgement, 'miss');
 assert.equal(session.stats.combo, 0);
 assert.equal(session.stats.miss, 1);
 
-// 4. Camera floor tracker: auto-calibrates HOME stance, triggers step once on entry, re-arms on return.
+// 4. Camera floor tracker: independent two-foot tracking, lift-to-FRONT in Stage 1, no hold-repeat, jump!
 const tracker = createFloorTracker();
-const makeBody = (axOffset = 0, ayOffset = 0, hipOffset = 0) => {
+const makeBody = (lxOff = 0, lyOff = 0, rxOff = 0, ryOff = 0, hipOffset = 0) => {
   const b = Array.from({ length: 33 }, () => [0.5, 0.5, 1]);
   b[11] = [0.42, 0.30, 1];
   b[12] = [0.58, 0.30, 1];
   b[23] = [0.44, 0.58 + hipOffset, 1];
   b[24] = [0.56, 0.58 + hipOffset, 1];
-  b[27] = [0.45 + axOffset, 0.86 + ayOffset, 1];
-  b[28] = [0.55 + axOffset, 0.86 + ayOffset, 1];
+  b[27] = [0.45 + lxOff, 0.86 + lyOff, 1];
+  b[28] = [0.55 + rxOff, 0.86 + ryOff, 1];
   return b;
 };
 
 let t = 0;
-for (let i = 0; i < 14; i++) {
+for (let i = 0; i < 12; i++) {
   t += 0.03;
-  tracker.update(makeBody(0, 0, 0), true, t, 6, true);
+  tracker.update(makeBody(), true, t, 6, true);
 }
-const stepRight = tracker.update(makeBody(0.11, 0, 0), true, (t += 0.3), 6, true);
+// Step ONLY the right foot out while keeping left foot planted on HOME.
+const stepRight = tracker.update(makeBody(0, 0, 0.08, 0, 0), true, (t += 0.3), 6, true);
 assert.equal(stepRight.calibrated, true);
-assert.equal(stepRight.activePad, 'right');
+assert.equal(stepRight.left.pad, null, 'Anchor left foot stays on HOME');
+assert.equal(stepRight.right.pad, 'right', 'Moving right foot hits RIGHT pad');
 assert.deepEqual(stepRight.triggered, ['right']);
 
-const heldRight = tracker.update(makeBody(0.11, 0, 0), true, (t += 0.3), 6, true);
+const heldRight = tracker.update(makeBody(0, 0, 0.08, 0, 0), true, (t += 0.3), 6, true);
 assert.deepEqual(heldRight.triggered, [], 'Holding on pad does not repeat-trigger');
 
-tracker.update(makeBody(0, 0, 0), true, (t += 0.3), 6, true);
-const jump = tracker.update(makeBody(0, -0.05, -0.08), true, (t += 0.3), 6, true);
+// In Stage 1 (3-pad mode), lifting either foot cleanly hits FRONT without huge lunging.
+tracker.update(makeBody(), true, (t += 0.3), 3, false);
+const liftFront = tracker.update(makeBody(0, -0.03, 0, 0, 0), true, (t += 0.3), 3, false);
+assert.deepEqual(liftFront.triggered, ['front'], 'Foot lift triggers FRONT in Stage 1');
+
+tracker.update(makeBody(), true, (t += 0.3), 6, true);
+const jump = tracker.update(makeBody(0, -0.05, 0, -0.05, -0.08), true, (t += 0.3), 6, true);
 assert.deepEqual(jump.triggered, ['jump'], 'Sharp upward rise triggers jump cue');
 
-console.log('PASS rhythm-core: Option A 3x3 pads, 88-138 BPM charts, once-only judge & auto-calibrated floor tracker');
+console.log('PASS rhythm-core: Option A 3x3 pads, independent dual feet, 88-138 BPM charts, once-only judge & auto-calibrated floor tracker');
