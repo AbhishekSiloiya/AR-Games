@@ -9,12 +9,13 @@ import {
   createRhythmSession,
   grooveLabel,
   padSpec,
+  timingCue,
   type HitFeedback,
   type StepPadId,
 } from '../rhythm-core.ts';
 import { play as playSong } from '../song.ts';
 import { audio, blip, inputLag, sfx, stopAllSfx, type Game, type PauseChange } from '../kit.ts';
-import { players, sim } from '../pose.ts';
+import { players, poseSamples, sim } from '../pose.ts';
 import '../step-grid.css';
 
 const SHOE_SVG = (side: 'L' | 'R', fill = 'rgba(222,255,117,.22)', stroke = '#deff75', badge?: 'L' | 'R') =>
@@ -37,6 +38,10 @@ const PAD_BOOT_CENTER: Record<StepPadId, [number, number]> = {
   jump: [50, 50],
 };
 
+/** Neutral resting boot coordinates flanking the "HOME" label so text stays 100% readable. */
+const HOME_L_X = 40.5;
+const HOME_R_X = 59.5;
+const HOME_Y = 50;
 /** Vertical target center (%) inside .sg-runway for each 3x3 matrix row (0=front, 1=mid, 2=back). */
 const ROW_TARGET_PCT: Record<0 | 1 | 2, number> = {
   0: 51.8,
@@ -165,7 +170,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       </div>
     </div>
 
-    <div class="sg-pop" aria-live="polite"></div>
+    <div class="sg-pop" aria-live="polite"><span class="sg-pop-main"></span><small class="sg-pop-sub"></small></div>
     <div class="sg-countdown" aria-live="assertive"></div>
     <div class="sg-calibrate" ${sim ? 'hidden' : ''} role="status" aria-live="polite">
       <div class="sg-cal-cam-wrap">
@@ -215,10 +220,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const timeEl = root.querySelector<HTMLElement>('.sg-time')!;
   const notesLayer = root.querySelector<HTMLElement>('.sg-notes-layer')!;
   const popEl = root.querySelector<HTMLElement>('.sg-pop')!;
+  const popMainEl = root.querySelector<HTMLElement>('.sg-pop-main')!;
+  const popSubEl = root.querySelector<HTMLElement>('.sg-pop-sub')!;
   const cdEl = root.querySelector<HTMLElement>('.sg-countdown')!;
   const floorBadge = root.querySelector<HTMLElement>('.sg-floor-badge')!;
   const floorBadgeText = floorBadge.querySelector('span')!;
   const recenterBtn = root.querySelector<HTMLButtonElement>('.sg-recenter')!;
+  const matrixWrapEl = root.querySelector<HTMLElement>('.sg-matrix')!;
   const calBox = root.querySelector<HTMLElement>('.sg-calibrate')!;
   const calCanvas = root.querySelector<HTMLCanvasElement>('.sg-cal-cam')!;
   const calCtx = calCanvas.getContext('2d')!;
@@ -269,9 +277,33 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   };
   syncTimerBtns();
 
+  // Cache container pixel dimensions via ResizeObserver so notes & boots animate purely via GPU translate3d()!
+  let notesLayerH = notesLayer.offsetHeight || 520;
+  let matrixW = matrixWrapEl.offsetWidth || 750;
+  let matrixH = matrixWrapEl.offsetHeight || 300;
+  const measureLayout = () => {
+    notesLayerH = notesLayer.offsetHeight || notesLayerH;
+    matrixW = matrixWrapEl.offsetWidth || matrixW;
+    matrixH = matrixWrapEl.offsetHeight || matrixH;
+  };
+  const ro = new ResizeObserver(measureLayout);
+  ro.observe(notesLayer);
+  ro.observe(matrixWrapEl);
+  const placeBoot = (el: HTMLElement, xPct: number, yPct: number, lift = 0, burst = false) => {
+    const px = (xPct / 100) * matrixW;
+    const py = (yPct / 100) * matrixH;
+    const sc = 1 + lift * 0.24 + (burst ? 0.1 : 0);
+    el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+    el.classList.toggle('burst', burst);
+  };
+
   let musicCtrl: ReturnType<typeof playSong> | null = null;
   let lastFloor: ReturnType<typeof tracker.update> | null = null;
-  let bootLX = 45.5, bootLY = 50, bootRX = 54.5, bootRY = 50;
+  let lastPoseSeq = -1;
+  let lastPoseAt = 0;
+  let poseHz = 0;
+  let lastFrameAgeMs = 0;
+  let bootLX = HOME_L_X, bootLY = HOME_Y, bootRX = HOME_R_X, bootRY = HOME_Y;
   let onboarding = !sim;
   let feetLocked = false;
   let lockedHoldSec = 0;
@@ -457,8 +489,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     return elapsed + manualOffsetSec;
   };
 
-  const showPop = (text: string, color: string) => {
-    popEl.textContent = text;
+  const showPop = (text: string, color: string, sub = '') => {
+    popMainEl.textContent = text;
+    popSubEl.textContent = sub;
+    popSubEl.hidden = !sub;
     popEl.style.setProperty('--pc', color);
     popEl.classList.add('show');
     popHideAt = elapsed + 0.52;
@@ -467,7 +501,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const handleFeedback = (fb: HitFeedback) => {
     const color = JUDGEMENT_COLOR[fb.judgement];
     const pts = fb.points > 0 ? ` +${fb.points}` : '';
-    showPop(`${JUDGEMENT_LABEL[fb.judgement]}${pts}`, color);
+    const cue = fb.judgement === 'great' || fb.judgement === 'good' ? timingCue(fb.deltaSec) : 'spot';
+    const sub = cue === 'early' ? 'EARLY' : cue === 'late' ? 'LATE' : '';
+    showPop(`${JUDGEMENT_LABEL[fb.judgement]}${pts}`, color, sub);
     if (fb.judgement === 'miss') {
       padMissUntil[fb.pad] = elapsed + 0.24;
       kickShake();
@@ -682,8 +718,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
       const targetPct = ROW_TARGET_PCT[padSpec(ev.pad).row];
       const progress = Math.max(0, Math.min(1.06, 1 - timeUntil / spec.leadSec));
-      const pct = progress * targetPct;
-      el.style.top = `${pct.toFixed(2)}%`;
+      const yPx = (progress * targetPct / 100) * notesLayerH;
+      el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0) translateY(-50%)`;
     }
 
     for (const [id, el] of noteNodes) {
@@ -704,14 +740,34 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     if (ended || paused) return;
     const safeDt = Math.max(0, Math.min(0.05, dt));
 
-    // Track player feet on camera first (drives BOTH sweet-spot onboarding AND active gameplay!)
+    // Track player feet ONLY on fresh camera frames (eliminates 3-4x stale-frame re-filtering lag!).
     const pl = players[0];
     const body = pl.body.map((pt) => [pt[0], pt[1], pt[2] ?? 1]);
     calTime += safeDt;
-    const floor = tracker.update(body, pl.present, onboarding ? calTime : elapsed, spec.padCount, spec.allowJump);
-    lastFloor = floor;
+    const sample = poseSamples[0];
+    const hasRealPose = sample.sequence > 0;
+    const isFresh = !hasRealPose || sample.sequence !== lastPoseSeq || !lastFloor;
+    let floor = lastFloor;
+    if (isFresh) {
+      if (hasRealPose) {
+        const tNow = performance.now();
+        if (lastPoseAt > 0) {
+          const instHz = 1000 / Math.max(8, tNow - lastPoseAt);
+          poseHz = poseHz ? poseHz * 0.8 + instHz * 0.2 : instHz;
+        }
+        lastPoseAt = tNow;
+        lastPoseSeq = sample.sequence;
+        lastFrameAgeMs = Math.max(0, Math.min(220, sample.receivedAt - sample.capturedAt));
+      }
+      const trackerSec = hasRealPose && sample.capturedAt > 0 ? sample.capturedAt / 1000 : (onboarding ? calTime : elapsed);
+      floor = tracker.update(body, pl.present, trackerSec, spec.padCount, spec.allowJump);
+      lastFloor = floor;
+    }
+    floor = floor!;
+    const freshTriggers = isFresh ? floor.triggered : [];
+
     if (showDebug) {
-      debugEl.textContent = `cal:${floor.calibrated ? 'Y' : 'N'} (${Math.round(floor.calibrationProgress * 100)}%) vis:${floor.feetVisible ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.dz.toFixed(2)}/${floor.left.lift.toFixed(2)} R:${floor.right.dx.toFixed(2)}/${floor.right.dz.toFixed(2)}/${floor.right.lift.toFixed(2)} pad:${floor.activePads.join(',') || 'HOME'}`;
+      debugEl.textContent = `${Math.round(poseHz || 0)}Hz age:${Math.round(lastFrameAgeMs)}ms cal:${floor.calibrated ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.lift.toFixed(2)}(v${floor.left.vx.toFixed(1)}) R:${floor.right.dx.toFixed(2)}/${floor.right.lift.toFixed(2)}(v${floor.right.vx.toFixed(1)}) int:${floor.left.intentPad ?? '-'}/${floor.right.intentPad ?? '-'} pad:${floor.activePads.join(',') || 'HOME'}`;
     }
 
     // Physical live-camera onboarding: Frame -> Lock L/R independently -> Locked & Loaded countdown (3/5/7s)
@@ -742,17 +798,17 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         floorBadge.dataset.ok = 'true';
         floorBadgeText.textContent = 'LOCKED';
         // Let boots reflect live test steps right on the floor mat while locked!
-        const lx = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][0] : 45.5;
-        const ly = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][1] : 50;
-        const rx = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][0] : 54.5;
-        const ry = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][1] : 50;
-        const s = 1 - Math.exp(-safeDt * 18);
+        const lx = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][0] : HOME_L_X;
+        const ly = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][1] : HOME_Y;
+        const rx = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][0] : HOME_R_X;
+        const ry = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][1] : HOME_Y;
+        const s = reduced ? 1 : 1 - Math.exp(-safeDt * 34);
         bootLX += (lx - bootLX) * s; bootLY += (ly - bootLY) * s;
         bootRX += (rx - bootRX) * s; bootRY += (ry - bootRY) * s;
         bootL.style.opacity = floor.feetVisible ? '1' : '0';
         bootR.style.opacity = floor.feetVisible ? '1' : '0';
-        bootL.style.left = `${bootLX.toFixed(1)}%`; bootL.style.top = `${bootLY.toFixed(1)}%`;
-        bootR.style.left = `${bootRX.toFixed(1)}%`; bootR.style.top = `${bootRY.toFixed(1)}%`;
+        placeBoot(bootL, bootLX, bootLY, floor.left.lift, false);
+        placeBoot(bootR, bootRX, bootRY, floor.right.lift, false);
         if (remain <= 0) {
           finishOnboarding();
         }
@@ -766,8 +822,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         floorBadgeText.textContent = floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
         bootL.style.opacity = floor.feetVisible ? '0.92' : '0';
         bootR.style.opacity = floor.feetVisible ? '0.92' : '0';
-        bootL.style.left = '45.5%'; bootL.style.top = '50%';
-        bootR.style.left = '54.5%'; bootR.style.top = '50%';
+        placeBoot(bootL, HOME_L_X, HOME_Y, 0, false);
+        placeBoot(bootR, HOME_R_X, HOME_Y, 0, false);
       }
       return;
     }
@@ -806,63 +862,56 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       floorBadgeText.textContent = 'SHOW FEET';
       bootL.style.opacity = '0';
       bootR.style.opacity = '0';
-      bootLX = 45.5; bootLY = 50; bootRX = 54.5; bootRY = 50;
+      bootLX = HOME_L_X; bootLY = HOME_Y; bootRX = HOME_R_X; bootRY = HOME_Y;
     } else if (!floor.calibrated) {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'CALIBRATING…';
       bootL.style.opacity = '0.88';
       bootR.style.opacity = '0.88';
-      bootLX = 45.5; bootLY = 50; bootRX = 54.5; bootRY = 50;
-      bootL.style.left = `${bootLX}%`;
-      bootL.style.top = `${bootLY}%`;
-      bootR.style.left = `${bootRX}%`;
-      bootR.style.top = `${bootRY}%`;
+      bootLX = HOME_L_X; bootLY = HOME_Y; bootRX = HOME_R_X; bootRY = HOME_Y;
+      placeBoot(bootL, bootLX, bootLY, 0, false);
+      placeBoot(bootR, bootRX, bootRY, 0, false);
     } else {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Magnetic pad snapping + resting dead-zone -> ZERO idle wobble inside HOME!
+      // Magnetic pad snapping + resting dead-zone flanking HOME label cleanly!
       const rawTarget = (foot: typeof floor.left, homeX: number): [number, number] => {
-        if (elapsed < 0) return [homeX, 50]; // Stay rock-solid still during 3-2-1 countdown!
+        if (elapsed < 0) return [homeX, HOME_Y]; // Stay rock-solid still during 3-2-1 countdown!
         if (foot.pad && foot.pad !== 'jump') {
           const [cx, cy] = PAD_BOOT_CENTER[foot.pad];
-          if (foot.pad === 'front' || foot.pad === 'back') return [cx + (homeX < 50 ? -4.5 : 4.5), cy];
+          if (foot.pad === 'front' || foot.pad === 'back') return [cx + (homeX < 50 ? -5.0 : 5.0), cy];
           return [cx, cy];
         }
-        if (foot.pad === 'jump') return [homeX, 44];
-        // Clean dead-zone: boots sit dead-still inside HOME until an intentional step starts.
-        if (Math.abs(foot.dx) < 0.18 && foot.lift < 0.18) return [homeX, 50];
-        return [homeX + Math.max(-3.0, Math.min(3.0, foot.dx * 8)), 50 - Math.max(-3, Math.min(3, foot.lift * 8))];
+        if (foot.pad === 'jump') return [homeX, 43];
+        // Clean dead-zone: boots sit flanking HOME until an intentional step starts.
+        if (Math.abs(foot.dx) < 0.16 && foot.lift < 0.14) return [homeX, HOME_Y];
+        return [homeX + Math.max(-4.5, Math.min(4.5, foot.dx * 12)), HOME_Y - Math.max(-4, Math.min(5, foot.lift * 12))];
       };
-      const [tlx, tly] = rawTarget(floor.left, 45.5);
-      const [trx, try_] = rawTarget(floor.right, 54.5);
-      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 18);
+      const [tlx, tly] = rawTarget(floor.left, HOME_L_X);
+      const [trx, try_] = rawTarget(floor.right, HOME_R_X);
+      // Snappy arcade damping (~29ms): hugs fast footwork tightly with zero jitter!
+      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 34);
       bootLX += (tlx - bootLX) * smooth;
       bootLY += (tly - bootLY) * smooth;
       bootRX += (trx - bootRX) * smooth;
       bootRY += (try_ - bootRY) * smooth;
-      // Keep boots cleanly separated inside HOME so they never stack on top of each other.
-      if (Math.abs(bootRY - bootLY) < 12 && bootRX - bootLX < 7.5) {
-        const mid = (bootLX + bootRX) * 0.5;
-        bootLX = mid - 3.8;
-        bootRX = mid + 3.8;
-      }
-      bootL.style.left = `${bootLX.toFixed(1)}%`;
-      bootL.style.top = `${bootLY.toFixed(1)}%`;
-      bootL.style.setProperty('--lift', floor.left.lift.toFixed(2));
-      bootR.style.left = `${bootRX.toFixed(1)}%`;
-      bootR.style.top = `${bootRY.toFixed(1)}%`;
-      bootR.style.setProperty('--lift', floor.right.lift.toFixed(2));
+      const lBurst = Math.abs(floor.left.vx) > 0.85 || floor.left.vlift > 0.95;
+      const rBurst = Math.abs(floor.right.vx) > 0.85 || floor.right.vlift > 0.95;
+      placeBoot(bootL, bootLX, bootLY, floor.left.lift, lBurst);
+      placeBoot(bootR, bootRX, bootRY, floor.right.lift, rBurst);
     }
 
-    for (const padId of floor.triggered) {
-      triggerPad(padId, nowSec - inputLag());
+    // Real measured camera-frame age compensation so beats stepped on time physically score PERFECT!
+    const lagComp = Math.min(0.18, Math.max(inputLag(), lastFrameAgeMs / 1000));
+    for (const padId of freshTriggers) {
+      triggerPad(padId, nowSec - lagComp);
     }
 
     // Forgiving held-foot grace: if a player stepped onto the right pad just ahead of the beat, score it cleanly!
     if (elapsed >= 0 && floor.activePads.length) {
-      const lagSec = nowSec - inputLag();
+      const lagSec = nowSec - lagComp;
       for (const ev of events) {
         if (session.resolved.has(ev.id)) continue;
         const delta = lagSec - ev.timeSec;
@@ -873,13 +922,20 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
     }
 
-    // Highlight ALL pads currently touched by either boot, flashing hits & red miss flashes
+    // Highlight ALL pads currently touched + live directional INTENT glow as feet launch!
+    const padIntent: Partial<Record<StepPadId, number>> = {};
+    for (const f of [floor.left, floor.right]) {
+      if (f.intentPad && f.intentStrength > (padIntent[f.intentPad] ?? 0)) {
+        padIntent[f.intentPad] = f.intentStrength;
+      }
+    }
     padEls.forEach((el, id) => {
       const flash = (padFlashUntil[id] ?? -1) > elapsed;
       const missFlash = (padMissUntil[id] ?? -1) > elapsed;
       el.classList.toggle('active', floor.activePads.includes(id));
       el.classList.toggle('hit-flash', flash);
       el.classList.toggle('miss-flash', missFlash);
+      el.style.setProperty('--intent', (padIntent[id] ?? 0).toFixed(2));
     });
 
     if (elapsed >= 0) {
@@ -905,6 +961,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       onboarding,
       feetLocked,
       startSec,
+      poseHz: Math.round(poseHz),
+      frameAgeMs: Math.round(lastFrameAgeMs),
       lockCountdown: feetLocked ? Math.max(0, startSec - lockedHoldSec) : startSec,
       floor: lastFloor,
       upcoming: events.filter((e) => !session.resolved.has(e.id)).slice(0, 5),
@@ -941,6 +999,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     musicCtrl?.stop();
     musicCtrl = null;
     stopAllSfx();
+    ro.disconnect();
     window.removeEventListener('keydown', onKeyDown);
     timerBtns.forEach((b) => b.removeEventListener('click', onTimerPick));
     calBox.removeEventListener('click', stopBubble);

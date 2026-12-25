@@ -303,6 +303,7 @@
   border-bottom: 3px solid rgba(255, 255, 255, 0.24);
   border-radius: 0 0 22px 22px;
   box-shadow: 0 0 70px rgba(0, 0, 0, 0.65) inset;
+  contain: layout style;
   overflow: visible;
 }
 
@@ -329,11 +330,13 @@
   top: 0;
   bottom: 0;
   pointer-events: none;
+  contain: layout style;
   z-index: 5;
 }
 
 .sg-note {
   position: absolute;
+  top: 0;
   height: 28px;
   border-radius: 10px;
   display: flex;
@@ -346,9 +349,9 @@
   color: #0b031d;
   border: 2px solid rgba(255, 255, 255, 0.8);
   background: var(--c, #deff75);
-  box-shadow: 0 0 20px var(--c, #deff75), 0 5px 0 rgba(0, 0, 0, 0.42);
-  will-change: top, transform;
-  transform: translateY(-50%);
+  box-shadow: 0 0 18px var(--c, #deff75), 0 4px 0 rgba(0, 0, 0, 0.42);
+  will-change: transform;
+  transform: translate3d(0, 0, 0) translateY(-50%);
 }
 
 .sg-note.lane-0 { left: 3%; width: 27.3%; }
@@ -429,6 +432,17 @@
   transform: scale(0.97);
 }
 
+/* Live directional foot-intent charge glow BEFORE snapping onto the pad */
+.sg-pad::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--c, #deff75) 26%, transparent);
+  opacity: calc(var(--intent, 0) * 0.85);
+  pointer-events: none;
+}
+
 /* Approaching note glow ring directly on the destination pad so timing feels effortless */
 .sg-pad::after {
   content: "";
@@ -474,22 +488,27 @@
   height: 22px;
 }
 
-/* Two crisp independent Left (pink) & Right (mint) retro boots/sneakers on the 3x3 mat
-   Smoothing is handled mathematically in JS (exp(-dt*18)) -> NO CSS transition lag fighting raw frames! */
+/* Two crisp independent Left (pink) & Right (mint) retro boots/sneakers on the 3x3 mat.
+   Positioned purely with GPU translate3d() so 3D perspective frames stay locked at 60fps! */
 .sg-boot {
   position: absolute;
   width: 50px;
   height: 68px;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%) scale(calc(1 + var(--lift, 0) * 0.24));
+  left: 0;
+  top: 0;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) translate(-50%, -50%);
   pointer-events: none;
   z-index: 8;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 120ms ease;
-  filter: drop-shadow(0 0 14px var(--bc));
+  transition: opacity 110ms ease;
+  filter: drop-shadow(0 0 12px var(--bc));
+}
+
+.sg-boot.burst {
+  filter: drop-shadow(0 0 22px var(--bc)) drop-shadow(0 0 8px #fff);
 }
 
 .sg-boot.left {
@@ -531,9 +550,13 @@
   top: 22.5%;
   transform: translateX(-50%);
   z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
   font-size: clamp(34px, 4vw, 56px);
   font-weight: 900;
+  line-height: 0.96;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--pc, #deff75);
@@ -541,6 +564,18 @@
   opacity: 0;
   transition: opacity 90ms ease-out;
   pointer-events: none;
+}
+
+.sg-pop-sub {
+  margin-top: 2px;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+}
+
+.sg-pop-sub[hidden] {
+  display: none;
 }
 
 .sg-pop.show {

@@ -390,12 +390,23 @@ export function createRhythmSession(events: readonly RhythmEvent[]) {
   };
 }
 
+export function timingCue(deltaSec: number): 'early' | 'late' | 'spot' {
+  if (Math.abs(deltaSec) <= RHYTHM_WINDOWS.perfect * 0.85) return 'spot';
+  return deltaSec < 0 ? 'early' : 'late';
+}
+
 export type FootState = {
   /** Normalized offset from that foot's resting HOME position (-1..+1 X left/right, -1..+1 Z back/front). */
   dx: number;
   dz: number;
   /** Upward lift amount relative to standing baseline (0 = planted, 1 = high lift). */
   lift: number;
+  /** Filtered velocity (normalized units/s) for intent-based early step detection & trail glow. */
+  vx: number;
+  vlift: number;
+  /** Pad this foot is accelerating toward even before crossing the full threshold (0..1 strength). */
+  intentPad: StepPadId | null;
+  intentStrength: number;
   /** Pad currently occupied by this foot (null = resting on HOME). */
   pad: StepPadId | null;
 };
@@ -435,11 +446,69 @@ const median = (arr: number[]) => {
 };
 
 /**
- * Sweet-spot calibrated two-foot tracker (modeled on Table Tennis's calm onboarding lock).
- * - Waits until feet are visible, centered, and steady for ~1.0s before locking a median baseline.
- * - Uses strict enter/exit hysteresis & ZERO hip-drag on the standing foot so idle feet stay
- *   rock-solid on HOME with zero phantom triggers.
- * - In Stage 1 (3-pad mode), keeps anatomical side integrity (L -> LEFT/FRONT, R -> RIGHT/FRONT).
+ * Adaptive One-Euro Filter tuned for fast lower-extremity tracking:
+ * rock-solid still on HOME, near-zero lag the instant a foot snaps outward or upward.
+ */
+function makeOneEuro(minCutoff = 1.4, beta = 0.038, dCutoff = 1.4) {
+  let xPrev = NaN;
+  let dxHat = 0;
+  let tPrev = NaN;
+  const alpha = (dt: number, cutoff: number) => {
+    const r = 2 * Math.PI * cutoff * dt;
+    return r / (r + 1);
+  };
+  return {
+    reset() {
+      xPrev = NaN;
+      dxHat = 0;
+      tPrev = NaN;
+    },
+    get vel() {
+      return dxHat;
+    },
+    next(x: number, t: number): number {
+      if (!Number.isFinite(xPrev) || !Number.isFinite(tPrev) || t <= tPrev) {
+        xPrev = x;
+        tPrev = t;
+        dxHat = 0;
+        return x;
+      }
+      const dt = Math.max(0.008, Math.min(0.15, t - tPrev));
+      const rawDx = (x - xPrev) / dt;
+      dxHat += alpha(dt, dCutoff) * (rawDx - dxHat);
+      // Scale beta to normalized camera units (0..1) where a crisp step moves ~1.5 units/sec.
+      const cutoff = minCutoff + beta * 60 * Math.abs(dxHat);
+      const a = alpha(dt, cutoff);
+      xPrev += a * (x - xPrev);
+      tPrev = t;
+      return xPrev;
+    },
+  };
+}
+
+/**
+ * Visibility-weighted tri-point foot fusion (MediaPipe ankle + heel + toe/foot_index).
+ * Stabilizes tracking on busy patterned rugs & catches crisp toe-taps; gracefully falls back
+ * to ankle alone when heel/toe confidence is low.
+ */
+function fuseFoot(body: number[][], ankleIdx: number, heelIdx: number, toeIdx: number): [number, number, number] | null {
+  const a = body[ankleIdx];
+  if (!a) return null;
+  const h = body[heelIdx];
+  const t = body[toeIdx];
+  const wa = a[2] ?? 0;
+  const wh = h && (h[2] ?? 0) >= 0.35 && Math.hypot(h[0] - a[0], h[1] - a[1]) < 0.14 ? (h[2] ?? 0) * 0.5 : 0;
+  const wt = t && (t[2] ?? 0) >= 0.35 && Math.hypot(t[0] - a[0], t[1] - a[1]) < 0.18 ? (t[2] ?? 0) * 0.5 : 0;
+  const total = wa + wh + wt;
+  if (total <= 0.05) return [a[0], a[1], wa];
+  const fx = (a[0] * wa + (wh ? h![0] * wh : 0) + (wt ? t![0] * wt : 0)) / total;
+  const fy = (a[1] * wa + (wh ? h![1] * wh : 0) + (wt ? t![1] * wt : 0)) / total;
+  return [fx, fy, Math.max(wa, h?.[2] ?? 0, t?.[2] ?? 0)];
+}
+
+/**
+ * Sweet-spot calibrated two-foot tracker (One-Euro adaptive filter + tri-point ankle/heel/toe fusion
+ * + velocity-based intent triggers modeled on Table Tennis & src/pose.ts `isAir`/`isLow`).
  */
 export function createFloorTracker() {
   let baseLRelX = -0.22;
@@ -464,18 +533,22 @@ export function createFloorTracker() {
   let bufRY: number[] = [];
   let bufHipY: number[] = [];
 
-  // Input EMA smoothing absorbs raw 30fps MediaPipe ankle jitter so idle boots NEVER wobble on their own.
-  let sLRelX = NaN;
-  let sRRelX = NaN;
-  let sLLeg = NaN;
-  let sRLeg = NaN;
-  let sLY = NaN;
-  let sRY = NaN;
-  let sHipY = NaN;
-  const EMA = 0.28;
-  const smoothInput = (prev: number, next: number) => (Number.isFinite(prev) ? prev + (next - prev) * EMA : next);
+  // Adaptive One-Euro filters eliminate rest jitter while cutting lag near zero on fast steps!
+  const fLRelX = makeOneEuro(1.4, 0.045, 1.5);
+  const fRRelX = makeOneEuro(1.4, 0.045, 1.5);
+  const fLLeg = makeOneEuro(1.4, 0.04, 1.4);
+  const fRLeg = makeOneEuro(1.4, 0.04, 1.4);
+  const fLY = makeOneEuro(1.5, 0.05, 1.6);
+  const fRY = makeOneEuro(1.5, 0.05, 1.6);
+  const fHipY = makeOneEuro(1.2, 0.025, 1.2);
   const clearSmooth = () => {
-    sLRelX = sRRelX = sLLeg = sRLeg = sLY = sRY = sHipY = NaN;
+    fLRelX.reset();
+    fRRelX.reset();
+    fLLeg.reset();
+    fRLeg.reset();
+    fLY.reset();
+    fRY.reset();
+    fHipY.reset();
   };
 
   let calibrated = false;
@@ -484,7 +557,7 @@ export function createFloorTracker() {
   let lastTrigger: Partial<Record<StepPadId, number>> = {};
   let prevJump = false;
 
-  const REARM_SEC = 0.24;
+  const REARM_SEC = 0.22;
 
   const clearCalBuffer = () => {
     holdElapsed = 0;
@@ -503,41 +576,73 @@ export function createFloorTracker() {
     dx: number,
     dz: number,
     lift: number,
+    vx: number,
+    vlift: number,
     side: 'left' | 'right',
     prev: StepPadId | null,
     padCount: 3 | 6,
   ): StepPadId | null => {
-    // Comfortable horizontal thresholds matched to the narrower 3x3 dance mat.
+    // Comfortable horizontal thresholds + velocity-based INTENT trigger (fires mid-step, claws back ~70–100ms!).
     const enterX = 0.28;
-    const exitX = 0.15;
+    const exitX = 0.14;
+    const intentX = 0.13;
+    const fastX = 0.90;
+
     const enterZ = 0.30;
-    const exitZ = 0.16;
-    const enterLift = 0.30;
-    const exitLift = 0.16;
+    const exitZ = 0.15;
+    const enterLift = 0.28;
+    const exitLift = 0.14;
+    const intentLift = 0.12;
+    const fastLift = 1.05;
 
     if (padCount === 3) {
       // Keep anatomical side clarity: L hits LEFT/FRONT, R hits RIGHT/FRONT!
       if (side === 'left') {
-        const xHit = prev === 'left' ? dx <= -exitX : dx <= -enterX;
+        const xHit = prev === 'left' ? dx <= -exitX : dx <= -enterX || (dx <= -intentX && vx <= -fastX);
         if (xHit) return 'left';
       } else {
-        const xHit = prev === 'right' ? dx >= exitX : dx >= enterX;
+        const xHit = prev === 'right' ? dx >= exitX : dx >= enterX || (dx >= intentX && vx >= fastX);
         if (xHit) return 'right';
       }
-      const fHit = prev === 'front' ? dz >= exitZ || lift >= exitLift : dz >= enterZ || lift >= enterLift;
+      const fHit =
+        prev === 'front'
+          ? dz >= exitZ || lift >= exitLift
+          : dz >= enterZ || lift >= enterLift || (lift >= intentLift && vlift >= fastLift);
       return fHit ? 'front' : null;
     }
 
-    // 6-pad Option A matrix with hysteresis
+    // 6-pad Option A matrix with hysteresis + intent
     const inFront = prev === 'front' || prev === 'fl' || prev === 'fr' ? dz >= exitZ : dz >= enterZ;
     const inBack = prev === 'back' ? dz <= -exitZ : dz <= -enterZ;
-    const inLeft = prev === 'left' || prev === 'fl' ? dx <= -exitX : dx <= -enterX;
-    const inRight = prev === 'right' || prev === 'fr' ? dx >= exitX : dx >= enterX;
+    const inLeft =
+      prev === 'left' || prev === 'fl' ? dx <= -exitX : dx <= -enterX || (dx <= -intentX && vx <= -fastX);
+    const inRight =
+      prev === 'right' || prev === 'fr' ? dx >= exitX : dx >= enterX || (dx >= intentX && vx >= fastX);
     if (inFront) return inLeft ? 'fl' : inRight ? 'fr' : 'front';
     if (inBack) return 'back';
     if (inLeft) return 'left';
     if (inRight) return 'right';
     return null;
+  };
+
+  const detectIntent = (
+    dx: number,
+    lift: number,
+    vx: number,
+    vlift: number,
+    side: 'left' | 'right',
+  ): { pad: StepPadId | null; strength: number } => {
+    const sideDir = side === 'left' ? Math.max(0, -dx) : Math.max(0, dx);
+    const sideVel = side === 'left' ? Math.max(0, -vx) : Math.max(0, vx);
+    const sideStrength = Math.min(1, sideDir * 2.2 + sideVel * 0.42);
+    const frontStrength = Math.min(1, lift * 2.1 + Math.max(0, vlift) * 0.40);
+    if (sideStrength >= 0.35 && sideStrength >= frontStrength) {
+      return { pad: side === 'left' ? 'left' : 'right', strength: sideStrength };
+    }
+    if (frontStrength >= 0.35) {
+      return { pad: 'front', strength: frontStrength };
+    }
+    return { pad: null, strength: 0 };
   };
 
   return {
@@ -568,9 +673,10 @@ export function createFloorTracker() {
       allowJump = true,
     ): FloorInputState {
       const triggered: StepPadId[] = [];
-      const neutral: FootState = { dx: 0, dz: 0, lift: 0, pad: null };
-      const la = body[27];
-      const ra = body[28];
+      const neutral: FootState = { dx: 0, dz: 0, lift: 0, vx: 0, vlift: 0, intentPad: null, intentStrength: 0, pad: null };
+      // Tri-point visibility-weighted fusion (ankle + heel + toe) stabilizes feet on busy rugs & catches toe taps!
+      const la = fuseFoot(body, 27, 29, 31);
+      const ra = fuseFoot(body, 28, 30, 32);
       const lh = body[23];
       const rh = body[24];
       const ls = body[11];
@@ -634,14 +740,14 @@ export function createFloorTracker() {
       const rawLLeg = (la[1] - rawHipY) / sw;
       const rawRLeg = (ra[1] - rawHipY) / sw;
 
-      // Apply light EMA smoothing to kill single-frame camera jitter while staying snappy for real steps.
-      const lRelX = (sLRelX = smoothInput(sLRelX, rawLRelX));
-      const rRelX = (sRRelX = smoothInput(sRRelX, rawRRelX));
-      const lLeg = (sLLeg = smoothInput(sLLeg, rawLLeg));
-      const rLeg = (sRLeg = smoothInput(sRLeg, rawRLeg));
-      const lY = (sLY = smoothInput(sLY, la[1]));
-      const rY = (sRY = smoothInput(sRY, ra[1]));
-      const hipY = (sHipY = smoothInput(sHipY, rawHipY));
+      // Adaptive One-Euro filter: silky-still at rest, instant zero-lag whip on steps/lifts!
+      const lRelX = fLRelX.next(rawLRelX, nowSec);
+      const rRelX = fRRelX.next(rawRRelX, nowSec);
+      const lLeg = fLLeg.next(rawLLeg, nowSec);
+      const rLeg = fRLeg.next(rawRLeg, nowSec);
+      const lY = fLY.next(la[1], nowSec);
+      const rY = fRY.next(ra[1], nowSec);
+      const hipY = fHipY.next(rawHipY, nowSec);
 
       // Sweet-spot framing checks (like Table Tennis!)
       if (!calibrated) {
@@ -743,13 +849,17 @@ export function createFloorTracker() {
         };
       }
 
-      // Rock-solid hip-relative X displacements + FLOOR-PINNED ankle lift (immune to hip tilt!)
+      // Rock-solid hip-relative X displacements + FLOOR-PINNED ankle/toe lift (immune to hip tilt!)
       const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
       const ldx = clamp((lRelX - baseLRelX) * 1.15, -1.0, 1.0);
       const rdx = clamp((rRelX - baseRRelX) * 1.15, -1.0, 1.0);
+      const lvx = clamp(fLRelX.vel * 1.15, -6, 6);
+      const rvx = clamp(fRRelX.vel * 1.15, -6, 6);
 
       const lFloorLift = clamp(((baseLY - lY) / sw) * 2.6, 0, 1);
       const rFloorLift = clamp(((baseRY - rY) / sw) * 2.6, 0, 1);
+      const lvlift = clamp((-fLY.vel / sw) * 2.6, -6, 6);
+      const rvlift = clamp((-fRY.vel / sw) * 2.6, -6, 6);
 
       const hipRise = (baseHipY - hipY) / sw;
       // Require BOTH ankles genuinely airborne AND torso hip rise for a jump.
@@ -763,8 +873,12 @@ export function createFloorTracker() {
       }
       prevJump = bothRise;
 
-      let nextLeft: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(ldx, ldz, lFloorLift, 'left', leftPad, padCount);
-      let nextRight: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(rdx, rdz, rFloorLift, 'right', rightPad, padCount);
+      let nextLeft: StepPadId | null = bothRise
+        ? 'jump'
+        : classifyWithHysteresis(ldx, ldz, lFloorLift, lvx, lvlift, 'left', leftPad, padCount);
+      let nextRight: StepPadId | null = bothRise
+        ? 'jump'
+        : classifyWithHysteresis(rdx, rdz, rFloorLift, rvx, rvlift, 'right', rightPad, padCount);
 
       // Table-Tennis-style single-dominant-limb isolation:
       // Lifting ONLY one leg must NEVER drag the planted foot onto FRONT!
@@ -800,6 +914,9 @@ export function createFloorTracker() {
       leftPad = nextLeft;
       rightPad = nextRight;
 
+      const lIntent = detectIntent(ldx, lFloorLift, lvx, lvlift, 'left');
+      const rIntent = detectIntent(rdx, rFloorLift, rvx, rvlift, 'right');
+
       const activePads = Array.from(new Set([leftPad, rightPad].filter((p): p is StepPadId => p !== null)));
       const dx = Math.abs(ldx) > Math.abs(rdx) ? ldx : rdx;
       const dz = Math.abs(ldz) > Math.abs(rdz) ? ldz : rdz;
@@ -813,8 +930,26 @@ export function createFloorTracker() {
         rightInSpot: true,
         dx,
         dz,
-        left: { dx: ldx, dz: ldz, lift: lFloorLift, pad: leftPad },
-        right: { dx: rdx, dz: rdz, lift: rFloorLift, pad: rightPad },
+        left: {
+          dx: ldx,
+          dz: ldz,
+          lift: lFloorLift,
+          vx: lvx,
+          vlift: lvlift,
+          intentPad: lIntent.pad,
+          intentStrength: lIntent.strength,
+          pad: leftPad,
+        },
+        right: {
+          dx: rdx,
+          dz: rdz,
+          lift: rFloorLift,
+          vx: rvx,
+          vlift: rvlift,
+          intentPad: rIntent.pad,
+          intentStrength: rIntent.strength,
+          pad: rightPad,
+        },
         activePad: activePads[0] ?? null,
         activePads,
         triggered,

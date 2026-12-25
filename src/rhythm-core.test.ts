@@ -8,6 +8,7 @@ import {
   grooveLabel,
   judgeTiming,
   multiplierFor,
+  timingCue,
 } from './rhythm-core.ts';
 
 // 1. Pad layout contract for Option A (6 active pads inside 3x3 matrix + center HOME left free).
@@ -43,6 +44,9 @@ for (let st = 1; st <= 5; st++) {
 
 // 3. Timing judgements, multiplier ramp & once-only hit gating.
 assert.equal(judgeTiming(0.02), 'perfect');
+assert.equal(timingCue(0.02), 'spot');
+assert.equal(timingCue(-0.18), 'early');
+assert.equal(timingCue(0.18), 'late');
 assert.equal(judgeTiming(-0.15), 'great');
 assert.equal(judgeTiming(0.24), 'good');
 assert.equal(judgeTiming(RHYTHM_WINDOWS.good + 0.05), 'miss');
@@ -173,4 +177,39 @@ assert.deepEqual(lost.activePads, []);
 assert.equal(lost.left.dx, 0);
 assert.equal(lost.right.dx, 0);
 
-console.log('PASS rhythm-core: sweet-spot 1s lock, median baseline, zero phantom triggers, dual feet & once-only judge');
+// 5. Velocity-based INTENT trigger + tri-point ankle/heel/toe fusion catch crisp steps mid-motion!
+const fastTracker = createFloorTracker();
+let ft = 0;
+for (let i = 0; i < 62; i++) {
+  ft += 0.035;
+  fastTracker.update(makeBody(), true, ft, 3, false);
+}
+// Move right foot ONLY 0.034 (~0.24 dx, BELOW static 0.28 threshold!) in a crisp 40ms snap:
+// intent velocity fires RIGHT immediately without waiting for the foot to finish crossing!
+let earlyTriggered: string[] = [];
+for (let i = 1; i <= 3; i++) {
+  const res = fastTracker.update(makeBody(0, 0, 0.012 * i, 0, 0), true, (ft += 0.033), 3, false);
+  if (res.triggered.length) earlyTriggered = res.triggered;
+}
+assert.deepEqual(earlyTriggered, ['right'], 'Fast outward snap triggers RIGHT via velocity intent before crossing full threshold');
+
+// Toe-tap test with heel (30) & toe (32) populated: crisp toe lift lifts fused right foot to FRONT!
+for (let i = 0; i < 12; i++) {
+  const b = makeBody();
+  b[29] = [0.45, 0.87, 1]; b[31] = [0.45, 0.88, 1];
+  b[30] = [0.55, 0.87, 1]; b[32] = [0.55, 0.88, 1];
+  fastTracker.update(b, true, (ft += 0.033), 3, false);
+}
+let toeLift: string[] = [];
+let toeState = fastTracker.update(makeBody(), true, (ft += 0.033), 3, false);
+for (let i = 0; i < 8; i++) {
+  const b = makeBody(0, 0, 0, -0.025, 0);
+  b[29] = [0.45, 0.87, 1]; b[31] = [0.45, 0.88, 1];
+  b[30] = [0.55, 0.84, 1]; b[32] = [0.55, 0.78, 1];
+  toeState = fastTracker.update(b, true, (ft += 0.033), 3, false);
+  if (toeState.triggered.length) toeLift = toeState.triggered;
+}
+assert.deepEqual(toeLift, ['front'], 'Tri-point ankle/heel/toe fusion catches crisp toe-tap FRONT');
+assert.equal(toeState.left.pad, null, 'Planted left foot stays pinned on HOME during toe-tap');
+
+console.log('PASS rhythm-core: One-Euro filter, tri-point fusion, velocity intent, timing cues & single-leg isolation');
