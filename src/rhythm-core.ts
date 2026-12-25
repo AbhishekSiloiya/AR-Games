@@ -561,18 +561,19 @@ export function createFloorTracker() {
     prev: StepPadId | null,
     padCount: 3 | 6,
   ): StepPadId | null => {
-    // Aspect-corrected, floor-anchored thresholds (feel natural from ~2.5–3.5 m on a living-room rug!).
-    const enterX = 0.32;
+    // Aspect-corrected, floor-plane anchored thresholds (feel natural from ~2.5–3.5 m on a living-room rug!).
+    const enterX = 0.30;
     const exitX = 0.16;
-    const intentX = 0.22;
+    const intentX = 0.20;
     const fastX = 1.45;
 
-    const enterBack = 0.38;
-    const exitBack = 0.20;
-    const enterLift = 0.28;
-    const exitLift = 0.14;
-    const intentLift = 0.18;
-    const fastLift = 1.35;
+    const enterBack = 0.42;
+    const exitBack = 0.22;
+    // Foot must lift clearly above the OTHER planted foot on the rug (eliminates posture/distance float!).
+    const enterLift = 0.34;
+    const exitLift = 0.17;
+    const intentLift = 0.24;
+    const fastLift = 1.50;
 
     if (padCount === 3) {
       // Keep anatomical side clarity: L hits LEFT/FRONT, R hits RIGHT/FRONT!
@@ -827,32 +828,41 @@ export function createFloorTracker() {
         };
       }
 
-      // TRUE ROOM-FLOOR ANCHORED DISPLACEMENTS (aspect-corrected, zero hip-transfer crosstalk!):
-      // Full horizontal step ≈ 0.50 * torsoLen; full upward foot lift ≈ 0.30 * torsoLen.
+      // TRUE ROOM-FLOOR ANCHORED X + LIVE PLANTED-FOOT FLOOR PLANE FOR Y!
+      // On a living-room rug, stepping 6 inches closer/farther shifts baseLY slightly — so
+      // measuring lift against the OTHER planted foot (max(lY, rY)) kills permanent floating-on-FRONT bugs!
       const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-      const xScale = Math.max(0.06, baseUnit * 0.50);
-      const yScale = Math.max(0.05, baseUnit * 0.30);
+      const xScale = Math.max(0.06, baseUnit * 0.52);
+      const yScale = Math.max(0.075, baseUnit * 0.46);
 
       const ldx = clamp(((lX - baseLX) * safeAspect) / xScale, -1.0, 1.0);
       const rdx = clamp(((rX - baseRX) * safeAspect) / xScale, -1.0, 1.0);
       const lvx = clamp((fLX.vel * safeAspect) / xScale, -6, 6);
       const rvx = clamp((fRX.vel * safeAspect) / xScale, -6, 6);
 
-      // Upward lift (FRONT): ankle moves clearly UP above locked floor baseline.
-      // Downward drop (BACK): ankle moves clearly BELOW locked floor baseline (zero sign collision!).
-      const lFloorLift = clamp((baseLY - lY) / yScale, 0, 1);
-      const rFloorLift = clamp((baseRY - rY) / yScale, 0, 1);
-      const lBackDrop = clamp((lY - baseLY) / yScale, 0, 1);
-      const rBackDrop = clamp((rY - baseRY) / yScale, 0, 1);
+      const hipRise = (baseHipY - hipY) / yScale;
+      const lAbsLift = clamp((baseLY - lY) / yScale, 0, 1);
+      const rAbsLift = clamp((baseRY - rY) / yScale, 0, 1);
+      // True two-foot jump: BOTH feet high above locked rug baseline AND hips clearly rising.
+      const bothRise = hipRise > 0.36 && Math.min(lAbsLift, rAbsLift) >= 0.40;
+
+      // Single-leg lift is measured relative to the planted foot right now on the floor!
+      // Standing flat ANYWHERE on the rug (closer, farther, leaning) gives 0.00 lift on BOTH feet!
+      const floorY = Math.max(lY, rY);
+      const lFloorLift = bothRise ? lAbsLift : clamp((floorY - lY) / yScale, 0, 1);
+      const rFloorLift = bothRise ? rAbsLift : clamp((floorY - rY) / yScale, 0, 1);
       const lvlift = clamp(-fLY.vel / yScale, -6, 6);
       const rvlift = clamp(-fRY.vel / yScale, -6, 6);
 
+      // BACK (Stage 2): requires ONLY one foot stepping clearly lower than the locked baseline
+      // while the other foot stays calm near HOME (prevents distance shifts & lifted legs from triggering BACK!).
+      const lNearHomeY = Math.abs(lY - baseLY) < yScale * 0.28;
+      const rNearHomeY = Math.abs(rY - baseRY) < yScale * 0.28;
+      const lBackDrop = rNearHomeY ? clamp((lY - baseLY) / yScale, 0, 1) : 0;
+      const rBackDrop = lNearHomeY ? clamp((rY - baseRY) / yScale, 0, 1) : 0;
+
       const ldz = lFloorLift > lBackDrop ? lFloorLift : -lBackDrop;
       const rdz = rFloorLift > rBackDrop ? rFloorLift : -rBackDrop;
-
-      const hipRise = (baseHipY - hipY) / yScale;
-      // Require BOTH ankles genuinely airborne AND torso hip rise for a jump.
-      const bothRise = hipRise > 0.32 && Math.min(lFloorLift, rFloorLift) >= 0.36;
 
       if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
         triggered.push('jump');

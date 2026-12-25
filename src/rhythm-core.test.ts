@@ -191,6 +191,17 @@ for (let i = 0; i < 12; i++) {
   assert.deepEqual(res.activePads, [], 'Shoulder twist never latches standing feet onto BACK or sides');
 }
 
+// Regression: Standing flat 6 inches farther back toward the sofa (both feet shift UP by 0.03 together!)
+// MUST stay flat on HOME (0.00 lift) — NEVER permanently float onto FRONT / FL / FR!
+for (let i = 0; i < 12; i++) stage2Tracker.update(makeBody(), true, (ft += 0.033), 6, false);
+for (let i = 0; i < 10; i++) {
+  const furtherBack = makeBody(0, -0.03, 0, -0.03, -0.02);
+  const res = stage2Tracker.update(furtherBack, true, (ft += 0.033), 6, false);
+  assert.deepEqual(res.activePads, [], 'Standing flat farther back stays glued on HOME (zero floating FRONT)');
+  assert.equal(res.left.lift, 0, 'Planted left foot lift stays 0 when both feet shift equally');
+  assert.equal(res.right.lift, 0, 'Planted right foot lift stays 0 when both feet shift equally');
+}
+
 // Fast outward snap triggers RIGHT via conservative velocity intent before crossing full static threshold!
 let earlyTriggered: string[] = [];
 for (let i = 1; i <= 4; i++) {
