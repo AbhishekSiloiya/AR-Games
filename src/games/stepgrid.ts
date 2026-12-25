@@ -27,10 +27,18 @@ const HAND_SVG = (side: 'L' | 'R', color: string) =>
     side === 'R' ? '<g transform="translate(64,0) scale(-1,1)">' : '<g>'
   }<path d="M18 33V19a4 4 0 0 1 8 0v10M26 29V12a4 4 0 0 1 8 0v17M34 29V15a4 4 0 0 1 8 0v16M42 31V22a3.8 3.8 0 0 1 7.6 0v15c0 11-7 19-18 19-8.5 0-14-4.5-18.4-12.6L9.4 36a3.8 3.8 0 0 1 6.7-3.6L18 35" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 
+const STICK_ICON_SVG = (side: 'L' | 'R', color: string) =>
+  `<svg viewBox="0 0 64 64">${
+    side === 'R' ? '<g transform="translate(64,0) scale(-1,1)">' : '<g>'
+  }<line x1="12" y1="54" x2="47" y2="17" stroke="${color}" stroke-width="6.5" stroke-linecap="round"/><line x1="12" y1="54" x2="47" y2="17" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".72"/><circle cx="49" cy="15" r="7.5" fill="#fff" stroke="${color}" stroke-width="3"/><circle cx="49" cy="15" r="12" fill="none" stroke="${color}" stroke-width="2" opacity=".45"/></g></svg>`;
+
+const STICK_BIG_SVG = (side: 'L' | 'R', color: string) =>
+  `<svg viewBox="0 0 120 120">${
+    side === 'R' ? '<g transform="translate(120,0) scale(-1,1)">' : '<g>'
+  }<line x1="18" y1="106" x2="90" y2="24" stroke="${color}" stroke-width="11" stroke-linecap="round"/><line x1="18" y1="106" x2="90" y2="24" stroke="#fff" stroke-width="3.6" stroke-linecap="round" opacity=".78"/><circle cx="94" cy="20" r="11" fill="#fff" stroke="${color}" stroke-width="4"/><rect x="12" y="96" width="16" height="16" rx="5" transform="rotate(-48 20 104)" fill="#0b031d" stroke="${color}" stroke-width="3"/></g></svg>`;
+
 const CLAP_SVG = (color: string) =>
   `<svg viewBox="0 0 72 72"><g fill="none" stroke="${color}" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"><path d="M36 9v7M22 14l4 5M50 14l-4 5"/><path d="M26 56l-9-16a3.5 3.5 0 0 1 6-3.6l4 6M22 39l-3-10a3.4 3.4 0 0 1 6.4-2.2l4.6 13M29 33l-1-9a3.3 3.3 0 0 1 6.5-.8l1.5 14"/><path d="M46 56l9-16a3.5 3.5 0 0 0-6-3.6l-4 6M50 39l3-10a3.4 3.4 0 0 0-6.4-2.2L42 39.8"/><path d="M26 56c3 4 6.5 6 10 6s7-2 10-6"/></g></svg>`;
-
-const ORB_STAR_SVG = `<svg viewBox="0 0 28 28"><path d="M14 2l3 9h9l-7.2 5.4L21.6 25 14 19.6 6.4 25l2.8-8.6L2 11h9z" fill="#0b031d"/></svg>`;
 
 const HOME_L_X = 41.5;
 const HOME_R_X = 58.5;
@@ -109,22 +117,30 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       </div>
     </div>
 
-    <!-- AIR ZONE: L HAND · CLAP · R HAND -->
-    <div class="sg-air-zone" role="group" aria-label="Air hand and clap targets">
-      <div class="sg-clap-rail" aria-hidden="true"></div>
+    <!-- AIR ZONE: L DRUM / HAND · CLAP · R DRUM / HAND -->
+    <div class="sg-air-zone" role="group" aria-label="Air drumstick, hand and clap targets">
+      <div class="sg-air-lanes" aria-hidden="true">
+        <div style="--lc:#ff4d8d"></div>
+        <div class="${spec.allowClap ? '' : 'off'}" style="--lc:#fbbf24"></div>
+        <div style="--lc:#2ef2c2"></div>
+      </div>
       <div class="sg-air-notes" aria-hidden="true"></div>
-      <button type="button" class="sg-air-pad" data-pad="lhand" style="--c:#ff4d8d" aria-label="Left hand air target">
-        ${HAND_SVG('L', '#ff4d8d')}
-        <small>L HAND</small>
-      </button>
-      <button type="button" class="sg-air-pad clap${spec.allowClap ? '' : ' dim'}" data-pad="clap" style="--c:#fbbf24" aria-label="Overhead clap target">
-        ${CLAP_SVG('#ffe57f')}
-        <small>CLAP</small>
-      </button>
-      <button type="button" class="sg-air-pad" data-pad="rhand" style="--c:#2ef2c2" aria-label="Right hand air target">
-        ${HAND_SVG('R', '#2ef2c2')}
-        <small>R HAND</small>
-      </button>
+      <div class="sg-air-targets">
+        <button type="button" class="sg-air-pad" data-pad="lhand" style="--c:#ff4d8d" aria-label="Left air target">
+          ${STICK_ICON_SVG('L', '#ff4d8d')}
+          <small>L DRUM</small>
+        </button>
+        <button type="button" class="sg-air-pad clap${spec.allowClap ? '' : ' dim'}" data-pad="clap" style="--c:#fbbf24" aria-label="Overhead clap target">
+          ${CLAP_SVG('#ffe57f')}
+          <small>CLAP</small>
+        </button>
+        <button type="button" class="sg-air-pad" data-pad="rhand" style="--c:#2ef2c2" aria-label="Right air target">
+          ${STICK_ICON_SVG('R', '#2ef2c2')}
+          <small>R DRUM</small>
+        </button>
+      </div>
+      <div class="sg-stick left" aria-hidden="true">${STICK_BIG_SVG('L', '#ff4d8d')}</div>
+      <div class="sg-stick right" aria-hidden="true">${STICK_BIG_SVG('R', '#2ef2c2')}</div>
     </div>
 
     <div class="sg-pop" aria-live="polite"><span class="sg-pop-main"></span><small class="sg-pop-sub"></small></div>
@@ -154,11 +170,15 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     </div>
 
     <div class="sg-countdown" aria-live="assertive"></div>
-    <div class="sg-tip">${sim ? 'Keys: Q/E hands · W clap · A/D feet · Space jump' : 'Hands = top orbs · Clap = center · Feet = L/R · Jump = gold bar · R re-center'}</div>
+    <div class="sg-tip">
+      <button type="button" class="sg-style-toggle" aria-label="Toggle between neon drumsticks and hands">Drums ⇄ Hands</button>
+      <span class="sg-tip-text"></span>
+    </div>
 
     <div class="sg-calibrate" ${sim ? 'hidden' : ''} role="status" aria-live="polite">
       <div class="sg-cal-cam-wrap">
         <canvas class="sg-cal-cam" width="960" height="540"></canvas>
+        <div class="sg-big-step" hidden><small></small><strong></strong></div>
         <div class="sg-cal-badges">
           <span class="sg-foot-pill left" data-state="wait"><i aria-hidden="true"></i><b>L FOOT · STEP IN</b></span>
           <div class="sg-step-chips">
@@ -208,6 +228,11 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const timeEl = root.querySelector<HTMLElement>('.sg-time')!;
   const airZoneEl = root.querySelector<HTMLElement>('.sg-air-zone')!;
   const airNotesLayer = root.querySelector<HTMLElement>('.sg-air-notes')!;
+  const stickL = root.querySelector<HTMLElement>('.sg-stick.left')!;
+  const stickR = root.querySelector<HTMLElement>('.sg-stick.right')!;
+  const tipEl = root.querySelector<HTMLElement>('.sg-tip')!;
+  const tipTextEl = root.querySelector<HTMLElement>('.sg-tip-text')!;
+  const styleToggleBtn = root.querySelector<HTMLButtonElement>('.sg-style-toggle')!;
   const floorRowEl = root.querySelector<HTMLElement>('.sg-floor-row')!;
   const runwayEl = root.querySelector<HTMLElement>('.sg-runway')!;
   const notesLayer = root.querySelector<HTMLElement>('.sg-notes-layer')!;
@@ -221,6 +246,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const calBox = root.querySelector<HTMLElement>('.sg-calibrate')!;
   const calCanvas = root.querySelector<HTMLCanvasElement>('.sg-cal-cam')!;
   const calCtx = calCanvas.getContext('2d')!;
+  const bigStepEl = root.querySelector<HTMLElement>('.sg-big-step')!;
+  const bigStepSmallEl = bigStepEl.querySelector('small')!;
+  const bigStepStrongEl = bigStepEl.querySelector('strong')!;
   const calTitleEl = root.querySelector<HTMLElement>('.sg-calibrate h2')!;
   const calCueEl = root.querySelector<HTMLElement>('.sg-cal-cue')!;
   const calSubEl = root.querySelector<HTMLElement>('.sg-cal-sub')!;
@@ -248,17 +276,35 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   // Cache layout geometry via ResizeObserver for zero-reflow GPU translate3d() animations.
   let runwayW = runwayEl.offsetWidth || 820;
   let runwayH = runwayEl.offsetHeight || 460;
-  let airW = airZoneEl.offsetWidth || 1100;
-  let airH = airZoneEl.offsetHeight || 224;
+  let airW = airZoneEl.offsetWidth || 820;
+  let airH = airZoneEl.offsetHeight || 300;
+  let airPadH = 112;
+  let airColX: Record<'lhand' | 'clap' | 'rhand', number> = {
+    lhand: airW / 6,
+    clap: airW / 2,
+    rhand: (airW * 5) / 6,
+  };
   const measure = () => {
     runwayW = runwayEl.offsetWidth || runwayW;
     runwayH = runwayEl.offsetHeight || runwayH;
     airW = airZoneEl.offsetWidth || airW;
     airH = airZoneEl.offsetHeight || airH;
+    const lPad = padEls.get('lhand');
+    const cPad = padEls.get('clap');
+    const rPad = padEls.get('rhand');
+    const gap = airW < 520 ? 8 : 18;
+    const colW = (airW - gap * 2) / 3;
+    airPadH = lPad?.offsetHeight || (airW < 520 ? 74 : 112);
+    airColX = {
+      lhand: lPad && lPad.offsetWidth > 0 ? lPad.offsetLeft + lPad.offsetWidth * 0.5 : colW * 0.5,
+      clap: cPad && cPad.offsetWidth > 0 ? cPad.offsetLeft + cPad.offsetWidth * 0.5 : airW * 0.5,
+      rhand: rPad && rPad.offsetWidth > 0 ? rPad.offsetLeft + rPad.offsetWidth * 0.5 : airW - colW * 0.5,
+    };
   };
   const ro = new ResizeObserver(measure);
   ro.observe(runwayEl);
   ro.observe(airZoneEl);
+  measure();
 
   const placeBoot = (el: HTMLElement, xPct: number, yPct: number, lift = 0, burst = false, gold = false) => {
     const px = (xPct / 100) * runwayW;
@@ -269,8 +315,40 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     el.classList.toggle('jump', gold);
   };
 
-  const floorNotes = new Map<string, HTMLElement>();
+  const readSavedAirStyle = (): 'drums' | 'hands' => {
+    try {
+      return localStorage.getItem('moon.stepgrid.airStyle') === 'hands' ? 'hands' : 'drums';
+    } catch {
+      return 'drums';
+    }
+  };
+  let airStyle: 'drums' | 'hands' = readSavedAirStyle();
   const airNotes = new Map<string, HTMLElement[]>();
+  const syncAirStyle = () => {
+    root.dataset.airStyle = airStyle;
+    const isDrums = airStyle === 'drums';
+    const lPad = padEls.get('lhand');
+    const rPad = padEls.get('rhand');
+    if (lPad) {
+      lPad.innerHTML = `${isDrums ? STICK_ICON_SVG('L', '#ff4d8d') : HAND_SVG('L', '#ff4d8d')}<small>${isDrums ? 'L DRUM' : 'L HAND'}</small>`;
+    }
+    if (rPad) {
+      rPad.innerHTML = `${isDrums ? STICK_ICON_SVG('R', '#2ef2c2') : HAND_SVG('R', '#2ef2c2')}<small>${isDrums ? 'R DRUM' : 'R HAND'}</small>`;
+    }
+    styleToggleBtn.textContent = isDrums ? 'Drums ⇄ Hands' : 'Hands ⇄ Drums';
+    styleToggleBtn.setAttribute('aria-pressed', String(isDrums));
+    tipTextEl.textContent = sim
+      ? `Q/E ${isDrums ? 'drums' : 'hands'} · W clap · A/D feet · Space jump`
+      : 'R to re-center';
+    for (const [id, els] of airNotes) {
+      const ev = events.find((e) => e.id === id);
+      if (!ev || ev.pad === 'clap') continue;
+      els[0].textContent = ev.pad === 'lhand' ? (isDrums ? 'L DRUM' : 'L HAND') : (isDrums ? 'R DRUM' : 'R HAND');
+    }
+  };
+  syncAirStyle();
+
+  const floorNotes = new Map<string, HTMLElement>();
   const padFlashUntil: Partial<Record<StepPadId, number>> = {};
   const padMissUntil: Partial<Record<StepPadId, number>> = {};
 
@@ -348,9 +426,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     calCtx.strokeRect(w * 0.22, h * 0.10, w * 0.56, h * 0.84);
     calCtx.setLineDash([]);
 
-    // Air hand & Clap guide rings inside onboarding camera
+    // Air drum/hand & Clap guide rings inside onboarding camera (dimmed during foot steps so eyes lock onto floor!)
     const airActive = state.calStage === 'clap' || state.calibrated;
-    const drawAirRing = (cx: number, cy: number, r: number, color: string, label: string, hot: boolean) => {
+    const dimForFoot = state.calStage === 'tapLeft' || state.calStage === 'tapRight';
+    const isDrums = airStyle === 'drums';
+    const drawAirRing = (cx: number, cy: number, r: number, color: string, label: string, hot: boolean, dim: boolean) => {
+      calCtx.save();
+      calCtx.globalAlpha = dim && !hot ? 0.28 : 1;
       calCtx.fillStyle = hot ? color.replace(')', ', 0.34)').replace('rgb', 'rgba') : 'rgba(12, 9, 24, 0.40)';
       calCtx.strokeStyle = color;
       calCtx.lineWidth = hot ? 5 : airActive ? 3.5 : 2.5;
@@ -363,10 +445,11 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       calCtx.textAlign = 'center';
       calCtx.textBaseline = 'middle';
       calCtx.fillText(label, cx, cy);
+      calCtx.restore();
     };
-    drawAirRing(w * 0.30, h * 0.30, 44, state.lhand.active ? 'rgb(255,77,141)' : '#ff4d8d', 'L HAND', state.lhand.active);
-    drawAirRing(w * 0.70, h * 0.30, 44, state.rhand.active ? 'rgb(46,242,194)' : '#2ef2c2', 'R HAND', state.rhand.active);
-    drawAirRing(w * 0.50, h * 0.21, 52, state.clap || state.calStage === 'clap' ? '#fbbf24' : 'rgba(251,191,36,0.55)', 'CLAP', state.clap);
+    drawAirRing(w * 0.30, h * 0.30, 44, state.lhand.active ? 'rgb(255,77,141)' : '#ff4d8d', isDrums ? 'L DRUM' : 'L HAND', state.lhand.active, dimForFoot);
+    drawAirRing(w * 0.70, h * 0.30, 44, state.rhand.active ? 'rgb(46,242,194)' : '#2ef2c2', isDrums ? 'R DRUM' : 'R HAND', state.rhand.active, dimForFoot);
+    drawAirRing(w * 0.50, h * 0.21, 52, state.clap || state.calStage === 'clap' ? '#fbbf24' : 'rgba(251,191,36,0.55)', 'CLAP', state.clap, dimForFoot);
 
     // Dynamic footprint ovals hugging the player's actual foot height!
     const [lxN, lyN] = state.footAnchorL;
@@ -714,6 +797,12 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   };
 
   const stopBubble = (e: Event) => e.stopPropagation();
+  const onStyleToggle = (e: Event) => {
+    e.stopPropagation();
+    airStyle = airStyle === 'drums' ? 'hands' : 'drums';
+    try { localStorage.setItem('moon.stepgrid.airStyle', airStyle); } catch {}
+    syncAirStyle();
+  };
   const onPadClick = (e: Event) => {
     const id = (e.currentTarget as HTMLElement).dataset.pad as StepPadId | undefined;
     if (id) triggerPad(id, currentSongSec());
@@ -727,6 +816,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   airZoneEl.addEventListener('pointerdown', stopBubble);
   floorRowEl.addEventListener('click', stopBubble);
   floorRowEl.addEventListener('pointerdown', stopBubble);
+  tipEl.addEventListener('click', stopBubble);
+  tipEl.addEventListener('pointerdown', stopBubble);
+  styleToggleBtn.addEventListener('click', onStyleToggle);
+  styleToggleBtn.addEventListener('pointerdown', stopBubble);
   recenterBtn.addEventListener('click', onRecenterClick);
   recenterBtn.addEventListener('pointerdown', stopBubble);
   timerBtns.forEach((b) => b.addEventListener('click', onTimerPick));
@@ -754,7 +847,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const padApproach: Partial<Record<StepPadId, number>> = {};
     let jumpSoon = false;
     const hitYFloor = runwayH * 0.77;
-    const airTargetY = 110 + airH * 0.5;
+    const airStartY = 20;
+    const airTargetY = Math.max(airStartY + 40, airH - airPadH * 0.5);
+    const isDrums = airStyle === 'drums';
 
     for (const ev of events) {
       if (session.resolved.has(ev.id)) continue;
@@ -769,37 +864,24 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         activeAir.add(ev.id);
         let els = airNotes.get(ev.id);
         if (!els) {
+          const d = document.createElement('div');
           if (ev.pad === 'clap') {
-            els = ['l', 'r'].map(() => {
-              const d = document.createElement('div');
-              d.className = 'sg-orb';
-              d.style.setProperty('--c', '#fbbf24');
-              d.innerHTML = ORB_STAR_SVG;
-              airNotesLayer.appendChild(d);
-              return d;
-            });
+            d.className = 'sg-orb clap-bar';
+            d.style.setProperty('--c', '#fbbf24');
+            d.textContent = 'CLAP!';
           } else {
             const info = padSpec(ev.pad);
-            const d = document.createElement('div');
             d.className = 'sg-orb';
             d.style.setProperty('--c', info.color);
-            d.innerHTML = ORB_STAR_SVG;
-            airNotesLayer.appendChild(d);
-            els = [d];
+            d.textContent = ev.pad === 'lhand' ? (isDrums ? 'L DRUM' : 'L HAND') : (isDrums ? 'R DRUM' : 'R HAND');
           }
+          airNotesLayer.appendChild(d);
+          els = [d];
           airNotes.set(ev.id, els);
         }
-        if (ev.pad === 'clap') {
-          const halfSpan = Math.max(120, airW * 0.36);
-          const offset = (1 - progress) * halfSpan;
-          const cx = airW * 0.5;
-          els[0].style.transform = `translate3d(${(cx - offset).toFixed(1)}px, ${airTargetY.toFixed(1)}px, 0) translate(-50%, -50%)`;
-          els[1].style.transform = `translate3d(${(cx + offset).toFixed(1)}px, ${airTargetY.toFixed(1)}px, 0) translate(-50%, -50%)`;
-        } else {
-          const x = ev.pad === 'lhand' ? 79 : airW - 79;
-          const y = progress * airTargetY;
-          els[0].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-        }
+        const x = airColX[ev.pad === 'clap' ? 'clap' : ev.pad === 'lhand' ? 'lhand' : 'rhand'];
+        const y = airStartY + progress * (airTargetY - airStartY);
+        els[0].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
       } else {
         activeFloor.add(ev.id);
         if (ev.pad === 'jump' && timeUntil < 0.9) jumpSoon = true;
@@ -874,10 +956,28 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       cdEl.textContent = '';
       bootL.style.opacity = '0';
       bootR.style.opacity = '0';
+      stickL.classList.remove('strike');
+      stickR.classList.remove('strike');
       padEls.forEach((el) => {
         el.classList.remove('active', 'hit-flash', 'miss-flash');
         el.style.setProperty('--intent', '0');
       });
+
+      const bigStepMap: Record<string, [string, string, string]> = {
+        home: ['HOLD STILL', 'STAND IN THE BOX', '#2ef2c2'],
+        tapLeft: ['STEP 1 OF 3', '← TAP LEFT FOOT', '#ff4d8d'],
+        tapRight: ['STEP 2 OF 3', 'TAP RIGHT FOOT →', '#2ef2c2'],
+        clap: ['STEP 3 OF 3', 'GIVE A HIGH CLAP!', '#fbbf24'],
+      };
+      const stepBanner = !floor.calibrated ? bigStepMap[floor.calStage] : undefined;
+      if (stepBanner) {
+        bigStepEl.hidden = false;
+        bigStepSmallEl.textContent = stepBanner[0];
+        bigStepStrongEl.textContent = stepBanner[1];
+        bigStepEl.style.setProperty('--sc', stepBanner[2]);
+      } else {
+        bigStepEl.hidden = true;
+      }
 
       const stageIdx = floor.calStage === 'tapLeft' ? 1 : floor.calStage === 'tapRight' ? 2 : floor.calStage === 'clap' ? 3 : floor.calibrated ? 4 : 0;
       chipLeft.className = `sg-schip${stageIdx > 1 ? ' done' : stageIdx === 1 ? ' now' : ''}`;
@@ -993,6 +1093,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         id === 'right' ? Math.max(0, floor.right.dx) : 0;
       el.style.setProperty('--intent', intent.toFixed(2));
     });
+    stickL.classList.toggle('strike', floor.activePads.includes('lhand') || (padFlashUntil.lhand ?? -1) > elapsed);
+    stickR.classList.toggle('strike', floor.activePads.includes('rhand') || (padFlashUntil.rhand ?? -1) > elapsed);
 
     if (elapsed >= 0) {
       const misses = session.sweepMisses(nowSec);
@@ -1015,6 +1117,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       onboarding,
       calDoneReady,
       startSec,
+      airStyle,
       poseHz: Math.round(poseHz),
       frameAgeMs: Math.round(lastFrameAgeMs),
       lockCountdown: calDoneReady ? Math.max(0, startSec - lockedHoldSec) : startSec,
@@ -1053,6 +1156,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     airZoneEl.removeEventListener('pointerdown', stopBubble);
     floorRowEl.removeEventListener('click', stopBubble);
     floorRowEl.removeEventListener('pointerdown', stopBubble);
+    tipEl.removeEventListener('click', stopBubble);
+    tipEl.removeEventListener('pointerdown', stopBubble);
+    styleToggleBtn.removeEventListener('click', onStyleToggle);
+    styleToggleBtn.removeEventListener('pointerdown', stopBubble);
     recenterBtn.removeEventListener('click', onRecenterClick);
     recenterBtn.removeEventListener('pointerdown', stopBubble);
     timerBtns.forEach((b) => b.removeEventListener('click', onTimerPick));

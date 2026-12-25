@@ -110,36 +110,36 @@
   background-position: 0 var(--scroll-px, 0px);
 }
 
-/* Zero-blur Phase 3 HUD */
+/* Zero-blur compact top HUD (leaves generous unobstructed runway for Drumsticks & Clap!) */
 .sg-hud {
   position: absolute;
-  top: 20px;
-  left: 30px;
-  right: 30px;
+  top: 12px;
+  left: 24px;
+  right: 24px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
-  gap: 16px;
-  z-index: 20;
+  gap: 12px;
+  z-index: 24;
 }
 
 .sg-card {
-  background: rgba(12, 9, 24, 0.92);
+  background: rgba(12, 9, 24, 0.94);
   border: 1.5px solid rgba(255, 255, 255, 0.18);
-  border-radius: 16px;
-  padding: 10px 16px;
+  border-radius: 14px;
+  padding: 6px 14px;
 }
 
 .sg-left {
   justify-self: start;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
 }
 
 .sg-eyebrow {
   display: block;
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -148,7 +148,7 @@
 
 .sg-score {
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(32px, 3.2vw, 46px);
+  font-size: clamp(26px, 2.5vw, 36px);
   font-weight: 900;
   line-height: 0.95;
   color: #fff;
@@ -156,12 +156,12 @@
 }
 
 .sg-mult {
-  padding: 7px 12px;
-  border-radius: 12px;
+  padding: 5px 10px;
+  border-radius: 10px;
   background: #deff75;
   color: #101211;
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 900;
   line-height: 1;
 }
@@ -169,27 +169,27 @@
 .sg-center {
   justify-self: center;
   text-align: center;
-  padding: 9px 22px 11px;
+  padding: 6px 18px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 5px;
+  gap: 12px;
 }
 
 .sg-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .sg-dots {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .sg-dots i {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.22);
   display: block;
@@ -206,17 +206,17 @@
 }
 
 .sg-bpm {
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.26);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .sg-cue {
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(22px, 2.1vw, 30px);
+  font-size: clamp(20px, 1.9vw, 26px);
   font-weight: 900;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -225,33 +225,31 @@
 }
 
 .sg-sub {
-  font-size: 12px;
-  font-weight: 600;
-  color: #d8d2f4;
+  display: none;
 }
 
 .sg-right {
   justify-self: end;
-  min-width: 248px;
+  min-width: 230px;
 }
 
 .sg-groove-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 4px;
 }
 
 .sg-groove-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.12em;
   color: #deff75;
 }
 
 .sg-groove-track {
-  height: 12px;
+  height: 9px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
@@ -271,7 +269,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 5px;
 }
 
 .sg-time {
@@ -333,51 +331,73 @@
   background: rgba(46, 242, 194, 0.28);
 }
 
-/* ==================== AIR ZONE (L HAND · CLAP · R HAND) ==================== */
+/* ==================== AIR ZONE: Dedicated Unobstructed Lanes (L STICK · CLAP · R STICK) ==================== */
 .sg-air-zone {
   position: absolute;
   left: 50%;
-  top: 15.5%;
+  top: 76px;
   transform: translateX(-50%);
-  width: min(1140px, 86vw);
-  height: 224px;
+  width: min(820px, 86vw);
+  height: calc(42.5% - 82px);
   z-index: 16;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   pointer-events: none;
 }
 
-.sg-clap-rail {
+/* 3 crystal-clear vertical highway lanes feeding directly into L DRUM · CLAP · R DRUM! */
+.sg-air-lanes {
   position: absolute;
-  left: 168px;
-  right: 168px;
-  top: 50%;
-  height: 3px;
-  transform: translateY(-50%);
-  border-top: 2.5px dashed rgba(251, 191, 36, 0.28);
+  inset: 0 0 64px 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
   pointer-events: none;
+}
+
+.sg-air-lanes > div {
+  position: relative;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(180deg, rgba(12, 9, 24, 0.18) 0%, color-mix(in srgb, var(--lc) 16%, rgba(12, 9, 24, 0.65)) 100%);
+  border-left: 2px solid color-mix(in srgb, var(--lc) 42%, transparent);
+  border-right: 2px solid color-mix(in srgb, var(--lc) 42%, transparent);
+}
+
+.sg-air-lanes > div.off {
+  opacity: 0.25;
 }
 
 .sg-air-notes {
   position: absolute;
-  inset: -110px 0 0 0;
+  inset: 0;
   pointer-events: none;
   contain: layout style;
+  z-index: 19;
+}
+
+.sg-air-targets {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  align-items: center;
+  justify-items: center;
   z-index: 18;
 }
 
 .sg-air-pad {
   position: relative;
   appearance: none;
-  width: clamp(118px, 11vw, 158px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: rgba(14, 10, 28, 0.88);
-  border: 4px solid var(--c, #deff75);
+  width: 100%;
+  max-width: 240px;
+  height: 112px;
+  border-radius: 20px;
+  background: rgba(14, 10, 28, 0.92);
+  border: 3.5px solid var(--c, #deff75);
   box-shadow:
-    0 0 28px color-mix(in srgb, var(--c, #deff75) 42%, transparent),
-    inset 0 0 26px color-mix(in srgb, var(--c, #deff75) 16%, transparent);
+    0 0 26px color-mix(in srgb, var(--c, #deff75) 42%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--c, #deff75) 16%, transparent);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -389,9 +409,8 @@
 }
 
 .sg-air-pad.clap {
-  width: clamp(134px, 12.6vw, 180px);
   --c: #fbbf24;
-  background: rgba(24, 16, 8, 0.88);
+  background: rgba(26, 18, 8, 0.96);
 }
 
 .sg-air-pad.dim {
@@ -403,12 +422,12 @@
 .sg-air-pad::after {
   content: "";
   position: absolute;
-  inset: -6px;
-  border-radius: 50%;
+  inset: -5px;
+  border-radius: 23px;
   border: 3.5px solid var(--c, #deff75);
-  opacity: calc(var(--approach, 0) * 0.92);
-  transform: scale(calc(1.24 - var(--approach, 0) * 0.24));
-  box-shadow: 0 0 26px var(--c, #deff75);
+  opacity: calc(var(--approach, 0) * 0.94);
+  transform: scale(calc(1.18 - var(--approach, 0) * 0.18));
+  box-shadow: 0 0 24px var(--c, #deff75);
   pointer-events: none;
 }
 
@@ -416,7 +435,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: 16px;
   background: color-mix(in srgb, var(--c, #deff75) 28%, transparent);
   opacity: calc(var(--intent, 0) * 0.88);
   pointer-events: none;
@@ -426,19 +445,25 @@
 .sg-air-pad.hit-flash,
 .sg-air-pad:active {
   background: color-mix(in srgb, var(--c) 42%, #101211);
-  box-shadow: 0 0 58px var(--c), 0 0 18px #fff, inset 0 0 34px var(--c);
+  box-shadow: 0 0 54px var(--c), 0 0 18px #fff, inset 0 0 32px var(--c);
   transform: scale(0.95);
 }
 
 .sg-air-pad.miss-flash {
   border-color: #ff4d6d !important;
   background: rgba(255, 77, 109, 0.30) !important;
-  box-shadow: 0 0 42px rgba(255, 77, 109, 0.78) !important;
+  box-shadow: 0 0 40px rgba(255, 77, 109, 0.78) !important;
 }
 
 .sg-air-pad svg {
-  width: 54%;
-  height: 54%;
+  width: 68px;
+  height: 68px;
+  transition: transform 90ms ease;
+}
+
+.sg-air-pad.active svg,
+.sg-air-pad.hit-flash svg {
+  transform: rotate(-16deg) scale(1.14);
 }
 
 .sg-air-pad small {
@@ -449,27 +474,69 @@
   text-transform: uppercase;
 }
 
-/* Falling hand orbs & inward-colliding gold clap orbs (GPU translate3d only!) */
+/* Crisp unobstructed falling air drum orbs & wide CLAP bars (GPU translate3d only!) */
 .sg-orb {
   position: absolute;
   left: 0;
   top: 0;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 3px solid #fff;
-  background: radial-gradient(circle at 35% 30%, #fff, var(--c) 52%, color-mix(in srgb, var(--c) 65%, #000) 100%);
+  width: 78%;
+  max-width: 196px;
+  height: 36px;
+  border-radius: 999px;
+  border: 2.5px solid #fff;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 82%, #000), var(--c), color-mix(in srgb, var(--c) 82%, #000));
   box-shadow: 0 0 26px var(--c), 0 0 10px #fff;
-  display: grid;
-  place-content: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #0b031d;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
   will-change: transform;
   transform: translate3d(0, 0, 0) translate(-50%, -50%);
 }
 
-.sg-orb svg {
-  width: 26px;
-  height: 26px;
+.sg-orb.clap-orb {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #fbbf24 55%, #d97706 100%);
+  box-shadow: 0 0 26px #fbbf24, 0 0 10px #fff;
 }
+
+.sg-orb.clap-bar {
+  background: linear-gradient(90deg, #f59e0b, #fff099 50%, #f59e0b);
+  --c: #fbbf24;
+  box-shadow: 0 0 32px #fbbf24, 0 0 12px #fff;
+}
+
+.sg-orb svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Live big neon drumsticks flanking the bottom-left/right of the Air Zone */
+.sg-stick {
+  position: absolute;
+  bottom: 34px;
+  width: 118px;
+  height: 118px;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+  transform-origin: 20% 90%;
+  transition: transform 95ms ease-out, opacity 120ms ease;
+  filter: drop-shadow(0 0 14px var(--sc));
+}
+
+.sg-stick.left { left: -66px; --sc: #ff4d8d; transform: rotate(-28deg); }
+.sg-stick.right { right: -66px; --sc: #2ef2c2; transform-origin: 80% 90%; transform: rotate(28deg); }
+.sg-stick.strike.left { transform: rotate(10deg) scale(1.12); }
+.sg-stick.strike.right { transform: rotate(-10deg) scale(1.12); }
+.sg-root[data-air-style='drums'] .sg-stick { opacity: 0.94; }
 
 /* ==================== FLOOR ZONE (L FOOT · HOME · R FOOT + JUMP WAVE) ==================== */
 .sg-runway-wrap {
@@ -738,16 +805,78 @@
 
 .sg-tip {
   position: absolute;
-  left: 30px;
-  top: 104px;
-  z-index: 22;
-  padding: 5px 12px;
+  left: 24px;
+  top: 96px;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(12, 9, 24, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 9, 24, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   font-size: 11px;
   font-weight: 700;
   color: #cfc8ee;
+  pointer-events: auto;
+}
+
+.sg-style-toggle {
+  appearance: none;
+  border: 1px solid rgba(46, 242, 194, 0.55);
+  background: rgba(46, 242, 194, 0.16);
+  color: #8fffdf;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sg-style-toggle:hover {
+  background: rgba(46, 242, 194, 0.30);
+}
+
+/* HUGE center-of-camera next-step banner during 3-tap calibration (impossible to miss!) */
+.sg-big-step {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 26;
+  max-width: 82%;
+  padding: 14px 28px;
+  border-radius: 20px;
+  background: rgba(10, 7, 22, 0.88);
+  border: 3px solid var(--sc, #fbbf24);
+  box-shadow: 0 12px 44px rgba(0, 0, 0, 0.82), 0 0 36px color-mix(in srgb, var(--sc, #fbbf24) 48%, transparent);
+  text-align: center;
+  pointer-events: none;
+}
+
+.sg-big-step[hidden] { display: none; }
+
+.sg-big-step small {
+  display: block;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sc, #fbbf24);
+  margin-bottom: 3px;
+}
+
+.sg-big-step strong {
+  display: block;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: clamp(32px, 4.2vw, 54px);
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .sg-countdown {
@@ -1017,24 +1146,24 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
 }
 
 @media (max-width: 900px) {
-  .sg-hud { top: 14px; left: 16px; right: 16px; gap: 10px; }
+  .sg-hud { top: 10px; left: 12px; right: 12px; gap: 8px; }
   .sg-right { min-width: 150px; }
   .sg-tip { display: none; }
-  .sg-clap-rail { left: 130px; right: 130px; }
+  .sg-stick { display: none; }
 }
 
 @media (max-width: 520px) {
-  .sg-hud { top: 10px; left: 10px; right: 10px; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .sg-center { grid-column: 1 / -1; order: 3; padding: 6px 12px; }
+  .sg-hud { top: 8px; left: 8px; right: 8px; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sg-center { grid-column: 1 / -1; order: 3; padding: 4px 10px; }
   .sg-right { min-width: 0; }
-  .sg-score { font-size: 26px; }
-  .sg-mult { font-size: 18px; padding: 4px 8px; }
-  .sg-sub { display: none; }
-  .sg-air-zone { top: 24%; height: 120px; width: 94vw; }
-  .sg-air-pad { width: 84px; }
-  .sg-air-pad.clap { width: 96px; }
+  .sg-score { font-size: 24px; }
+  .sg-mult { font-size: 16px; padding: 3px 7px; }
+  .sg-air-zone { top: 96px; height: calc(43% - 100px); width: 94vw; }
+  .sg-air-pad { height: 74px; }
+  .sg-air-pad svg { width: 40px; height: 40px; }
   .sg-air-pad small { font-size: 9px; }
-  .sg-clap-rail { left: 88px; right: 88px; }
+  .sg-air-lanes { gap: 8px; }
+  .sg-air-targets { gap: 8px; }
   .sg-runway-wrap { top: 44%; bottom: 6%; perspective: 540px; }
   .sg-runway { width: 96vw; transform: rotateX(18deg); }
   .sg-floor-row { gap: 8px; height: 34%; }
