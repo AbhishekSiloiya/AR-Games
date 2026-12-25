@@ -1,5 +1,5 @@
-/* STEP GRID — Option A: 3x3 Neon Floor Matrix (6 Lit Pads + HOME Center)
-   Follows Phase 3 HUD rules: zero backdrop-filter blur, >= 4.5:1 contrast, pointer-events: none on overlay wrappers. */
+/* STEP GRID V2 — Option 2: Air Hands + Center Clap + Floor L/R Feet + Full-Width Jump Wave
+   Zero backdrop-filter blur, >= 4.5:1 contrast, GPU-only translate3d() motion, zero overlapping lanes. */
 
 .sg-root {
   position: fixed;
@@ -10,29 +10,28 @@
   font-family: "Space Grotesk", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
   color: #f6f7fb;
   background:
-    radial-gradient(circle at 50% 34%, rgba(255, 77, 141, 0.28), rgba(110, 36, 190, 0.16) 36%, transparent 66%),
+    radial-gradient(circle at 50% 34%, rgba(255, 77, 141, 0.28), rgba(110, 36, 190, 0.16) 38%, transparent 66%),
     linear-gradient(180deg, #090219 0%, #190734 32%, #2e0a45 43%, #0c0918 44%, #07050f 100%);
 }
 
-/* Sky, pulsing sunset sun & wireframe mountains */
 .sg-stars {
   position: absolute;
   inset: 0 0 54% 0;
-  opacity: 0.78;
+  opacity: 0.8;
   background-image:
-    radial-gradient(2px 2px at 10% 14%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 22% 31%, #2ef2c2, transparent),
-    radial-gradient(2px 2px at 34% 18%, #ff99cc, transparent),
+    radial-gradient(2px 2px at 8% 14%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 22% 28%, #2ef2c2, transparent),
+    radial-gradient(2px 2px at 34% 16%, #ff99cc, transparent),
     radial-gradient(1.5px 1.5px at 66% 12%, #fbbf24, transparent),
     radial-gradient(2px 2px at 78% 24%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 88% 36%, #deff75, transparent),
-    radial-gradient(1.5px 1.5px at 49% 10%, #fff, transparent);
+    radial-gradient(1.5px 1.5px at 89% 33%, #deff75, transparent),
+    radial-gradient(1.5px 1.5px at 51% 9%, #fff, transparent);
 }
 
 .sg-pulse-rings {
   position: absolute;
   left: 50%;
-  top: 26%;
+  top: 32%;
   width: min(40vw, 540px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%) scale(calc(1 + var(--beat, 0) * 0.055));
@@ -47,15 +46,20 @@
 }
 
 .sg-pulse-rings i:nth-child(2) {
-  inset: -14%;
+  inset: -15%;
   border-color: rgba(255, 77, 141, 0.14);
+}
+
+.sg-root.jump-live .sg-pulse-rings i {
+  border-color: rgba(251, 191, 36, 0.48);
+  box-shadow: 0 0 36px rgba(251, 191, 36, 0.26) inset;
 }
 
 .sg-sun {
   position: absolute;
   left: 50%;
-  top: 11%;
-  width: clamp(150px, 18vw, 260px);
+  top: 18%;
+  width: clamp(150px, 16vw, 230px);
   aspect-ratio: 1;
   transform: translateX(-50%) scale(calc(1 + var(--beat, 0) * 0.035));
   border-radius: 50%;
@@ -69,7 +73,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 24.5%;
+  top: 31%;
   height: 12%;
   width: 100%;
 }
@@ -78,7 +82,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 36%;
+  top: 42.5%;
   height: 3px;
   background: linear-gradient(90deg, transparent, #ff4d8d 18%, #deff75 50%, #2ef2c2 82%, transparent);
   box-shadow: 0 0 22px #ff4d8d;
@@ -88,7 +92,7 @@
   position: absolute;
   left: -20%;
   right: -20%;
-  top: 36.2%;
+  top: 42.8%;
   bottom: -14%;
   perspective: 640px;
   overflow: hidden;
@@ -109,9 +113,9 @@
 /* Zero-blur Phase 3 HUD */
 .sg-hud {
   position: absolute;
-  top: 22px;
-  left: 32px;
-  right: 32px;
+  top: 20px;
+  left: 30px;
+  right: 30px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
@@ -144,7 +148,7 @@
 
 .sg-score {
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(32px, 3.2vw, 48px);
+  font-size: clamp(32px, 3.2vw, 46px);
   font-weight: 900;
   line-height: 0.95;
   color: #fff;
@@ -208,12 +212,11 @@
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #f6f7fb;
 }
 
 .sg-cue {
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(22px, 2.2vw, 32px);
+  font-size: clamp(22px, 2.1vw, 30px);
   font-weight: 900;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -278,328 +281,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Perspective Runway + BIG Option A 3x3 Floor Matrix */
-.sg-runway-wrap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 35.5%;
-  bottom: 5.5%;
-  display: flex;
-  justify-content: center;
-  perspective: 760px;
-  z-index: 10;
-}
-
-.sg-runway {
-  position: relative;
-  width: min(780px, 84vw);
-  height: 100%;
-  transform-origin: 50% 0%;
-  transform: rotateX(20deg);
-  background: linear-gradient(180deg, rgba(12, 10, 24, 0.72) 0%, rgba(12, 10, 24, 0.96) 86%);
-  border-left: 3px solid rgba(255, 77, 141, 0.65);
-  border-right: 3px solid rgba(46, 242, 194, 0.65);
-  border-bottom: 3px solid rgba(255, 255, 255, 0.24);
-  border-radius: 0 0 22px 22px;
-  box-shadow: 0 0 70px rgba(0, 0, 0, 0.65) inset;
-  contain: layout style;
-  overflow: visible;
-}
-
-.sg-lanes {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  pointer-events: none;
-}
-
-.sg-lanes > div {
-  flex: 1;
-  border-right: 1.5px solid rgba(255, 255, 255, 0.1);
-}
-
-.sg-lanes > div:last-child {
-  border-right: 0;
-}
-
-.sg-notes-layer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  pointer-events: none;
-  contain: layout style;
-  z-index: 5;
-}
-
-.sg-note {
-  position: absolute;
-  top: 0;
-  height: 28px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  color: #0b031d;
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  background: var(--c, #deff75);
-  box-shadow: 0 0 18px var(--c, #deff75), 0 4px 0 rgba(0, 0, 0, 0.42);
-  will-change: transform;
-  transform: translate3d(0, 0, 0) translateY(-50%);
-}
-
-.sg-note.lane-0 { left: 3%; width: 27.3%; }
-.sg-note.lane-1 { left: 36.3%; width: 27.3%; }
-.sg-note.lane-2 { left: 69.6%; width: 27.3%; }
-.sg-note.jump { left: 6%; width: 88%; color: #0b031d; background: linear-gradient(90deg, #fbbf24, #ffe066, #fbbf24); }
-
-/* 3x3 Neon Dance Mat — BIG chunky sofa-readable boxes (6 Active Pads + Center HOME / JUMP) */
-.sg-matrix {
-  position: absolute;
-  left: 50%;
-  bottom: 2.8%;
-  transform: translateX(-50%);
-  width: 96%;
-  height: 55%;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  gap: 12px;
-  pointer-events: auto;
-}
-
-.sg-pad {
-  position: relative;
-  appearance: none;
-  border-radius: 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  background: rgba(16, 13, 30, 0.88);
-  border: 3px solid var(--c, rgba(255, 255, 255, 0.16));
-  color: #f6f7fb;
-  cursor: pointer;
-  pointer-events: auto;
-  box-shadow: 0 0 20px color-mix(in srgb, var(--c, transparent) 38%, transparent), inset 0 0 18px color-mix(in srgb, var(--c, transparent) 14%, transparent);
-  transition: transform 90ms ease, background 90ms ease, box-shadow 90ms ease, opacity 160ms ease;
-}
-
-.sg-pad.dim {
-  opacity: 0.16;
-  border-style: dashed;
-  box-shadow: none;
-}
-
-.sg-pad.dim b,
-.sg-pad.dim small {
-  opacity: 0;
-}
-
-.sg-pad.off {
-  background: rgba(16, 13, 30, 0.34);
-  border: 2px dashed rgba(255, 255, 255, 0.12);
-  box-shadow: none;
-  pointer-events: none;
-}
-
-.sg-pad.home {
-  --c: #deff75;
-  background: rgba(20, 17, 36, 0.92);
-  border: 2.5px solid rgba(255, 255, 255, 0.32);
-  box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.08);
-  gap: 3px;
-}
-
-.sg-pad.home.jump-cue {
-  --c: #fbbf24;
-  border-color: #fbbf24;
-  box-shadow: 0 0 30px rgba(251, 191, 36, 0.72), inset 0 0 20px rgba(251, 191, 36, 0.25);
-}
-
-.sg-pad.active,
-.sg-pad:active {
-  background: color-mix(in srgb, var(--c) 34%, #101211);
-  border-width: 4px;
-  box-shadow: 0 0 38px var(--c), inset 0 0 28px var(--c);
-  transform: scale(0.97);
-}
-
-/* Live directional foot-intent charge glow BEFORE snapping onto the pad */
-.sg-pad::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--c, #deff75) 26%, transparent);
-  opacity: calc(var(--intent, 0) * 0.85);
-  pointer-events: none;
-}
-
-/* Approaching note glow ring directly on the destination pad so timing feels effortless */
-.sg-pad::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 16px;
-  border: 3px solid var(--c, #deff75);
-  opacity: calc(var(--approach, 0) * 0.92);
-  transform: scale(calc(1.16 - var(--approach, 0) * 0.16));
-  pointer-events: none;
-  box-shadow: 0 0 22px var(--c, #deff75);
-}
-
-.sg-pad.hit-flash {
-  background: color-mix(in srgb, var(--c) 46%, #101211);
-  box-shadow: 0 0 46px var(--c), inset 0 0 32px var(--c);
-}
-
-.sg-pad b {
-  font-size: clamp(28px, 3.2vw, 44px);
-  line-height: 1;
-  color: var(--c);
-  font-weight: 900;
-}
-
-.sg-pad small {
-  font-size: clamp(11px, 1vw, 13px);
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  color: #f6f7fb;
-  text-transform: uppercase;
-}
-
-.sg-feet-pair {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-bottom: 1px;
-}
-
-.sg-feet-pair svg {
-  width: 15px;
-  height: 22px;
-}
-
-/* Two crisp independent Left (pink) & Right (mint) retro boots/sneakers on the 3x3 mat.
-   Positioned purely with GPU translate3d() so 3D perspective frames stay locked at 60fps! */
-.sg-boot {
-  position: absolute;
-  width: 50px;
-  height: 68px;
-  left: 0;
-  top: 0;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 110ms ease;
-  filter: drop-shadow(0 0 12px var(--bc));
-}
-
-.sg-boot.burst {
-  filter: drop-shadow(0 0 22px var(--bc)) drop-shadow(0 0 8px #fff);
-}
-
-.sg-boot.left {
-  --bc: #ff4d8d;
-}
-
-.sg-boot.right {
-  --bc: #2ef2c2;
-}
-
-.sg-boot svg {
-  width: 48px;
-  height: 66px;
-}
-
-.sg-recenter {
-  appearance: none;
-  pointer-events: auto;
-  cursor: pointer;
-  margin-left: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(46, 242, 194, 0.55);
-  background: rgba(46, 242, 194, 0.14);
-  color: #2ef2c2;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-}
-
-.sg-recenter:hover {
-  background: rgba(46, 242, 194, 0.28);
-}
-
-/* Judgement popup centered cleanly over the golden sun, well above incoming notes */
-.sg-pop {
-  position: absolute;
-  left: 50%;
-  top: 22.5%;
-  transform: translateX(-50%);
-  z-index: 24;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(34px, 4vw, 56px);
-  font-weight: 900;
-  line-height: 0.96;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--pc, #deff75);
-  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.92), 0 0 24px var(--pc, #deff75);
-  opacity: 0;
-  transition: opacity 90ms ease-out;
-  pointer-events: none;
-}
-
-.sg-pop-sub {
-  margin-top: 2px;
-  font-size: 15px;
-  letter-spacing: 0.14em;
-  color: #fff;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
-}
-
-.sg-pop-sub[hidden] {
-  display: none;
-}
-
-.sg-pop.show {
-  opacity: 1;
-}
-
-/* Status chip inside top-right card & subtle tip tucked under top-left score (leaves bottom 100% clear of recovery banner & camera!) */
-.sg-tip {
-  position: absolute;
-  left: 32px;
-  top: 108px;
-  z-index: 22;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(12, 9, 24, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  font-size: 11px;
-  font-weight: 700;
-  color: #cfc8ee;
-  letter-spacing: 0.02em;
-}
-
 .sg-floor-badge {
-  position: static;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(12, 9, 24, 0.9);
@@ -633,10 +315,445 @@
   box-shadow: 0 0 8px #fbbf24;
 }
 
+.sg-recenter {
+  appearance: none;
+  pointer-events: auto;
+  cursor: pointer;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 242, 194, 0.55);
+  background: rgba(46, 242, 194, 0.14);
+  color: #2ef2c2;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.sg-recenter:hover {
+  background: rgba(46, 242, 194, 0.28);
+}
+
+/* ==================== AIR ZONE (L HAND · CLAP · R HAND) ==================== */
+.sg-air-zone {
+  position: absolute;
+  left: 50%;
+  top: 15.5%;
+  transform: translateX(-50%);
+  width: min(1140px, 86vw);
+  height: 224px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.sg-clap-rail {
+  position: absolute;
+  left: 168px;
+  right: 168px;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  border-top: 2.5px dashed rgba(251, 191, 36, 0.28);
+  pointer-events: none;
+}
+
+.sg-air-notes {
+  position: absolute;
+  inset: -110px 0 0 0;
+  pointer-events: none;
+  contain: layout style;
+  z-index: 18;
+}
+
+.sg-air-pad {
+  position: relative;
+  appearance: none;
+  width: clamp(118px, 11vw, 158px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(14, 10, 28, 0.88);
+  border: 4px solid var(--c, #deff75);
+  box-shadow:
+    0 0 28px color-mix(in srgb, var(--c, #deff75) 42%, transparent),
+    inset 0 0 26px color-mix(in srgb, var(--c, #deff75) 16%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 90ms ease, background 90ms ease, box-shadow 90ms ease, opacity 160ms ease;
+}
+
+.sg-air-pad.clap {
+  width: clamp(134px, 12.6vw, 180px);
+  --c: #fbbf24;
+  background: rgba(24, 16, 8, 0.88);
+}
+
+.sg-air-pad.dim {
+  opacity: 0.28;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.sg-air-pad::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 3.5px solid var(--c, #deff75);
+  opacity: calc(var(--approach, 0) * 0.92);
+  transform: scale(calc(1.24 - var(--approach, 0) * 0.24));
+  box-shadow: 0 0 26px var(--c, #deff75);
+  pointer-events: none;
+}
+
+.sg-air-pad::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c, #deff75) 28%, transparent);
+  opacity: calc(var(--intent, 0) * 0.88);
+  pointer-events: none;
+}
+
+.sg-air-pad.active,
+.sg-air-pad.hit-flash,
+.sg-air-pad:active {
+  background: color-mix(in srgb, var(--c) 42%, #101211);
+  box-shadow: 0 0 58px var(--c), 0 0 18px #fff, inset 0 0 34px var(--c);
+  transform: scale(0.95);
+}
+
+.sg-air-pad.miss-flash {
+  border-color: #ff4d6d !important;
+  background: rgba(255, 77, 109, 0.30) !important;
+  box-shadow: 0 0 42px rgba(255, 77, 109, 0.78) !important;
+}
+
+.sg-air-pad svg {
+  width: 54%;
+  height: 54%;
+}
+
+.sg-air-pad small {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--c);
+  text-transform: uppercase;
+}
+
+/* Falling hand orbs & inward-colliding gold clap orbs (GPU translate3d only!) */
+.sg-orb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--c) 52%, color-mix(in srgb, var(--c) 65%, #000) 100%);
+  box-shadow: 0 0 26px var(--c), 0 0 10px #fff;
+  display: grid;
+  place-content: center;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) translate(-50%, -50%);
+}
+
+.sg-orb svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* ==================== FLOOR ZONE (L FOOT · HOME · R FOOT + JUMP WAVE) ==================== */
+.sg-runway-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42.5%;
+  bottom: 4.5%;
+  display: flex;
+  justify-content: center;
+  perspective: 760px;
+  z-index: 12;
+}
+
+.sg-runway {
+  position: relative;
+  width: min(820px, 86vw);
+  height: 100%;
+  transform-origin: 50% 0%;
+  transform: rotateX(22deg);
+  background: linear-gradient(180deg, rgba(12, 10, 24, 0.70) 0%, rgba(12, 10, 24, 0.97) 88%);
+  border-left: 3px solid rgba(255, 77, 141, 0.68);
+  border-right: 3px solid rgba(46, 242, 194, 0.68);
+  border-bottom: 3px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0 0 24px 24px;
+  contain: layout style;
+  overflow: visible;
+}
+
+.sg-root.jump-live .sg-runway {
+  border-color: rgba(251, 191, 36, 0.88);
+  box-shadow: 0 0 70px rgba(251, 191, 36, 0.24) inset;
+}
+
+.sg-lanes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.sg-lanes > div {
+  flex: 1;
+  border-right: 1.5px solid rgba(255, 255, 255, 0.10);
+}
+
+.sg-lanes > div:last-child {
+  border-right: 0;
+}
+
+.sg-notes-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  contain: layout style;
+  z-index: 5;
+}
+
+.sg-note {
+  position: absolute;
+  top: 0;
+  height: 34px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #0b031d;
+  border: 2.5px solid rgba(255, 255, 255, 0.88);
+  background: var(--c);
+  box-shadow: 0 0 22px var(--c), 0 5px 0 rgba(0, 0, 0, 0.45);
+  will-change: transform;
+  transform: translate3d(0, 0, 0) translateY(-50%);
+}
+
+.sg-note.lane-0 { left: 3%; width: 27.3%; }
+.sg-note.lane-2 { left: 69.6%; width: 27.3%; }
+.sg-note.jump {
+  left: 2.5%;
+  width: 95%;
+  height: 44px;
+  font-size: 26px;
+  letter-spacing: 0.10em;
+  --c: #fbbf24;
+  background: linear-gradient(90deg, #fbbf24, #fff099 50%, #fbbf24);
+  box-shadow: 0 0 42px #fbbf24, 0 0 14px #fff;
+}
+
+.sg-floor-row {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  width: 96%;
+  height: 37%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  pointer-events: auto;
+}
+
+.sg-pad {
+  position: relative;
+  appearance: none;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(16, 13, 30, 0.90);
+  border: 3.5px solid var(--c, rgba(255, 255, 255, 0.25));
+  color: #f6f7fb;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--c, transparent) 38%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--c, transparent) 14%, transparent);
+  transition: transform 90ms ease, background 90ms ease, box-shadow 90ms ease;
+}
+
+.sg-pad.home {
+  --c: rgba(255, 255, 255, 0.32);
+  border-width: 2.5px;
+}
+
+.sg-pad.home.jump-cue {
+  --c: #fbbf24;
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.20);
+  box-shadow: 0 0 48px rgba(251, 191, 36, 0.85), inset 0 0 28px rgba(251, 191, 36, 0.32);
+}
+
+.sg-jump-chevrons {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffe45e;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 12px;
+  text-shadow: 0 0 16px #fbbf24;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sg-pad.home.jump-cue .sg-jump-chevrons {
+  opacity: 1;
+}
+
+.sg-pad::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 20px;
+  border: 3px solid var(--c, #deff75);
+  opacity: calc(var(--approach, 0) * 0.92);
+  transform: scale(calc(1.16 - var(--approach, 0) * 0.16));
+  box-shadow: 0 0 24px var(--c, #deff75);
+  pointer-events: none;
+}
+
+.sg-pad::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c, #deff75) 26%, transparent);
+  opacity: calc(var(--intent, 0) * 0.85);
+  pointer-events: none;
+}
+
+.sg-pad.active,
+.sg-pad.hit-flash,
+.sg-pad:active {
+  background: color-mix(in srgb, var(--c) 38%, #101211);
+  border-width: 4.5px;
+  box-shadow: 0 0 46px var(--c), inset 0 0 30px var(--c);
+  transform: scale(0.97);
+}
+
+.sg-pad.miss-flash {
+  border-color: #ff4d6d !important;
+  background: rgba(255, 77, 109, 0.28) !important;
+  box-shadow: 0 0 38px rgba(255, 77, 109, 0.78) !important;
+}
+
+.sg-pad b {
+  font-size: clamp(32px, 3.2vw, 44px);
+  line-height: 1;
+  color: var(--c);
+  font-weight: 900;
+}
+
+.sg-pad small {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #f6f7fb;
+  text-transform: uppercase;
+}
+
+/* Crisp retro L/R boots flanking HOME (GPU translate3d only!) */
+.sg-boot {
+  position: absolute;
+  width: 54px;
+  height: 74px;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 110ms ease;
+  filter: drop-shadow(0 0 12px var(--bc));
+}
+
+.sg-boot.left { --bc: #ff4d8d; }
+.sg-boot.right { --bc: #2ef2c2; }
+.sg-boot.burst {
+  filter: drop-shadow(0 0 22px var(--bc)) drop-shadow(0 0 8px #fff);
+}
+.sg-boot.jump {
+  --bc: #fbbf24;
+  filter: drop-shadow(0 0 24px #fbbf24) drop-shadow(0 0 10px #fff);
+}
+.sg-boot svg { width: 100%; height: 100%; }
+
+/* Full-width gold flash banner above floor boots during Jump so text stays 100% readable */
+.sg-pop {
+  position: absolute;
+  left: 50%;
+  top: 43%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: clamp(38px, 4.2vw, 60px);
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pc, #deff75);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.94), 0 0 26px var(--pc, #deff75);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+  pointer-events: none;
+}
+
+.sg-pop.show { opacity: 1; }
+.sg-pop-sub {
+  margin-top: 2px;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+}
+.sg-pop-sub[hidden] { display: none; }
+
+.sg-tip {
+  position: absolute;
+  left: 30px;
+  top: 104px;
+  z-index: 22;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 9, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #cfc8ee;
+}
+
 .sg-countdown {
   position: absolute;
   left: 50%;
-  top: 44%;
+  top: 50%;
   transform: translate(-50%, -50%);
   z-index: 30;
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
@@ -647,30 +764,25 @@
   pointer-events: none;
 }
 
-/* Micro screen shake on PERFECT hits & MISS buzzes (disabled under prefers-reduced-motion) */
+/* Juice animations */
 @keyframes sg-shake {
   0%, 100% { transform: translate(0, 0); }
   25% { transform: translate(-4px, 3px); }
   50% { transform: translate(4px, -2px); }
   75% { transform: translate(-2px, 2px); }
 }
+.sg-root.shake { animation: sg-shake 150ms ease-out; }
 
-.sg-root.shake {
-  animation: sg-shake 150ms ease-out;
-}
-
-/* Pad shockwave ripple & red miss flash */
 @keyframes sg-ripple {
-  0% { transform: scale(0.55); opacity: 0.95; }
-  100% { transform: scale(1.42); opacity: 0; }
+  0% { transform: scale(0.58); opacity: 0.95; }
+  100% { transform: scale(1.48); opacity: 0; }
 }
-
 .sg-ripple {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
+  border-radius: inherit;
   border: 4px solid var(--rc, #deff75);
-  box-shadow: 0 0 26px var(--rc, #deff75);
+  box-shadow: 0 0 28px var(--rc, #deff75);
   pointer-events: none;
   animation: sg-ripple 380ms ease-out forwards;
 }
@@ -679,7 +791,6 @@
   0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
   100% { transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px))) scale(0.2); opacity: 0; }
 }
-
 .sg-spark {
   position: absolute;
   left: 50%;
@@ -694,19 +805,13 @@
   animation: sg-spark 420ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
 
-.sg-pad.miss-flash {
-  border-color: #ff4d6d !important;
-  background: rgba(255, 77, 109, 0.28) !important;
-  box-shadow: 0 0 36px rgba(255, 77, 109, 0.75), inset 0 0 24px rgba(255, 77, 109, 0.45) !important;
-}
-
-/* Near-Full-Screen Table-Tennis-style Physical Live-Camera Feet Onboarding Overlay */
+/* ==================== NEAR-FULLSCREEN 3-TAP ONBOARDING ==================== */
 .sg-calibrate {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  z-index: 32;
+  z-index: 34;
   width: min(1180px, 94vw);
   max-height: 92vh;
   padding: 14px 20px 16px;
@@ -721,11 +826,8 @@
   pointer-events: auto;
 }
 
-.sg-calibrate[hidden] {
-  display: none;
-}
+.sg-calibrate[hidden] { display: none; }
 
-/* Keep the onboarding screen spotless: hide redundant small corner inset & hint badge behind it */
 .sg-root:has(.sg-calibrate:not([hidden])) .sg-tip {
   opacity: 0;
   pointer-events: none;
@@ -747,36 +849,30 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
   border: 2px solid rgba(46, 242, 194, 0.45);
 }
 
-.sg-cal-cam {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-}
+.sg-cal-cam { width: 100%; height: 100%; display: block; object-fit: cover; }
 
-/* Separate L FOOT / R FOOT lock badges + bold countdown banner over the live camera */
 .sg-cal-badges {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 14px;
+  left: 14px;
+  right: 14px;
+  top: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   pointer-events: none;
 }
 
 .sg-foot-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
+  gap: 7px;
+  padding: 6px 13px;
   border-radius: 999px;
   background: rgba(12, 9, 24, 0.92);
   border: 2px solid rgba(251, 191, 36, 0.7);
   color: #fbbf24;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -784,47 +880,60 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
 }
 
 .sg-foot-pill i {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: #fbbf24;
   box-shadow: 0 0 10px #fbbf24;
   display: block;
 }
 
-.sg-foot-pill[data-state='ready'] {
-  border-color: rgba(255, 255, 255, 0.65);
-  color: #fff;
-}
-
+.sg-foot-pill[data-state='ready'] { border-color: rgba(255, 255, 255, 0.65); color: #fff; }
 .sg-foot-pill.left[data-state='ready'] i,
-.sg-foot-pill.left[data-state='locked'] i {
-  background: #ff4d8d;
-  box-shadow: 0 0 12px #ff4d8d;
-}
-
+.sg-foot-pill.left[data-state='locked'] i { background: #ff4d8d; box-shadow: 0 0 12px #ff4d8d; }
 .sg-foot-pill.right[data-state='ready'] i,
-.sg-foot-pill.right[data-state='locked'] i {
-  background: #2ef2c2;
-  box-shadow: 0 0 12px #2ef2c2;
+.sg-foot-pill.right[data-state='locked'] i { background: #2ef2c2; box-shadow: 0 0 12px #2ef2c2; }
+.sg-foot-pill.left[data-state='locked'] { border-color: #ff4d8d; background: rgba(45, 10, 28, 0.94); color: #ff99c2; }
+.sg-foot-pill.right[data-state='locked'] { border-color: #2ef2c2; background: rgba(8, 36, 32, 0.94); color: #8fffdf; }
+
+.sg-step-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
-.sg-foot-pill.left[data-state='locked'] {
-  border-color: #ff4d8d;
-  background: rgba(45, 10, 28, 0.94);
-  color: #ff99c2;
-  box-shadow: 0 0 22px rgba(255, 77, 141, 0.48);
+.sg-step-chips[hidden] {
+  display: none;
 }
 
-.sg-foot-pill.right[data-state='locked'] {
+.sg-schip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 9, 24, 0.90);
+  color: #cfc8ee;
+  white-space: nowrap;
+}
+
+.sg-schip.done {
   border-color: #2ef2c2;
-  background: rgba(8, 36, 32, 0.94);
   color: #8fffdf;
-  box-shadow: 0 0 22px rgba(46, 242, 194, 0.48);
+  background: rgba(8, 40, 34, 0.92);
+}
+
+.sg-schip.now {
+  border-color: #fbbf24;
+  color: #101211;
+  background: #fbbf24;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.65);
 }
 
 .sg-lock-banner {
-  padding: 8px 20px;
+  padding: 7px 18px;
   border-radius: 999px;
   background: #deff75;
   color: #101211;
@@ -835,10 +944,7 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
   box-shadow: 0 8px 28px rgba(222, 255, 117, 0.55);
   white-space: nowrap;
 }
-
-.sg-lock-banner[hidden] {
-  display: none;
-}
+.sg-lock-banner[hidden] { display: none; }
 
 .sg-cal-bar {
   width: 100%;
@@ -857,115 +963,22 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
   flex: 1;
 }
 
-.sg-cal-ring {
-  position: relative;
-  width: 56px;
-  height: 56px;
-  flex-shrink: 0;
-}
+.sg-cal-ring { position: relative; width: 56px; height: 56px; flex-shrink: 0; }
+.sg-cal-ring svg { width: 56px; height: 56px; transform: rotate(-90deg); }
+.sg-cal-ring circle.track { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 7; }
+.sg-cal-ring circle.fill { fill: none; stroke: #deff75; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 80ms linear; }
+.sg-cal-ring span { position: absolute; inset: 0; display: grid; place-content: center; font-size: 20px; }
 
-.sg-cal-ring svg {
-  width: 56px;
-  height: 56px;
-  transform: rotate(-90deg);
-}
+.sg-cal-copy { text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.sg-calibrate h2 { font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif; font-size: clamp(26px, 2.5vw, 34px); font-weight: 900; line-height: 1; color: #fff; }
+.sg-calibrate p { font-size: 14px; font-weight: 700; color: #deff75; }
+.sg-calibrate small { font-size: 12px; color: #cfc8ee; }
 
-.sg-cal-ring circle.track {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.14);
-  stroke-width: 7;
-}
-
-.sg-cal-ring circle.fill {
-  fill: none;
-  stroke: #deff75;
-  stroke-width: 7;
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  transition: stroke-dashoffset 80ms linear;
-}
-
-.sg-cal-ring span {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  font-size: 21px;
-}
-
-.sg-cal-copy {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sg-calibrate h2 {
-  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(26px, 2.5vw, 34px);
-  font-weight: 900;
-  line-height: 1;
-  color: #fff;
-  letter-spacing: 0.02em;
-}
-
-.sg-calibrate p {
-  font-size: 14px;
-  font-weight: 700;
-  color: #deff75;
-}
-
-.sg-calibrate small {
-  font-size: 12px;
-  color: #cfc8ee;
-}
-
-.sg-cal-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.sg-timer-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-}
-
-.sg-timer-label {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #cfc8ee;
-  margin-right: 4px;
-}
-
-.sg-timer-opt {
-  appearance: none;
-  border: 0;
-  min-width: 34px;
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: transparent;
-  color: #e6e1ff;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.sg-timer-opt.active,
-.sg-timer-opt[aria-pressed='true'] {
-  background: #2ef2c2;
-  color: #0b031d;
-}
+.sg-cal-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.sg-timer-pick { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.18); }
+.sg-timer-label { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #cfc8ee; margin-right: 4px; }
+.sg-timer-opt { appearance: none; border: 0; min-width: 34px; height: 28px; padding: 0 9px; border-radius: 999px; background: transparent; color: #e6e1ff; font-size: 12px; font-weight: 900; cursor: pointer; }
+.sg-timer-opt.active, .sg-timer-opt[aria-pressed='true'] { background: #2ef2c2; color: #0b031d; }
 
 .sg-cal-go {
   appearance: none;
@@ -980,11 +993,7 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
   letter-spacing: 0.04em;
   cursor: pointer;
 }
-
-.sg-cal-go:disabled {
-  opacity: 0.42;
-  cursor: default;
-}
+.sg-cal-go:disabled { opacity: 0.42; cursor: default; }
 
 .sg-cal-skip {
   appearance: none;
@@ -997,65 +1006,39 @@ body:has(.sg-calibrate:not([hidden])) .player-inset {
   font-weight: 700;
   cursor: pointer;
 }
+.sg-cal-skip:hover { background: rgba(255, 255, 255, 0.16); }
 
-.sg-cal-skip:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-/* Reduced motion keeps all state clear without pulsing */
 @media (prefers-reduced-motion: reduce) {
-  .sg-root.shake,
-  .sg-ripple,
-  .sg-spark {
-    animation: none;
-  }
-  .sg-pulse-rings,
-  .sg-sun {
-    transform: translateX(-50%);
-  }
-  .sg-pulse-rings {
-    transform: translate(-50%, -50%);
-  }
-  .sg-grid-plane {
-    background-position: 0 0;
-  }
-  .sg-pad,
-  .sg-boot,
-  .sg-groove-fill {
-    transition: none;
-  }
+  .sg-root.shake, .sg-ripple, .sg-spark { animation: none; }
+  .sg-pulse-rings, .sg-sun { transform: translateX(-50%); }
+  .sg-pulse-rings { transform: translate(-50%, -50%); }
+  .sg-grid-plane { background-position: 0 0; }
+  .sg-pad, .sg-air-pad, .sg-boot, .sg-groove-fill { transition: none; }
 }
 
-/* Responsive Tablet & Portrait Phone (Phase 3 — zero collisions, >= 75% center clear) */
 @media (max-width: 900px) {
   .sg-hud { top: 14px; left: 16px; right: 16px; gap: 10px; }
   .sg-right { min-width: 150px; }
   .sg-tip { display: none; }
+  .sg-clap-rail { left: 130px; right: 130px; }
 }
 
 @media (max-width: 520px) {
-  .sg-hud {
-    top: 10px;
-    left: 10px;
-    right: 10px;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .sg-center {
-    grid-column: 1 / -1;
-    order: 3;
-    padding: 6px 12px;
-  }
+  .sg-hud { top: 10px; left: 10px; right: 10px; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sg-center { grid-column: 1 / -1; order: 3; padding: 6px 12px; }
   .sg-right { min-width: 0; }
   .sg-score { font-size: 26px; }
   .sg-mult { font-size: 18px; padding: 4px 8px; }
   .sg-sub { display: none; }
-  .sg-runway-wrap { top: 43%; bottom: 7%; perspective: 540px; }
+  .sg-air-zone { top: 24%; height: 120px; width: 94vw; }
+  .sg-air-pad { width: 84px; }
+  .sg-air-pad.clap { width: 96px; }
+  .sg-air-pad small { font-size: 9px; }
+  .sg-clap-rail { left: 88px; right: 88px; }
+  .sg-runway-wrap { top: 44%; bottom: 6%; perspective: 540px; }
   .sg-runway { width: 96vw; transform: rotateX(18deg); }
-  .sg-matrix { gap: 6px; width: 96%; height: 48%; }
-  .sg-pad b { font-size: 20px; }
-  .sg-pad small { font-size: 8px; }
-  .sg-floor-badge { font-size: 9px; padding: 3px 7px; }
-  .sg-foot-pill { font-size: 10px; padding: 5px 10px; }
-  .sg-lock-banner { font-size: 16px; padding: 5px 12px; }
+  .sg-floor-row { gap: 8px; height: 34%; }
+  .sg-pad b { font-size: 24px; }
+  .sg-pad small { font-size: 10px; }
+  .sg-step-chips { display: none; }
 }

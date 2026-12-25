@@ -1,56 +1,42 @@
-// Shared rhythm core for STEP GRID (Option A 3x3 Air Floor, future Option B 2x3 Deck)
-// and BEAT KIT (future Hands + Feet Drums & Steps). Zero DOM or PlayCanvas dependencies.
+// Shared rhythm core for STEP GRID V2 (Option 2: Feet L/R + Air Hands L/R + Clap + Jump)
+// and future BEAT KIT (Hands + Feet Drums). Zero DOM or PlayCanvas dependencies.
 import { SONGS, WARMUP_SONG, arrange, type Section, type Song } from './song.ts';
 import { createSweptContactGate } from './sport-contract.ts';
 
-export type StepPadId = 'fl' | 'front' | 'fr' | 'left' | 'right' | 'back' | 'jump';
-export type HandLaneId = 'snare' | 'hat' | 'crash';
-export type RhythmLaneId = StepPadId | HandLaneId;
+export type StepPadId = 'left' | 'right' | 'lhand' | 'rhand' | 'clap' | 'jump';
+export type PadZone = 'floor' | 'air' | 'wave';
 export type Judgement = 'perfect' | 'great' | 'good' | 'miss';
+export type CalStage = 'framing' | 'home' | 'tapLeft' | 'tapRight' | 'clap' | 'ready';
 
 export type StepPadSpec = {
   id: StepPadId;
+  zone: PadZone;
   arrow: string;
   label: string;
   shortLabel: string;
   color: string;
-  /** 3x3 matrix coordinate (0..2). Jump maps onto center HOME tile. */
-  row: 0 | 1 | 2;
-  col: 0 | 1 | 2;
-  /** Horizontal highway lane index (0 = left column, 1 = center column, 2 = right column). */
-  lane: 0 | 1 | 2;
   key: string;
 };
 
-/** Option A — 3x3 Neon Floor Matrix with 6 active glowing pads + center HOME / JUMP stance. */
+/** Option 2 — 6 unmistakable webcam-native controls (zero depth guesswork, zero squats!). */
 export const STEP_PADS: readonly StepPadSpec[] = [
-  { id: 'fl', arrow: '↖', label: 'FL', shortLabel: '↖ FL', color: '#ff4d8d', row: 0, col: 0, lane: 0, key: 'q' },
-  { id: 'front', arrow: '↑', label: 'FRONT', shortLabel: '↑ FRONT', color: '#deff75', row: 0, col: 1, lane: 1, key: 'w' },
-  { id: 'fr', arrow: '↗', label: 'FR', shortLabel: '↗ FR', color: '#2ef2c2', row: 0, col: 2, lane: 2, key: 'e' },
-  { id: 'left', arrow: '←', label: 'LEFT', shortLabel: '← LEFT', color: '#ff4d8d', row: 1, col: 0, lane: 0, key: 'a' },
-  { id: 'right', arrow: '→', label: 'RIGHT', shortLabel: '→ RIGHT', color: '#2ef2c2', row: 1, col: 2, lane: 2, key: 'd' },
-  { id: 'back', arrow: '↓', label: 'BACK', shortLabel: '↓ BACK', color: '#3b82f6', row: 2, col: 1, lane: 1, key: 's' },
+  { id: 'lhand', zone: 'air', arrow: '↖', label: 'L HAND', shortLabel: 'L HAND', color: '#ff4d8d', key: 'q' },
+  { id: 'clap', zone: 'air', arrow: '✦', label: 'CLAP', shortLabel: 'CLAP!', color: '#fbbf24', key: 'w' },
+  { id: 'rhand', zone: 'air', arrow: '↗', label: 'R HAND', shortLabel: 'R HAND', color: '#2ef2c2', key: 'e' },
+  { id: 'left', zone: 'floor', arrow: '←', label: 'L FOOT', shortLabel: '← L FOOT', color: '#ff4d8d', key: 'a' },
+  { id: 'right', zone: 'floor', arrow: '→', label: 'R FOOT', shortLabel: '→ R FOOT', color: '#2ef2c2', key: 'd' },
+  { id: 'jump', zone: 'wave', arrow: '⤒', label: 'JUMP', shortLabel: '⤒ JUMP!', color: '#fbbf24', key: ' ' },
 ] as const;
 
-export const JUMP_PAD: StepPadSpec = {
-  id: 'jump',
-  arrow: '⤒',
-  label: 'JUMP',
-  shortLabel: '⤒ JUMP',
-  color: '#fbbf24',
-  row: 1,
-  col: 1,
-  lane: 1,
-  key: ' ',
-};
+export const JUMP_PAD: StepPadSpec = STEP_PADS[5];
 
 export const padSpec = (id: StepPadId): StepPadSpec =>
-  id === 'jump' ? JUMP_PAD : (STEP_PADS.find((p) => p.id === id) ?? STEP_PADS[1]);
+  STEP_PADS.find((p) => p.id === id) ?? STEP_PADS[3];
 
 export const RHYTHM_WINDOWS = {
-  perfect: 0.135,
-  great: 0.23,
-  good: 0.34,
+  perfect: 0.14,
+  great: 0.24,
+  good: 0.35,
 } as const;
 
 export const JUDGEMENT_POINTS: Record<Judgement, number> = {
@@ -79,7 +65,7 @@ export type RhythmEvent = {
   beat: number;
   timeSec: number;
   pad: StepPadId;
-  kind: 'foot' | 'jump';
+  zone: PadZone;
   section: Section;
 };
 
@@ -89,15 +75,16 @@ export type StepGridStageSpec = {
   title: string;
   cue: string;
   subCue: string;
-  /** Number of active pads taught in this stage (3 = warmup, 6 = full 3x3). */
-  padCount: 3 | 6;
+  /** Pool of active moves introduced in this stage. */
+  pool: readonly StepPadId[];
+  allowClap: boolean;
   allowJump: boolean;
   /** Minimum beat spacing between notes inside verse / drop sections. */
   verseStep: number;
   dropStep: number;
-  /** Seconds visible on the runway before reaching the hit pad. */
+  /** Seconds visible before reaching the target pad/ring. */
   leadSec: number;
-  /** Max round duration cap in seconds (clean ~65–78s arcade flow). */
+  /** Max round duration cap in seconds (~65–74s arcade flow). */
   maxSec: number;
 };
 
@@ -106,65 +93,70 @@ export const STEP_GRID_STAGES: readonly StepGridStageSpec[] = [
     stage: 1,
     songId: 'warmup',
     title: 'STAGE 1 · WARMUP GROOVE',
-    cue: 'LEFT, FRONT & RIGHT',
-    subCue: 'Center tile is HOME · Step on the beat',
-    padCount: 3,
+    cue: 'HANDS & FEET',
+    subCue: 'Top orbs = L/R hands · Bottom bars = L/R feet',
+    pool: ['left', 'right', 'lhand', 'rhand'],
+    allowClap: false,
     allowJump: false,
     verseStep: 2,
-    dropStep: 1,
-    leadSec: 2.35,
-    maxSec: 68,
+    dropStep: 1.5,
+    leadSec: 2.3,
+    maxSec: 66,
   },
   {
     stage: 2,
     songId: '',
-    title: 'STAGE 2 · 6-PAD FLOW',
-    cue: 'ALL 6 PADS UNLOCKED',
-    subCue: 'Add FL, FR & BACK around your HOME box',
-    padCount: 6,
+    title: 'STAGE 2 · NEON DRIVE',
+    cue: 'ALTERNATE THE BEAT',
+    subCue: 'Smooth left-right hand & foot combos!',
+    pool: ['left', 'rhand', 'right', 'lhand'],
+    allowClap: false,
     allowJump: false,
     verseStep: 2,
     dropStep: 1,
     leadSec: 2.1,
-    maxSec: 70,
+    maxSec: 68,
   },
   {
     stage: 3,
     songId: 'afterglow',
-    title: 'STAGE 3 · JUMP THE DROP',
-    cue: 'WATCH FOR GOLD JUMPS',
-    subCue: 'Hop on the HOME box when gold bars arrive',
-    padCount: 6,
-    allowJump: true,
+    title: 'STAGE 3 · CLAP THE DROP',
+    cue: 'CLAP THE DROP',
+    subCue: 'Two gold orbs meet top-center — clap on the beat!',
+    pool: ['left', 'right', 'lhand', 'rhand'],
+    allowClap: true,
+    allowJump: false,
     verseStep: 1.5,
     dropStep: 1,
-    leadSec: 1.9,
-    maxSec: 72,
+    leadSec: 1.95,
+    maxSec: 70,
   },
   {
     stage: 4,
     songId: 'afterglow',
-    title: 'STAGE 4 · CORNER RUSH',
-    cue: 'DIAGONAL COMBOS',
-    subCue: 'Fast corner switches · Stay light on your feet',
-    padCount: 6,
+    title: 'STAGE 4 · JUMP THE BEAT',
+    cue: 'JUMP THE BEAT',
+    subCue: 'Wide gold bar = light hop, both feet off the rug!',
+    pool: ['left', 'right', 'lhand', 'rhand'],
+    allowClap: true,
     allowJump: true,
-    verseStep: 1,
+    verseStep: 1.5,
     dropStep: 1,
-    leadSec: 1.75,
-    maxSec: 74,
+    leadSec: 1.85,
+    maxSec: 72,
   },
   {
     stage: 5,
     songId: 'hyperline',
     title: 'STAGE 5 · HYPERLINE FINALE',
-    cue: 'FULL FLOOR OVERDRIVE',
-    subCue: '138 BPM synthwave showdown · Chain ×8!',
-    padCount: 6,
+    cue: 'FULL ARCADE PARTY',
+    subCue: '138 BPM · Hands, feet, claps & jumps!',
+    pool: ['left', 'right', 'lhand', 'rhand'],
+    allowClap: true,
     allowJump: true,
     verseStep: 1,
-    dropStep: 0.5,
-    leadSec: 1.65,
+    dropStep: 1,
+    leadSec: 1.7,
     maxSec: 68,
   },
 ] as const;
@@ -174,9 +166,6 @@ export const stepGridStage = (stage: number): StepGridStageSpec =>
 
 export const findSong = (songId: string): Song =>
   songId === WARMUP_SONG.id ? WARMUP_SONG : (SONGS.find((s) => s.id === songId) ?? SONGS[0]);
-
-const WARMUP_POOL: readonly StepPadId[] = ['left', 'front', 'right'];
-const SIX_POOL: readonly StepPadId[] = ['left', 'front', 'right', 'fl', 'fr', 'back'];
 
 /** Builds a deterministic, audio-clock-locked chart straight from `arrange(song)` so notes never drift. */
 export function buildStepGridChart(stage: number): {
@@ -189,7 +178,7 @@ export function buildStepGridChart(stage: number): {
   const song = findSong(spec.songId);
   const { events: songEvents, seconds } = arrange(song);
   const secPerBeat = 60 / song.bpm;
-  const pool = spec.padCount === 3 ? WARMUP_POOL : SIX_POOL;
+  const pool = spec.pool;
 
   const events: RhythmEvent[] = [];
   let lastBeat = -99;
@@ -204,18 +193,32 @@ export function buildStepGridChart(stage: number): {
     const t = e.beat * secPerBeat;
     if (t > spec.maxSec - 2.5) break;
 
-    const minGap = e.section === 'drop' ? spec.dropStep : e.section === 'build' ? Math.max(1, spec.dropStep) : spec.verseStep;
+    const minGap =
+      e.section === 'drop'
+        ? spec.dropStep
+        : e.section === 'build'
+          ? Math.max(1, spec.dropStep)
+          : spec.verseStep;
     if (e.beat - lastBeat < minGap - 0.01) continue;
 
-    // Musical jump cue on strong downbeats of drops/builds in Stages 3+.
-    const wantJump = spec.allowJump && e.kind === 'kick' && e.section === 'drop' && e.beat % 8 === 0 && lastPad !== 'jump';
+    // Musical Jump on strong drop downbeats (Stage 4+); Clap on energetic snares (Stage 3+).
+    const wantJump =
+      spec.allowJump && e.kind === 'kick' && e.section === 'drop' && e.beat % 8 === 0 && lastPad !== 'jump';
+    const wantClap =
+      !wantJump &&
+      spec.allowClap &&
+      e.kind === 'snare' &&
+      (e.section === 'drop' || e.section === 'build') &&
+      seq % 3 === 1 &&
+      lastPad !== 'clap';
+
     let pad: StepPadId;
     if (wantJump) {
       pad = 'jump';
+    } else if (wantClap) {
+      pad = 'clap';
     } else {
-      // Deterministic musical pattern avoiding boring immediate repeats.
-      const stepPick = e.kind === 'snare' && spec.padCount === 6 && seq % 3 === 0 ? 3 : 1;
-      cursor = (cursor + stepPick + (e.section === 'drop' ? 2 : 0)) % pool.length;
+      cursor = (cursor + 1 + (e.section === 'drop' ? 1 : 0)) % pool.length;
       pad = pool[cursor];
       if (pad === lastPad) {
         cursor = (cursor + 1) % pool.length;
@@ -231,7 +234,7 @@ export function buildStepGridChart(stage: number): {
       beat: e.beat,
       timeSec: t,
       pad,
-      kind: pad === 'jump' ? 'jump' : 'foot',
+      zone: padSpec(pad).zone,
       section: e.section,
     });
   }
@@ -250,6 +253,11 @@ export function judgeTiming(deltaSec: number): Judgement {
   if (abs <= RHYTHM_WINDOWS.great) return 'great';
   if (abs <= RHYTHM_WINDOWS.good) return 'good';
   return 'miss';
+}
+
+export function timingCue(deltaSec: number): 'early' | 'late' | 'spot' {
+  if (Math.abs(deltaSec) <= RHYTHM_WINDOWS.perfect * 0.85) return 'spot';
+  return deltaSec < 0 ? 'early' : 'late';
 }
 
 export function multiplierFor(combo: number): number {
@@ -357,7 +365,7 @@ export function createRhythmSession(events: readonly RhythmEvent[]) {
         judgedCount: 0,
       });
     },
-    /** Attempts to match a foot/jump press on `pad` at audio-synced `nowSec`. Uses once-only contact gating. */
+    /** Attempts to match a foot, hand, clap, or jump input at audio-synced `nowSec`. Once-only contact gating. */
     hit(pad: StepPadId, nowSec: number): HitFeedback | null {
       let best: RhythmEvent | null = null;
       let bestAbs = Infinity;
@@ -374,7 +382,7 @@ export function createRhythmSession(events: readonly RhythmEvent[]) {
       const delta = nowSec - best.timeSec;
       return applyJudgement(best, judgeTiming(delta), delta, nowSec);
     },
-    /** Marks any notes that have scrolled cleanly past the GOOD window as misses. */
+    /** Marks any notes cleanly past the GOOD window as misses. */
     sweepMisses(nowSec: number): HitFeedback[] {
       const missed: HitFeedback[] = [];
       for (const ev of events) {
@@ -390,51 +398,49 @@ export function createRhythmSession(events: readonly RhythmEvent[]) {
   };
 }
 
-export function timingCue(deltaSec: number): 'early' | 'late' | 'spot' {
-  if (Math.abs(deltaSec) <= RHYTHM_WINDOWS.perfect * 0.85) return 'spot';
-  return deltaSec < 0 ? 'early' : 'late';
-}
-
 export type FootState = {
-  /** Normalized offset from that foot's resting HOME position (-1..+1 X left/right, -1..+1 Z back/front). */
+  /** Normalized outward step offset (-1..0 left, 0..+1 right) relative to locked personal reach. */
   dx: number;
-  dz: number;
-  /** Upward lift amount relative to standing baseline (0 = planted, 1 = high lift). */
+  /** Upward lift relative to standing floor baseline (0..1). */
   lift: number;
-  /** Filtered velocity (normalized units/s) for intent-based early step detection & trail glow. */
   vx: number;
-  vlift: number;
-  /** Pad this foot is accelerating toward even before crossing the full threshold (0..1 strength). */
-  intentPad: StepPadId | null;
-  intentStrength: number;
-  /** Pad currently occupied by this foot (null = resting on HOME). */
-  pad: StepPadId | null;
+  pad: 'left' | 'right' | 'jump' | null;
+};
+
+export type HandState = {
+  /** 0..1 raise strength toward this side's air target orb. */
+  raise: number;
+  active: boolean;
 };
 
 export type FloorInputState = {
   calibrated: boolean;
-  /** Smooth 0..1 progress while holding steady in the sweet spot. */
+  /** True once neutral HOME stance is locked (allows instant `Let's Dance ↗` skip during 3-tap check!). */
+  homeLocked: boolean;
+  calStage: CalStage;
+  /** Smooth 0..1 progress for the current calibration step. */
   calibrationProgress: number;
-  /** Plain-English onboarding instruction ("Step back", "Hold steady...", "READY!"). */
   calibrationCue: string;
-  /** True when the player is framed cleanly in the camera sweet spot (feet visible & centered). */
   inSweetSpot: boolean;
-  /** Per-foot onboarding readiness so L FOOT & R FOOT badges light independently. */
   leftInSpot: boolean;
   rightInSpot: boolean;
-  /** Combined midpoint offset for legacy consumers. */
-  dx: number;
-  dz: number;
-  /** Independent Left (screen-left, joint 27) & Right (screen-right, joint 28) foot tracking. */
+  handsReady: boolean;
+  /** Personalized comfort reach measured during 3-tap onboarding (aspect-corrected normalized units). */
+  leftReach: number;
+  rightReach: number;
+  /** Live anchor coords (normalized 0..1) so onboarding rings hug the player's actual feet! */
+  footAnchorL: [number, number];
+  footAnchorR: [number, number];
   left: FootState;
   right: FootState;
-  /** Primary occupied pad (null = neutral HOME stance). */
-  activePad: StepPadId | null;
-  /** All pads currently touched by either foot. */
+  lhand: HandState;
+  rhand: HandState;
+  clap: boolean;
+  jumping: boolean;
+  /** All currently active pads across feet, hands, clap & jump. */
   activePads: StepPadId[];
-  /** Pads freshly entered this frame (edge-triggered so standing on a pad never spam-fires). */
+  /** Freshly edge-triggered pads this frame (never spam-fires when held!). */
   triggered: StepPadId[];
-  /** Raw ankle visibility confidence (0..1). */
   feetVisible: boolean;
 };
 
@@ -445,11 +451,9 @@ const median = (arr: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) * 0.5;
 };
 
-/**
- * Adaptive One-Euro Filter tuned for fast lower-extremity tracking:
- * rock-solid still on HOME, near-zero lag the instant a foot snaps outward or upward.
- */
-function makeOneEuro(minCutoff = 1.4, beta = 0.038, dCutoff = 1.4) {
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+function makeOneEuro(minCutoff = 1.6, beta = 0.045, dCutoff = 1.8) {
   let xPrev = NaN;
   let dxHat = 0;
   let tPrev = NaN;
@@ -476,7 +480,6 @@ function makeOneEuro(minCutoff = 1.4, beta = 0.038, dCutoff = 1.4) {
       const dt = Math.max(0.008, Math.min(0.15, t - tPrev));
       const rawDx = (x - xPrev) / dt;
       dxHat += alpha(dt, dCutoff) * (rawDx - dxHat);
-      // Scale beta to normalized camera units (0..1) where a crisp step moves ~1.5 units/sec.
       const cutoff = minCutoff + beta * 60 * Math.abs(dxHat);
       const a = alpha(dt, cutoff);
       xPrev += a * (x - xPrev);
@@ -487,29 +490,34 @@ function makeOneEuro(minCutoff = 1.4, beta = 0.038, dCutoff = 1.4) {
 }
 
 /**
- * Sweet-spot calibrated two-foot tracker:
- * - Locks a constant torso-stabilized `baseScale` during onboarding so breathing/shoulder twists
- *   NEVER trigger fake BACK/FRONT/LEFT/RIGHT moves!
- * - Uses pure ankle landmarks (27/28) — zero heel/toe visibility-drop jumps on patterned rugs!
- * - Adaptive One-Euro filter (calm on HOME, snappy on real steps) + conservative velocity intent.
+ * Step Grid V2 Hybrid Tracker (Option 2: Feet L/R + Air Hands L/R + Clap + Jump):
+ * - Neutral `HOME` lock (1.4s) -> quick 3-tap personal reach mapping (`tapLeft` -> `tapRight` -> `clap`).
+ * - Floor-anchored feet (`27`/`28`) with zero hip-transfer crosstalk.
+ * - Shoulder-relative wrists (`15`/`16`) proven in Table Tennis for crisp `L HAND`, `R HAND`, and `CLAP`.
+ * - Two-foot `JUMP` requires BOTH ankles off the rug AND hips rising together (zero confusion with Clap/Steps!).
  */
 export function createFloorTracker() {
-  // Floor-anchored baselines locked during calm sweet-spot onboarding.
-  // Measuring directly against the room floor (NOT the moving hip!) ensures stepping left/right
-  // tracks the stepping leg 1:1 while the planted leg stays glued at 0.00 on HOME!
   let baseLX = 0.45;
   let baseRX = 0.55;
-  let baseLY = 0.86;
-  let baseRY = 0.86;
+  let baseLY = 0.84;
+  let baseRY = 0.84;
   let baseHipY = 0.58;
-  let baseUnit = 0.22; // aspect-corrected torso height/shoulder span
+  let baseUnit = 0.24;
+  let leftReach = 0.11;
+  let rightReach = 0.11;
 
-  // Calibration buffer (median-averaged across calm sweet-spot frames)
-  const HOLD_SEC = 1.8;
+  // Onboarding state
+  const HOLD_SEC = 1.4;
+  let calStage: CalStage = 'framing';
+  let homeLocked = false;
+  let calibrated = false;
   let holdElapsed = 0;
   let lastHoldSec = NaN;
   let lastMidX = NaN;
   let lastMidY = NaN;
+  let peakLeftTap = 0;
+  let peakRightTap = 0;
+  let tapHold = 0;
   let bufLX: number[] = [];
   let bufRX: number[] = [];
   let bufLY: number[] = [];
@@ -517,12 +525,12 @@ export function createFloorTracker() {
   let bufHipY: number[] = [];
   let bufUnit: number[] = [];
 
-  // Adaptive One-Euro filters: calm at rest, near-zero lag during genuine leg motion.
+  // Adaptive One-Euro filters for floor ankles & hips
   const fLX = makeOneEuro(1.6, 0.045, 1.8);
   const fRX = makeOneEuro(1.6, 0.045, 1.8);
   const fLY = makeOneEuro(1.6, 0.045, 1.8);
   const fRY = makeOneEuro(1.6, 0.045, 1.8);
-  const fHipY = makeOneEuro(1.1, 0.02, 1.2);
+  const fHipY = makeOneEuro(1.2, 0.025, 1.2);
   const clearSmooth = () => {
     fLX.reset();
     fRX.reset();
@@ -531,18 +539,21 @@ export function createFloorTracker() {
     fHipY.reset();
   };
 
-  let calibrated = false;
-  let leftPad: StepPadId | null = null;
-  let rightPad: StepPadId | null = null;
-  let lastTrigger: Partial<Record<StepPadId, number>> = {};
+  // Edge-trigger latch state
+  let prevLeft = false;
+  let prevRight = false;
+  let prevLHand = false;
+  let prevRHand = false;
+  let prevClap = false;
   let prevJump = false;
-
+  let lastTrigger: Partial<Record<StepPadId, number>> = {};
   const REARM_SEC = 0.22;
 
   const clearCalBuffer = () => {
     holdElapsed = 0;
     lastHoldSec = NaN;
     lastMidX = lastMidY = NaN;
+    peakLeftTap = peakRightTap = tapHold = 0;
     bufLX = [];
     bufRX = [];
     bufLY = [];
@@ -551,120 +562,64 @@ export function createFloorTracker() {
     bufUnit = [];
   };
 
-  const classifyWithHysteresis = (
-    dx: number,
-    dz: number,
-    lift: number,
-    vx: number,
-    vlift: number,
-    side: 'left' | 'right',
-    prev: StepPadId | null,
-    padCount: 3 | 6,
-  ): StepPadId | null => {
-    // Aspect-corrected, floor-plane anchored thresholds (feel natural from ~2.5–3.5 m on a living-room rug!).
-    const enterX = 0.30;
-    const exitX = 0.16;
-    const intentX = 0.20;
-    const fastX = 1.45;
-
-    const enterBack = 0.42;
-    const exitBack = 0.22;
-    // Foot must lift clearly above the OTHER planted foot on the rug (eliminates posture/distance float!).
-    const enterLift = 0.34;
-    const exitLift = 0.17;
-    const intentLift = 0.24;
-    const fastLift = 1.50;
-
-    if (padCount === 3) {
-      // Keep anatomical side clarity: L hits LEFT/FRONT, R hits RIGHT/FRONT!
-      if (side === 'left') {
-        const xHit = prev === 'left' ? dx <= -exitX : dx <= -enterX || (dx <= -intentX && vx <= -fastX);
-        if (xHit) return 'left';
-      } else {
-        const xHit = prev === 'right' ? dx >= exitX : dx >= enterX || (dx >= intentX && vx >= fastX);
-        if (xHit) return 'right';
-      }
-      const fHit =
-        prev === 'front'
-          ? lift >= exitLift
-          : lift >= enterLift || (lift >= intentLift && vlift >= fastLift);
-      return fHit ? 'front' : null;
+  const fire = (pad: StepPadId, nowSec: number, out: StepPadId[]) => {
+    if (nowSec - (lastTrigger[pad] ?? -9) > REARM_SEC) {
+      out.push(pad);
+      lastTrigger[pad] = nowSec;
     }
-
-    // 6-pad Option A matrix with strict side integrity (L never jumps onto RIGHT/FR, R never jumps onto LEFT/FL!)
-    const inFront = prev === 'front' || prev === 'fl' || prev === 'fr' ? lift >= exitLift : lift >= enterLift || (lift >= intentLift && vlift >= fastLift);
-    const inBack = prev === 'back' ? dz <= -exitBack : dz <= -enterBack;
-    if (side === 'left') {
-      const inLeft = prev === 'left' || prev === 'fl' ? dx <= -exitX : dx <= -enterX || (dx <= -intentX && vx <= -fastX);
-      if (inFront) return inLeft ? 'fl' : 'front';
-      if (inLeft) return 'left';
-      if (inBack) return 'back';
-      return null;
-    }
-    const inRight = prev === 'right' || prev === 'fr' ? dx >= exitX : dx >= enterX || (dx >= intentX && vx >= fastX);
-    if (inFront) return inRight ? 'fr' : 'front';
-    if (inRight) return 'right';
-    if (inBack) return 'back';
-    return null;
-  };
-
-  const detectIntent = (
-    dx: number,
-    lift: number,
-    vx: number,
-    vlift: number,
-    side: 'left' | 'right',
-  ): { pad: StepPadId | null; strength: number } => {
-    const sideDir = side === 'left' ? Math.max(0, -dx) : Math.max(0, dx);
-    const sideVel = side === 'left' ? Math.max(0, -vx) : Math.max(0, vx);
-    const sideStrength = Math.min(1, sideDir * 2.0 + sideVel * 0.25);
-    const frontStrength = Math.min(1, lift * 2.0 + Math.max(0, vlift) * 0.25);
-    if (sideStrength >= 0.42 && sideStrength >= frontStrength) {
-      return { pad: side === 'left' ? 'left' : 'right', strength: sideStrength };
-    }
-    if (frontStrength >= 0.42) {
-      return { pad: 'front', strength: frontStrength };
-    }
-    return { pad: null, strength: 0 };
   };
 
   return {
     reset() {
       baseLX = 0.45;
       baseRX = 0.55;
-      baseLY = baseRY = 0.86;
+      baseLY = baseRY = 0.84;
       baseHipY = 0.58;
-      baseUnit = 0.22;
+      baseUnit = 0.24;
+      leftReach = rightReach = 0.11;
+      calStage = 'framing';
+      homeLocked = calibrated = false;
       clearCalBuffer();
       clearSmooth();
-      calibrated = false;
-      leftPad = rightPad = null;
+      prevLeft = prevRight = prevLHand = prevRHand = prevClap = prevJump = false;
       lastTrigger = {};
-      prevJump = false;
     },
     recenter() {
+      calStage = 'framing';
+      homeLocked = calibrated = false;
       clearCalBuffer();
       clearSmooth();
-      calibrated = false;
-      leftPad = rightPad = null;
+      prevLeft = prevRight = prevLHand = prevRHand = prevClap = prevJump = false;
+    },
+    /** Lets players jump straight in after HOME lock using smart torso-scaled defaults for any skipped taps. */
+    lockWithDefaults() {
+      if (!homeLocked) return;
+      if (calStage === 'tapLeft') leftReach = clamp(baseUnit * 0.36, 0.06, 0.18);
+      if (calStage === 'tapLeft' || calStage === 'tapRight') rightReach = clamp(baseUnit * 0.36, 0.06, 0.18);
+      calibrated = true;
+      calStage = 'ready';
     },
     update(
       body: number[][],
       present: boolean,
       nowSec: number,
-      padCount: 3 | 6 = 6,
+      allowClap = true,
       allowJump = true,
       aspect = 16 / 9,
     ): FloorInputState {
       const triggered: StepPadId[] = [];
-      const neutral: FootState = { dx: 0, dz: 0, lift: 0, vx: 0, vlift: 0, intentPad: null, intentStrength: 0, pad: null };
-      // Use pure ankles (27/28) — eliminates heel/toe visibility-drop jumps on patterned living-room rugs!
+      const safeAspect = Number.isFinite(aspect) && aspect > 0.4 ? aspect : 16 / 9;
+      const neutralFoot: FootState = { dx: 0, lift: 0, vx: 0, pad: null };
+      const neutralHand: HandState = { raise: 0, active: false };
+
       const la = body[27];
       const ra = body[28];
       const lh = body[23];
       const rh = body[24];
       const ls = body[11];
       const rs = body[12];
+      const lw = body[15];
+      const rw = body[16];
 
       const hasUpper = present && !!lh && !!rh && !!ls && !!rs && lh[2] >= 0.25 && rh[2] >= 0.25;
       const rawSw = hasUpper ? Math.abs(ls[0] - rs[0]) : 0;
@@ -672,19 +627,18 @@ export function createFloorTracker() {
       const rawHipY = hasUpper ? (lh[1] + rh[1]) * 0.5 : 0.5;
       const shX = hasUpper ? (ls[0] + rs[0]) * 0.5 : 0.5;
       const shY = hasUpper ? (ls[1] + rs[1]) * 0.5 : 0.3;
-      const safeAspect = Number.isFinite(aspect) && aspect > 0.4 ? aspect : 16 / 9;
-      // Real isotropic torso height (aspect-corrected!) — invariant to shoulder twists and frame ratio!
-      const frameUnit = hasUpper ? Math.max(rawSw * safeAspect, Math.hypot((shX - rawHipX) * safeAspect, shY - rawHipY)) : 0;
-      const framed = hasUpper && frameUnit >= 0.11 && frameUnit <= 0.56 && rawHipX >= 0.22 && rawHipX <= 0.78;
+      const torsoWorld = hasUpper ? Math.hypot((shX - rawHipX) * safeAspect, shY - rawHipY) : 0;
+      const frameUnit = hasUpper ? Math.max(rawSw * safeAspect, torsoWorld) : 0;
+      const framed = hasUpper && frameUnit >= 0.11 && frameUnit <= 0.56 && rawHipX >= 0.20 && rawHipX <= 0.80;
 
-      // Per-foot readiness for live onboarding badges (L FOOT coral-pink / R FOOT cyber-mint).
-      const footReadyVis = calibrated ? 0.2 : 0.30;
+      const footReadyVis = calibrated || homeLocked ? 0.2 : 0.30;
       const leftReady = present && !!la && la[2] >= footReadyVis && la[1] <= 0.99;
       const rightReady = present && !!ra && ra[2] >= footReadyVis && ra[1] <= 0.99;
-      const leftInSpot = calibrated ? leftReady : framed && leftReady;
-      const rightInSpot = calibrated ? rightReady : framed && rightReady;
+      const leftInSpot = calibrated || homeLocked ? leftReady : framed && leftReady;
+      const rightInSpot = calibrated || homeLocked ? rightReady : framed && rightReady;
+      const handsReady = present && !!lw && !!rw && (lw[2] ?? 0) >= 0.25 && (rw[2] ?? 0) >= 0.25;
 
-      const minVis = calibrated ? 0.2 : 0.35;
+      const minVis = calibrated || homeLocked ? 0.2 : 0.35;
       const feetVisible =
         present &&
         !!la &&
@@ -700,75 +654,143 @@ export function createFloorTracker() {
         la[1] <= 0.99 &&
         ra[1] <= 0.99;
 
+      const anchorL: [number, number] = la && leftReady ? [la[0], la[1]] : [baseLX, baseLY];
+      const anchorR: [number, number] = ra && rightReady ? [ra[0], ra[1]] : [baseRX, baseRY];
+
       if (!feetVisible) {
-        if (!calibrated) clearCalBuffer();
+        if (!homeLocked) {
+          clearCalBuffer();
+          calStage = 'framing';
+        }
         clearSmooth();
-        leftPad = rightPad = null;
+        prevLeft = prevRight = prevLHand = prevRHand = prevClap = prevJump = false;
         return {
           calibrated,
-          calibrationProgress: calibrated ? 1 : 0,
+          homeLocked,
+          calStage: homeLocked ? calStage : 'framing',
+          calibrationProgress: homeLocked ? 1 : 0,
           calibrationCue: present ? 'Step back or tilt camera to show both feet' : 'Step into view of the camera',
           inSweetSpot: false,
           leftInSpot,
           rightInSpot,
-          dx: 0,
-          dz: 0,
-          left: neutral,
-          right: neutral,
-          activePad: null,
+          handsReady,
+          leftReach,
+          rightReach,
+          footAnchorL: anchorL,
+          footAnchorR: anchorR,
+          left: neutralFoot,
+          right: neutralFoot,
+          lhand: neutralHand,
+          rhand: neutralHand,
+          clap: false,
+          jumping: false,
           activePads: [],
           triggered,
           feetVisible: false,
         };
       }
 
-      const hipX = (lh[0] + rh[0]) * 0.5;
-      // Adaptive One-Euro filter directly on floor-space ankle positions!
       const lX = fLX.next(la[0], nowSec);
       const rX = fRX.next(ra[0], nowSec);
       const lY = fLY.next(la[1], nowSec);
       const rY = fRY.next(ra[1], nowSec);
       const hipY = fHipY.next(rawHipY, nowSec);
 
-      // Sweet-spot framing checks (like Table Tennis!)
-      if (!calibrated) {
-        if (frameUnit < 0.11) {
+      // Hand & Clap geometry (always safe to evaluate whenever shoulders & wrists are visible!)
+      const activeUnit = Math.max(0.11, homeLocked ? baseUnit : frameUnit);
+      const swWorld = Math.max(0.08, rawSw * safeAspect);
+      const lwOk = !!lw && (lw[2] ?? 0) >= 0.28;
+      const rwOk = !!rw && (rw[2] ?? 0) >= 0.28;
+
+      const wristDistWorld = lwOk && rwOk ? Math.hypot((lw[0] - rw[0]) * safeAspect, lw[1] - rw[1]) : Infinity;
+      const clapAvgY = lwOk && rwOk ? (lw[1] + rw[1]) * 0.5 : 1;
+      // Clap: both wrists come close together AND raised to chest/shoulder/overhead height!
+      const isClapRaw =
+        lwOk &&
+        rwOk &&
+        wristDistWorld <= Math.max(0.075, swWorld * 0.55) &&
+        clapAvgY <= rawHipY - activeUnit * 0.18;
+
+      // Air Hand Left / Right: shoulder-relative wrist lifted outward/upward (suppressed during clap!).
+      const lHandHeight = lwOk ? (ls[1] + activeUnit * 0.08 - lw[1]) / (activeUnit * 0.52) : 0;
+      const lHandOut = lwOk ? (ls[0] - lw[0]) * safeAspect / (swWorld * 0.48) : 0;
+      const lRaise = clamp(Math.max(0, lHandHeight * 0.72 + Math.max(0, lHandOut) * 0.35), 0, 1);
+
+      const rHandHeight = rwOk ? (rs[1] + activeUnit * 0.08 - rw[1]) / (activeUnit * 0.52) : 0;
+      const rHandOut = rwOk ? (rw[0] - rs[0]) * safeAspect / (swWorld * 0.48) : 0;
+      const rRaise = clamp(Math.max(0, rHandHeight * 0.72 + Math.max(0, rHandOut) * 0.35), 0, 1);
+
+      const isLHandRaw = !isClapRaw && lwOk && (lw[1] <= ls[1] - activeUnit * 0.12 || (lw[1] <= ls[1] + activeUnit * 0.12 && (ls[0] - lw[0]) * safeAspect >= swWorld * 0.36));
+      const isRHandRaw = !isClapRaw && rwOk && (rw[1] <= rs[1] - activeUnit * 0.12 || (rw[1] <= rs[1] + activeUnit * 0.12 && (rw[0] - rs[0]) * safeAspect >= swWorld * 0.36));
+
+      // ---- PHASE 1: Neutral HOME Lock ----
+      if (!homeLocked) {
+        if (!framed) {
           clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Come a little closer', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
-        }
-        if (frameUnit > 0.56) {
-          clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Step back slightly for full-body view', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
-        }
-        if (hipX < 0.22) {
-          clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your right', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
-        }
-        if (hipX > 0.78) {
-          clearCalBuffer();
-          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your left', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+          calStage = 'framing';
+          const cue =
+            frameUnit < 0.11
+              ? 'Come a little closer'
+              : frameUnit > 0.56
+                ? 'Step back slightly for full-body view'
+                : rawHipX < 0.20
+                  ? 'Move a little to your right'
+                  : 'Move a little to your left';
+          return {
+            calibrated: false,
+            homeLocked: false,
+            calStage: 'framing',
+            calibrationProgress: 0,
+            calibrationCue: cue,
+            inSweetSpot: false,
+            leftInSpot: false,
+            rightInSpot: false,
+            handsReady,
+            leftReach,
+            rightReach,
+            footAnchorL: anchorL,
+            footAnchorR: anchorR,
+            left: neutralFoot,
+            right: neutralFoot,
+            lhand: neutralHand,
+            rhand: neutralHand,
+            clap: false,
+            jumping: false,
+            activePads: [],
+            triggered,
+            feetVisible: true,
+          };
         }
 
+        calStage = 'home';
         const dt = Number.isFinite(lastHoldSec) ? Math.max(0, Math.min(0.1, nowSec - lastHoldSec)) : 0.033;
         lastHoldSec = nowSec;
-        const move = Number.isFinite(lastMidX) ? Math.hypot((hipX - lastMidX) * safeAspect, (la[1] + ra[1]) * 0.5 - lastMidY) : 0;
-        lastMidX = hipX;
+        const move = Number.isFinite(lastMidX) ? Math.hypot((rawHipX - lastMidX) * safeAspect, (la[1] + ra[1]) * 0.5 - lastMidY) : 0;
+        lastMidX = rawHipX;
         lastMidY = (la[1] + ra[1]) * 0.5;
 
         if (move > frameUnit * 0.22) {
-          holdElapsed = Math.max(0, holdElapsed - dt * 1.5);
+          holdElapsed = Math.max(0, holdElapsed - dt * 1.4);
           return {
             calibrated: false,
+            homeLocked: false,
+            calStage: 'home',
             calibrationProgress: holdElapsed / HOLD_SEC,
             calibrationCue: 'Hold still inside HOME…',
             inSweetSpot: true,
             leftInSpot,
             rightInSpot,
-            dx: 0,
-            dz: 0,
-            left: neutral,
-            right: neutral,
-            activePad: null,
+            handsReady,
+            leftReach,
+            rightReach,
+            footAnchorL: anchorL,
+            footAnchorR: anchorR,
+            left: neutralFoot,
+            right: neutralFoot,
+            lhand: neutralHand,
+            rhand: neutralHand,
+            clap: false,
+            jumping: false,
             activePads: [],
             triggered,
             feetVisible: true,
@@ -790,20 +812,34 @@ export function createFloorTracker() {
           baseLY = median(bufLY);
           baseRY = median(bufRY);
           baseHipY = median(bufHipY);
-          calibrated = true;
-          clearCalBuffer();
+          // Sensible torso-scaled defaults before the 3-tap check refines them.
+          leftReach = clamp(baseUnit * 0.36, 0.06, 0.18);
+          rightReach = clamp(baseUnit * 0.36, 0.06, 0.18);
+          homeLocked = true;
+          calStage = 'tapLeft';
+          tapHold = 0;
+          peakLeftTap = peakRightTap = 0;
+          lastHoldSec = nowSec;
           return {
-            calibrated: true,
-            calibrationProgress: 1,
-            calibrationCue: 'LOCKED & LOADED!',
+            calibrated: false,
+            homeLocked: true,
+            calStage: 'tapLeft',
+            calibrationProgress: 0,
+            calibrationCue: 'Step 1/3 · Tap your LEFT foot out!',
             inSweetSpot: true,
             leftInSpot: true,
             rightInSpot: true,
-            dx: 0,
-            dz: 0,
-            left: neutral,
-            right: neutral,
-            activePad: null,
+            handsReady,
+            leftReach,
+            rightReach,
+            footAnchorL: [baseLX, baseLY],
+            footAnchorR: [baseRX, baseRY],
+            left: neutralFoot,
+            right: neutralFoot,
+            lhand: { raise: lRaise, active: isLHandRaw },
+            rhand: { raise: rRaise, active: isRHandRaw },
+            clap: isClapRaw,
+            jumping: false,
             activePads: [],
             triggered,
             feetVisible: true,
@@ -812,140 +848,211 @@ export function createFloorTracker() {
 
         return {
           calibrated: false,
+          homeLocked: false,
+          calStage: 'home',
           calibrationProgress: Math.min(0.99, holdElapsed / HOLD_SEC),
           calibrationCue: 'Sweet spot! Hold steady…',
           inSweetSpot: true,
           leftInSpot,
           rightInSpot,
-          dx: 0,
-          dz: 0,
-          left: neutral,
-          right: neutral,
-          activePad: null,
+          handsReady,
+          leftReach,
+          rightReach,
+          footAnchorL: anchorL,
+          footAnchorR: anchorR,
+          left: neutralFoot,
+          right: neutralFoot,
+          lhand: neutralHand,
+          rhand: neutralHand,
+          clap: false,
+          jumping: false,
           activePads: [],
           triggered,
           feetVisible: true,
         };
       }
 
-      // TRUE ROOM-FLOOR ANCHORED X + LIVE PLANTED-FOOT FLOOR PLANE FOR Y!
-      // On a living-room rug, stepping 6 inches closer/farther shifts baseLY slightly — so
-      // measuring lift against the OTHER planted foot (max(lY, rY)) kills permanent floating-on-FRONT bugs!
-      const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-      const xScale = Math.max(0.06, baseUnit * 0.52);
-      const yScale = Math.max(0.075, baseUnit * 0.46);
+      // ---- PHASE 2: Quick 3-Tap Personal Reach Calibration ----
+      if (!calibrated) {
+        const dt = Number.isFinite(lastHoldSec) ? Math.max(0, Math.min(0.1, nowSec - lastHoldSec)) : 0.033;
+        lastHoldSec = nowSec;
+        const leftDist = Math.max(0, (baseLX - lX) * safeAspect);
+        const rightDist = Math.max(0, (rX - baseRX) * safeAspect);
+        const minTap = Math.max(0.035, baseUnit * 0.16);
 
-      const ldx = clamp(((lX - baseLX) * safeAspect) / xScale, -1.0, 1.0);
-      const rdx = clamp(((rX - baseRX) * safeAspect) / xScale, -1.0, 1.0);
-      const lvx = clamp((fLX.vel * safeAspect) / xScale, -6, 6);
-      const rvx = clamp((fRX.vel * safeAspect) / xScale, -6, 6);
+        if (calStage === 'tapLeft') {
+          if (leftDist >= minTap) {
+            peakLeftTap = Math.max(peakLeftTap, leftDist);
+            tapHold += dt;
+            if (tapHold >= 0.14) {
+              leftReach = clamp(peakLeftTap * 0.72, 0.05, 0.20);
+              calStage = 'tapRight';
+              tapHold = 0;
+            }
+          } else {
+            tapHold = Math.max(0, tapHold - dt);
+          }
+          return {
+            calibrated: false,
+            homeLocked: true,
+            calStage,
+            calibrationProgress: clamp(tapHold / 0.14, 0, 1),
+            calibrationCue: calStage === 'tapRight' ? 'Step 2/3 · Tap your RIGHT foot out!' : 'Step 1/3 · Tap your LEFT foot out!',
+            inSweetSpot: true,
+            leftInSpot: true,
+            rightInSpot: true,
+            handsReady,
+            leftReach,
+            rightReach,
+            footAnchorL: [baseLX, baseLY],
+            footAnchorR: [baseRX, baseRY],
+            left: { dx: -clamp(leftDist / leftReach, 0, 1), lift: 0, vx: 0, pad: leftDist >= minTap ? 'left' : null },
+            right: neutralFoot,
+            lhand: { raise: lRaise, active: isLHandRaw },
+            rhand: { raise: rRaise, active: isRHandRaw },
+            clap: isClapRaw,
+            jumping: false,
+            activePads: leftDist >= minTap ? ['left'] : [],
+            triggered,
+            feetVisible: true,
+          };
+        }
 
+        if (calStage === 'tapRight') {
+          if (rightDist >= minTap) {
+            peakRightTap = Math.max(peakRightTap, rightDist);
+            tapHold += dt;
+            if (tapHold >= 0.14) {
+              rightReach = clamp(peakRightTap * 0.72, 0.05, 0.20);
+              calStage = 'clap';
+              tapHold = 0;
+            }
+          } else {
+            tapHold = Math.max(0, tapHold - dt);
+          }
+          return {
+            calibrated: false,
+            homeLocked: true,
+            calStage,
+            calibrationProgress: clamp(tapHold / 0.14, 0, 1),
+            calibrationCue: calStage === 'clap' ? 'Step 3/3 · Give a high CLAP!' : 'Step 2/3 · Tap your RIGHT foot out!',
+            inSweetSpot: true,
+            leftInSpot: true,
+            rightInSpot: true,
+            handsReady,
+            leftReach,
+            rightReach,
+            footAnchorL: [baseLX, baseLY],
+            footAnchorR: [baseRX, baseRY],
+            left: neutralFoot,
+            right: { dx: clamp(rightDist / rightReach, 0, 1), lift: 0, vx: 0, pad: rightDist >= minTap ? 'right' : null },
+            lhand: { raise: lRaise, active: isLHandRaw },
+            rhand: { raise: rRaise, active: isRHandRaw },
+            clap: isClapRaw,
+            jumping: false,
+            activePads: rightDist >= minTap ? ['right'] : [],
+            triggered,
+            feetVisible: true,
+          };
+        }
+
+        // Step 3/3: High clap!
+        if (isClapRaw) {
+          tapHold += dt;
+          if (tapHold >= 0.08) {
+            calibrated = true;
+            calStage = 'ready';
+          }
+        }
+        return {
+          calibrated,
+          homeLocked: true,
+          calStage,
+          calibrationProgress: calibrated ? 1 : clamp(tapHold / 0.08, 0, 1),
+          calibrationCue: calibrated ? 'LOCKED & LOADED!' : 'Step 3/3 · Give a high CLAP!',
+          inSweetSpot: true,
+          leftInSpot: true,
+          rightInSpot: true,
+          handsReady,
+          leftReach,
+          rightReach,
+          footAnchorL: [baseLX, baseLY],
+          footAnchorR: [baseRX, baseRY],
+          left: neutralFoot,
+          right: neutralFoot,
+          lhand: { raise: lRaise, active: isLHandRaw },
+          rhand: { raise: rRaise, active: isRHandRaw },
+          clap: isClapRaw,
+          jumping: false,
+          activePads: isClapRaw ? ['clap'] : [],
+          triggered,
+          feetVisible: true,
+        };
+      }
+
+      // ---- PHASE 3: Live 6-Move Gameplay Tracking (Personalized Reach!) ----
+      const ldx = clamp(((lX - baseLX) * safeAspect) / Math.max(0.045, leftReach), -1, 1);
+      const rdx = clamp(((rX - baseRX) * safeAspect) / Math.max(0.045, rightReach), -1, 1);
+      const lvx = clamp((fLX.vel * safeAspect) / Math.max(0.045, leftReach), -6, 6);
+      const rvx = clamp((fRX.vel * safeAspect) / Math.max(0.045, rightReach), -6, 6);
+
+      const yScale = Math.max(0.075, baseUnit * 0.44);
       const hipRise = (baseHipY - hipY) / yScale;
       const lAbsLift = clamp((baseLY - lY) / yScale, 0, 1);
       const rAbsLift = clamp((baseRY - rY) / yScale, 0, 1);
-      // True two-foot jump: BOTH feet high above locked rug baseline AND hips clearly rising.
-      const bothRise = hipRise > 0.36 && Math.min(lAbsLift, rAbsLift) >= 0.40;
+      // True two-foot JUMP: BOTH ankles high above rug + hips rising together (never confused with Clap!).
+      const jumping = allowJump && hipRise > 0.34 && Math.min(lAbsLift, rAbsLift) >= 0.36;
 
-      // Single-leg lift is measured relative to the planted foot right now on the floor!
-      // Standing flat ANYWHERE on the rug (closer, farther, leaning) gives 0.00 lift on BOTH feet!
-      const floorY = Math.max(lY, rY);
-      const lFloorLift = bothRise ? lAbsLift : clamp((floorY - lY) / yScale, 0, 1);
-      const rFloorLift = bothRise ? rAbsLift : clamp((floorY - rY) / yScale, 0, 1);
-      const lvlift = clamp(-fLY.vel / yScale, -6, 6);
-      const rvlift = clamp(-fRY.vel / yScale, -6, 6);
+      // Personalized foot hit thresholds (enter 0.65 of measured tap reach, exit 0.36)
+      const leftOn = !jumping && (prevLeft ? ldx <= -0.36 : ldx <= -0.65 || (ldx <= -0.45 && lvx <= -1.8));
+      const rightOn = !jumping && (prevRight ? rdx >= 0.36 : rdx >= 0.65 || (rdx >= 0.45 && rvx >= 1.8));
 
-      // BACK (Stage 2): requires ONLY one foot stepping clearly lower than the locked baseline
-      // while the other foot stays calm near HOME (prevents distance shifts & lifted legs from triggering BACK!).
-      const lNearHomeY = Math.abs(lY - baseLY) < yScale * 0.28;
-      const rNearHomeY = Math.abs(rY - baseRY) < yScale * 0.28;
-      const lBackDrop = rNearHomeY ? clamp((lY - baseLY) / yScale, 0, 1) : 0;
-      const rBackDrop = lNearHomeY ? clamp((rY - baseRY) / yScale, 0, 1) : 0;
+      const clapOn = allowClap && isClapRaw;
+      const lHandOn = !clapOn && isLHandRaw;
+      const rHandOn = !clapOn && isRHandRaw;
 
-      const ldz = lFloorLift > lBackDrop ? lFloorLift : -lBackDrop;
-      const rdz = rFloorLift > rBackDrop ? rFloorLift : -rBackDrop;
+      if (leftOn && !prevLeft) fire('left', nowSec, triggered);
+      if (rightOn && !prevRight) fire('right', nowSec, triggered);
+      if (lHandOn && !prevLHand) fire('lhand', nowSec, triggered);
+      if (rHandOn && !prevRHand) fire('rhand', nowSec, triggered);
+      if (clapOn && !prevClap) fire('clap', nowSec, triggered);
+      if (jumping && !prevJump) fire('jump', nowSec, triggered);
 
-      if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
-        triggered.push('jump');
-        lastTrigger.jump = nowSec;
-      }
-      prevJump = bothRise;
+      prevLeft = leftOn;
+      prevRight = rightOn;
+      prevLHand = lHandOn;
+      prevRHand = rHandOn;
+      prevClap = clapOn;
+      prevJump = jumping;
 
-      let nextLeft: StepPadId | null = bothRise
-        ? 'jump'
-        : classifyWithHysteresis(ldx, ldz, lFloorLift, lvx, lvlift, 'left', leftPad, padCount);
-      let nextRight: StepPadId | null = bothRise
-        ? 'jump'
-        : classifyWithHysteresis(rdx, rdz, rFloorLift, rvx, rvlift, 'right', rightPad, padCount);
-
-      // Table-Tennis-style single-dominant-limb isolation:
-      // Lifting ONLY one leg must NEVER drag the planted foot onto FRONT!
-      if (!bothRise) {
-        if (nextLeft === 'front' && nextRight === 'front') {
-          if (rFloorLift > lFloorLift * 1.25 || rFloorLift > lFloorLift + 0.08) {
-            nextLeft = null;
-          } else if (lFloorLift > rFloorLift * 1.25 || lFloorLift > rFloorLift + 0.08) {
-            nextRight = null;
-          } else if (rightPad === 'front' && leftPad !== 'front') {
-            nextLeft = null;
-          } else if (leftPad === 'front' && rightPad !== 'front') {
-            nextRight = null;
-          } else if (rFloorLift >= lFloorLift) {
-            nextLeft = null;
-          } else {
-            nextRight = null;
-          }
-        }
-      }
-
-      for (const [prev, next] of [
-        [leftPad, nextLeft],
-        [rightPad, nextRight],
-      ] as const) {
-        if (next && next !== 'jump' && next !== prev && !triggered.includes(next) && nowSec - (lastTrigger[next] ?? -9) > REARM_SEC) {
-          triggered.push(next);
-          lastTrigger[next] = nowSec;
-        }
-      }
-      leftPad = nextLeft;
-      rightPad = nextRight;
-
-      const lIntent = detectIntent(ldx, lFloorLift, lvx, lvlift, 'left');
-      const rIntent = detectIntent(rdx, rFloorLift, rvx, rvlift, 'right');
-
-      const activePads = Array.from(new Set([leftPad, rightPad].filter((p): p is StepPadId => p !== null)));
-      const dx = Math.abs(ldx) > Math.abs(rdx) ? ldx : rdx;
-      const dz = Math.abs(ldz) > Math.abs(rdz) ? ldz : rdz;
+      const activePads: StepPadId[] = [];
+      if (leftOn) activePads.push('left');
+      if (rightOn) activePads.push('right');
+      if (lHandOn) activePads.push('lhand');
+      if (rHandOn) activePads.push('rhand');
+      if (clapOn) activePads.push('clap');
+      if (jumping) activePads.push('jump');
 
       return {
         calibrated: true,
+        homeLocked: true,
+        calStage: 'ready',
         calibrationProgress: 1,
         calibrationCue: 'LOCKED & LOADED!',
         inSweetSpot: true,
         leftInSpot: true,
         rightInSpot: true,
-        dx,
-        dz,
-        left: {
-          dx: ldx,
-          dz: ldz,
-          lift: lFloorLift,
-          vx: lvx,
-          vlift: lvlift,
-          intentPad: lIntent.pad,
-          intentStrength: lIntent.strength,
-          pad: leftPad,
-        },
-        right: {
-          dx: rdx,
-          dz: rdz,
-          lift: rFloorLift,
-          vx: rvx,
-          vlift: rvlift,
-          intentPad: rIntent.pad,
-          intentStrength: rIntent.strength,
-          pad: rightPad,
-        },
-        activePad: activePads[0] ?? null,
+        handsReady,
+        leftReach,
+        rightReach,
+        footAnchorL: [baseLX, baseLY],
+        footAnchorR: [baseRX, baseRY],
+        left: { dx: ldx, lift: lAbsLift, vx: lvx, pad: jumping ? 'jump' : leftOn ? 'left' : null },
+        right: { dx: rdx, lift: rAbsLift, vx: rvx, pad: jumping ? 'jump' : rightOn ? 'right' : null },
+        lhand: { raise: lRaise, active: lHandOn },
+        rhand: { raise: rRaise, active: rHandOn },
+        clap: clapOn,
+        jumping,
         activePads,
         triggered,
         feetVisible: true,

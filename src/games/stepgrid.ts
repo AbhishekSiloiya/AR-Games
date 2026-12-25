@@ -1,9 +1,8 @@
-// STEP GRID — Option A: Retro Synthwave 3x3 Air Floor (6 Lit Pads + Center HOME / JUMP)
-// AudioContext-locked to src/song.ts so notes never drift from the beat.
+// STEP GRID V2 — Option 2: Air Hands + Center Clap + Floor L/R Feet + Full-Width Jump Wave
+// AudioContext-locked to src/song.ts, GPU translate3d() motion, crisp neon SVGs & 3-tap reach calibration.
 import {
   JUDGEMENT_COLOR,
   JUDGEMENT_LABEL,
-  STEP_PADS,
   buildStepGridChart,
   createFloorTracker,
   createRhythmSession,
@@ -18,55 +17,38 @@ import { audio, blip, inputLag, sfx, stopAllSfx, type Game, type PauseChange } f
 import { players, poseSamples, sim } from '../pose.ts';
 import '../step-grid.css';
 
-const SHOE_SVG = (side: 'L' | 'R', fill = 'rgba(222,255,117,.22)', stroke = '#deff75', badge?: 'L' | 'R') =>
+const SHOE_SVG = (side: 'L' | 'R', fill: string, stroke: string, badge: 'L' | 'R') =>
   `<svg viewBox="0 0 64 96">${
     side === 'R' ? '<g transform="translate(64,0) scale(-1,1)">' : '<g>'
-  }<path d="M22 10c10-2 20 8 22 24 1 11-2 20-3 28-1 9 2 18-4 24-5 5-16 4-21-2-6-7-4-17-3-26 1-10-4-18-3-29 1-11 4-17 12-19Z" fill="${fill}" stroke="${stroke}" stroke-width="4.2" stroke-linejoin="round"/><path d="M18 28h18M17 40h20M19 52h18" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" opacity=".78"/></g>${
-    badge
-      ? `<circle cx="${side === 'L' ? 27 : 37}" cy="58" r="12" fill="#0b031d" stroke="#fff" stroke-width="2"/><text x="${side === 'L' ? 27 : 37}" y="62.5" text-anchor="middle" fill="#fff" font-size="13" font-weight="900" font-family="system-ui,sans-serif">${badge}</text>`
-      : ''
-  }</svg>`;
+  }<path d="M22 10c10-2 20 8 22 24 1 11-2 20-3 28-1 9 2 18-4 24-5 5-16 4-21-2-6-7-4-17-3-26 1-10-4-18-3-29 1-11 4-17 12-19Z" fill="${fill}" stroke="${stroke}" stroke-width="4.2" stroke-linejoin="round"/><path d="M18 28h18M17 40h20M19 52h18" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" opacity=".82"/></g><circle cx="${side === 'L' ? 27 : 37}" cy="58" r="12" fill="#0b031d" stroke="#fff" stroke-width="2"/><text x="${side === 'L' ? 27 : 37}" y="62.5" text-anchor="middle" fill="#fff" font-size="13" font-weight="900" font-family="system-ui,sans-serif">${badge}</text></svg>`;
 
-/** Clean magnetic visual centers (%) inside .sg-matrix so boots sit crisply inside pads (zero border-hover jitter!). */
-const PAD_BOOT_CENTER: Record<StepPadId, [number, number]> = {
-  fl: [25, 17],
-  front: [50, 17],
-  fr: [75, 17],
-  left: [25, 50],
-  right: [75, 50],
-  back: [50, 83],
-  jump: [50, 50],
-};
+const HAND_SVG = (side: 'L' | 'R', color: string) =>
+  `<svg viewBox="0 0 64 64">${
+    side === 'R' ? '<g transform="translate(64,0) scale(-1,1)">' : '<g>'
+  }<path d="M18 33V19a4 4 0 0 1 8 0v10M26 29V12a4 4 0 0 1 8 0v17M34 29V15a4 4 0 0 1 8 0v16M42 31V22a3.8 3.8 0 0 1 7.6 0v15c0 11-7 19-18 19-8.5 0-14-4.5-18.4-12.6L9.4 36a3.8 3.8 0 0 1 6.7-3.6L18 35" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 
-/** Neutral resting boot coordinates flanking the "HOME" label so text stays 100% readable. */
-const HOME_L_X = 40.5;
-const HOME_R_X = 59.5;
-const HOME_Y = 50;
-/** Vertical target center (%) inside .sg-runway for each 3x3 matrix row (0=front, 1=mid, 2=back). */
-const ROW_TARGET_PCT: Record<0 | 1 | 2, number> = {
-  0: 51.8,
-  1: 70.0,
-  2: 88.2,
-};
+const CLAP_SVG = (color: string) =>
+  `<svg viewBox="0 0 72 72"><g fill="none" stroke="${color}" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"><path d="M36 9v7M22 14l4 5M50 14l-4 5"/><path d="M26 56l-9-16a3.5 3.5 0 0 1 6-3.6l4 6M22 39l-3-10a3.4 3.4 0 0 1 6.4-2.2l4.6 13M29 33l-1-9a3.3 3.3 0 0 1 6.5-.8l1.5 14"/><path d="M46 56l9-16a3.5 3.5 0 0 0-6-3.6l-4 6M50 39l3-10a3.4 3.4 0 0 0-6.4-2.2L42 39.8"/><path d="M26 56c3 4 6.5 6 10 6s7-2 10-6"/></g></svg>`;
+
+const ORB_STAR_SVG = `<svg viewBox="0 0 28 28"><path d="M14 2l3 9h9l-7.2 5.4L21.6 25 14 19.6 6.4 25l2.8-8.6L2 11h9z" fill="#0b031d"/></svg>`;
+
+const HOME_L_X = 41.5;
+const HOME_R_X = 58.5;
+const FLOOR_HOME_Y = 76;
 
 const KEY_TO_PAD: Record<string, StepPadId> = {
-  q: 'fl',
-  w: 'front',
-  arrowup: 'front',
-  e: 'fr',
+  q: 'lhand',
+  w: 'clap',
+  arrowup: 'clap',
+  e: 'rhand',
   a: 'left',
   arrowleft: 'left',
   d: 'right',
   arrowright: 'right',
-  s: 'back',
-  arrowdown: 'back',
   ' ': 'jump',
 };
 
-const padCellKey = (r: number, c: number) => `${r},${c}`;
-
 export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
-  // Pure crisp DOM/SVG synthwave floor over cleared PlayCanvas viewport -> locked 60fps on tablet->TV.
   scene.postFx?.(false);
   scene.sky('#090219');
 
@@ -79,42 +61,11 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const host = document.querySelector<HTMLElement>('.stage') ?? document.body;
   const root = document.createElement('div');
   root.className = 'sg-root';
-  root.setAttribute('aria-label', 'Step Grid dance floor');
+  root.setAttribute('aria-label', 'Step Grid V2 dance floor');
 
   const progressDots = [1, 2, 3, 4, 5]
     .map((s) => `<i class="${s < stage ? 'on' : s === stage ? 'now' : ''}"></i>`)
     .join('');
-
-  // Build 3x3 matrix cells (Option A: 6 active pads + center HOME/JUMP + 2 dimmed bottom corners)
-  const byCell = new Map<string, typeof STEP_PADS[number]>();
-  for (const p of STEP_PADS) byCell.set(padCellKey(p.row, p.col), p);
-
-  const matrixCells: string[] = [];
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 3; c++) {
-      if (r === 1 && c === 1) {
-        matrixCells.push(
-          `<button type="button" class="sg-pad home" data-pad="jump" aria-label="Jump on HOME pad">
-            <div class="sg-feet-pair">${SHOE_SVG('L')}${SHOE_SVG('R')}</div>
-            <small>HOME</small>
-          </button>`,
-        );
-        continue;
-      }
-      const p = byCell.get(padCellKey(r, c));
-      if (!p) {
-        matrixCells.push(`<div class="sg-pad off" aria-hidden="true"></div>`);
-        continue;
-      }
-      const activeInStage = spec.padCount === 6 || ['left', 'front', 'right'].includes(p.id);
-      matrixCells.push(
-        `<button type="button" class="sg-pad${activeInStage ? '' : ' dim'}" data-pad="${p.id}" style="--c:${p.color}" aria-label="${p.label} pad">
-          <b>${p.arrow}</b>
-          <small>${p.label}</small>
-        </button>`,
-      );
-    }
-  }
 
   root.innerHTML = `
     <div class="sg-stars" aria-hidden="true"></div>
@@ -152,31 +103,69 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         </div>
         <div class="sg-groove-track"><div class="sg-groove-fill"></div></div>
         <div class="sg-status-row">
-          <div class="sg-floor-badge" data-ok="true"><i aria-hidden="true"></i><span>FLOOR READY</span><button type="button" class="sg-recenter" aria-label="Re-center home stance">Re-center</button></div>
+          <div class="sg-floor-badge" data-ok="true"><i aria-hidden="true"></i><span>FLOOR READY</span><button type="button" class="sg-recenter" aria-label="Re-center stance">Re-center</button></div>
           <span class="sg-time">0:00</span>
         </div>
       </div>
     </div>
 
+    <!-- AIR ZONE: L HAND · CLAP · R HAND -->
+    <div class="sg-air-zone" role="group" aria-label="Air hand and clap targets">
+      <div class="sg-clap-rail" aria-hidden="true"></div>
+      <div class="sg-air-notes" aria-hidden="true"></div>
+      <button type="button" class="sg-air-pad" data-pad="lhand" style="--c:#ff4d8d" aria-label="Left hand air target">
+        ${HAND_SVG('L', '#ff4d8d')}
+        <small>L HAND</small>
+      </button>
+      <button type="button" class="sg-air-pad clap${spec.allowClap ? '' : ' dim'}" data-pad="clap" style="--c:#fbbf24" aria-label="Overhead clap target">
+        ${CLAP_SVG('#ffe57f')}
+        <small>CLAP</small>
+      </button>
+      <button type="button" class="sg-air-pad" data-pad="rhand" style="--c:#2ef2c2" aria-label="Right hand air target">
+        ${HAND_SVG('R', '#2ef2c2')}
+        <small>R HAND</small>
+      </button>
+    </div>
+
+    <div class="sg-pop" aria-live="polite"><span class="sg-pop-main"></span><small class="sg-pop-sub"></small></div>
+
+    <!-- FLOOR ZONE: Clean L FOOT · HOME · R FOOT + Full-width gold JUMP laser bar -->
     <div class="sg-runway-wrap">
       <div class="sg-runway">
         <div class="sg-lanes" aria-hidden="true"><div></div><div></div><div></div></div>
         <div class="sg-notes-layer" aria-hidden="true"></div>
-        <div class="sg-matrix" role="group" aria-label="3x3 floor dance mat">
-          ${matrixCells.join('')}
-          <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.90)', '#fff', 'L')}</div>
-          <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.90)', '#fff', 'R')}</div>
+        <div class="sg-floor-row" role="group" aria-label="Floor dance mat">
+          <button type="button" class="sg-pad" data-pad="left" style="--c:#ff4d8d" aria-label="Left foot pad">
+            <b>←</b>
+            <small>L FOOT</small>
+          </button>
+          <button type="button" class="sg-pad home" data-pad="jump" aria-label="HOME and jump pad">
+            <span class="sg-jump-chevrons" aria-hidden="true">▲ ▲ ▲</span>
+            <small>HOME</small>
+          </button>
+          <button type="button" class="sg-pad" data-pad="right" style="--c:#2ef2c2" aria-label="Right foot pad">
+            <b>→</b>
+            <small>R FOOT</small>
+          </button>
         </div>
+        <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.92)', '#fff', 'L')}</div>
+        <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.92)', '#fff', 'R')}</div>
       </div>
     </div>
 
-    <div class="sg-pop" aria-live="polite"><span class="sg-pop-main"></span><small class="sg-pop-sub"></small></div>
     <div class="sg-countdown" aria-live="assertive"></div>
+    <div class="sg-tip">${sim ? 'Keys: Q/E hands · W clap · A/D feet · Space jump' : 'Hands = top orbs · Clap = center · Feet = L/R · Jump = gold bar · R re-center'}</div>
+
     <div class="sg-calibrate" ${sim ? 'hidden' : ''} role="status" aria-live="polite">
       <div class="sg-cal-cam-wrap">
         <canvas class="sg-cal-cam" width="960" height="540"></canvas>
         <div class="sg-cal-badges">
           <span class="sg-foot-pill left" data-state="wait"><i aria-hidden="true"></i><b>L FOOT · STEP IN</b></span>
+          <div class="sg-step-chips">
+            <span class="sg-schip" data-step="tapLeft">1. Tap LEFT</span>
+            <span class="sg-schip" data-step="tapRight">2. Tap RIGHT</span>
+            <span class="sg-schip" data-step="clap">3. Clap!</span>
+          </div>
           <span class="sg-lock-banner" hidden>LOCKED &amp; LOADED · 3</span>
           <span class="sg-foot-pill right" data-state="wait"><i aria-hidden="true"></i><b>R FOOT · STEP IN</b></span>
         </div>
@@ -193,7 +182,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           <div class="sg-cal-copy">
             <h2>WALK INTO THE BOX &amp; LOCK</h2>
             <p class="sg-cal-cue">Stand so both feet sit inside the glowing box</p>
-            <small class="sg-cal-sub">Hold steady for 1.8s to lock your HOME stance — then start countdown</small>
+            <small class="sg-cal-sub">Quick 3-tap check tailors pads to your reach — or click Let's Dance anytime after locking</small>
           </div>
         </div>
         <div class="sg-cal-actions">
@@ -208,7 +197,6 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         </div>
       </div>
     </div>
-    <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step L/R onto lit pads · Lift foot for FRONT · R to re-center'}</div>
   `;
 
   host.appendChild(root);
@@ -218,6 +206,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const grooveLabelEl = root.querySelector<HTMLElement>('.sg-groove-label')!;
   const grooveFillEl = root.querySelector<HTMLElement>('.sg-groove-fill')!;
   const timeEl = root.querySelector<HTMLElement>('.sg-time')!;
+  const airZoneEl = root.querySelector<HTMLElement>('.sg-air-zone')!;
+  const airNotesLayer = root.querySelector<HTMLElement>('.sg-air-notes')!;
+  const floorRowEl = root.querySelector<HTMLElement>('.sg-floor-row')!;
+  const runwayEl = root.querySelector<HTMLElement>('.sg-runway')!;
   const notesLayer = root.querySelector<HTMLElement>('.sg-notes-layer')!;
   const popEl = root.querySelector<HTMLElement>('.sg-pop')!;
   const popMainEl = root.querySelector<HTMLElement>('.sg-pop-main')!;
@@ -226,7 +218,6 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const floorBadge = root.querySelector<HTMLElement>('.sg-floor-badge')!;
   const floorBadgeText = floorBadge.querySelector('span')!;
   const recenterBtn = root.querySelector<HTMLButtonElement>('.sg-recenter')!;
-  const matrixWrapEl = root.querySelector<HTMLElement>('.sg-matrix')!;
   const calBox = root.querySelector<HTMLElement>('.sg-calibrate')!;
   const calCanvas = root.querySelector<HTMLCanvasElement>('.sg-cal-cam')!;
   const calCtx = calCanvas.getContext('2d')!;
@@ -240,23 +231,52 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const leftPillText = leftPill.querySelector('b')!;
   const rightPill = root.querySelector<HTMLElement>('.sg-foot-pill.right')!;
   const rightPillText = rightPill.querySelector('b')!;
+  const stepChipsWrap = root.querySelector<HTMLElement>('.sg-step-chips')!;
+  const chipLeft = root.querySelector<HTMLElement>('.sg-schip[data-step="tapLeft"]')!;
+  const chipRight = root.querySelector<HTMLElement>('.sg-schip[data-step="tapRight"]')!;
+  const chipClap = root.querySelector<HTMLElement>('.sg-schip[data-step="clap"]')!;
   const lockBanner = root.querySelector<HTMLElement>('.sg-lock-banner')!;
   const timerBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('.sg-timer-opt'));
   const bootL = root.querySelector<HTMLElement>('.sg-boot.left')!;
   const bootR = root.querySelector<HTMLElement>('.sg-boot.right')!;
+
   const padEls = new Map<StepPadId, HTMLButtonElement>();
-  root.querySelectorAll<HTMLButtonElement>('.sg-pad[data-pad]').forEach((el) => {
+  root.querySelectorAll<HTMLButtonElement>('[data-pad]').forEach((el) => {
     padEls.set(el.dataset.pad as StepPadId, el);
   });
 
-  // Pre-create DOM nodes only for visible notes (pooled cleanly).
-  const noteNodes = new Map<string, HTMLElement>();
+  // Cache layout geometry via ResizeObserver for zero-reflow GPU translate3d() animations.
+  let runwayW = runwayEl.offsetWidth || 820;
+  let runwayH = runwayEl.offsetHeight || 460;
+  let airW = airZoneEl.offsetWidth || 1100;
+  let airH = airZoneEl.offsetHeight || 224;
+  const measure = () => {
+    runwayW = runwayEl.offsetWidth || runwayW;
+    runwayH = runwayEl.offsetHeight || runwayH;
+    airW = airZoneEl.offsetWidth || airW;
+    airH = airZoneEl.offsetHeight || airH;
+  };
+  const ro = new ResizeObserver(measure);
+  ro.observe(runwayEl);
+  ro.observe(airZoneEl);
+
+  const placeBoot = (el: HTMLElement, xPct: number, yPct: number, lift = 0, burst = false, gold = false) => {
+    const px = (xPct / 100) * runwayW;
+    const py = (yPct / 100) * runwayH;
+    const sc = 1 + lift * 0.22 + (gold ? 0.16 : burst ? 0.08 : 0);
+    el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+    el.classList.toggle('burst', burst);
+    el.classList.toggle('jump', gold);
+  };
+
+  const floorNotes = new Map<string, HTMLElement>();
+  const airNotes = new Map<string, HTMLElement[]>();
   const padFlashUntil: Partial<Record<StepPadId, number>> = {};
   const padMissUntil: Partial<Record<StepPadId, number>> = {};
 
   const showDebug = location.search.includes('debug=1');
   const debugEl = document.createElement('div');
-  debugEl.style.cssText = 'position:absolute;left:32px;top:140px;z-index:25;padding:4px 10px;border-radius:8px;background:rgba(0,0,0,.86);border:1px solid rgba(46,242,194,.45);font:700 11px/1.3 ui-monospace,monospace;color:#2ef2c2;display:' + (showDebug ? 'block' : 'none');
+  debugEl.style.cssText = 'position:absolute;left:30px;top:140px;z-index:28;padding:4px 10px;border-radius:8px;background:rgba(0,0,0,.86);border:1px solid rgba(46,242,194,.45);font:700 11px/1.3 ui-monospace,monospace;color:#2ef2c2;display:' + (showDebug ? 'block' : 'none');
   root.appendChild(debugEl);
 
   const readSavedStartSec = (): 3 | 5 | 7 => {
@@ -277,57 +297,29 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   };
   syncTimerBtns();
 
-  // Cache container pixel dimensions via ResizeObserver so notes & boots animate purely via GPU translate3d()!
-  let notesLayerH = notesLayer.offsetHeight || 520;
-  let matrixW = matrixWrapEl.offsetWidth || 750;
-  let matrixH = matrixWrapEl.offsetHeight || 300;
-  const measureLayout = () => {
-    notesLayerH = notesLayer.offsetHeight || notesLayerH;
-    matrixW = matrixWrapEl.offsetWidth || matrixW;
-    matrixH = matrixWrapEl.offsetHeight || matrixH;
-  };
-  const ro = new ResizeObserver(measureLayout);
-  ro.observe(notesLayer);
-  ro.observe(matrixWrapEl);
-  const placeBoot = (el: HTMLElement, xPct: number, yPct: number, lift = 0, burst = false) => {
-    const px = (xPct / 100) * matrixW;
-    const py = (yPct / 100) * matrixH;
-    const sc = 1 + lift * 0.24 + (burst ? 0.1 : 0);
-    el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
-    el.classList.toggle('burst', burst);
-  };
-
   let musicCtrl: ReturnType<typeof playSong> | null = null;
   let lastFloor: ReturnType<typeof tracker.update> | null = null;
   let lastPoseSeq = -1;
   let lastPoseAt = 0;
   let poseHz = 0;
   let lastFrameAgeMs = 0;
-  let bootLX = HOME_L_X, bootLY = HOME_Y, bootRX = HOME_R_X, bootRY = HOME_Y;
+  let bootLX = HOME_L_X, bootLY = FLOOR_HOME_Y, bootRX = HOME_R_X, bootRY = FLOOR_HOME_Y;
   let onboarding = !sim;
-  let feetLocked = false;
+  let calDoneReady = false;
   let lockedHoldSec = 0;
   let calTime = 0;
-  let elapsed = -2.4; // crisp 3-2-1-GO lead-in
+  let elapsed = -2.2;
   let ended = false;
   let paused = false;
   let popHideAt = 0;
   let manualOffsetSec = 0;
 
-  const setFootPill = (
-    el: HTMLElement,
-    labelEl: HTMLElement,
-    side: 'L' | 'R',
-    locked: boolean,
-    ready: boolean,
-  ) => {
-    const state = locked ? 'locked' : ready ? 'ready' : 'wait';
-    el.dataset.state = state;
-    labelEl.textContent = locked ? `${side} FOOT · LOCKED` : ready ? `${side} FOOT · IN BOX` : `${side} FOOT · STEP IN`;
+  const setFootPill = (el: HTMLElement, textEl: HTMLElement, side: 'L' | 'R', locked: boolean, ready: boolean) => {
+    el.dataset.state = locked ? 'locked' : ready ? 'ready' : 'wait';
+    textEl.textContent = locked ? `${side} FOOT · LOCKED` : ready ? `${side} FOOT · IN BOX` : `${side} FOOT · STEP IN`;
   };
 
-  // Draws the live mirrored camera feed + glowing sweet-spot floor box + bright L/R ankle dots inside onboarding.
-  const drawCalCam = (body: number[][], inSpot: boolean, locked: boolean, leftReady: boolean, rightReady: boolean) => {
+  const drawCalCam = (body: number[][], state: ReturnType<typeof tracker.update>) => {
     const w = calCanvas.width;
     const h = calCanvas.height;
     calCtx.clearRect(0, 0, w, h);
@@ -345,44 +337,72 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       calCtx.fillStyle = '#120b24';
       calCtx.fillRect(0, 0, w, h);
     }
-    // Subtle dark vignette for neon legibility
     calCtx.fillStyle = 'rgba(9, 4, 22, 0.24)';
     calCtx.fillRect(0, 0, w, h);
 
-    // Glowing floor target box showing EXACTLY where to stand
-    const boxColor = locked ? '#deff75' : inSpot ? '#2ef2c2' : '#fbbf24';
-    const bx = w * 0.24;
-    const bw = w * 0.52;
-    const by = h * 0.12;
-    const bh = h * 0.82;
+    // Outer framing guide box
+    const boxColor = state.calibrated ? '#deff75' : state.inSweetSpot ? '#2ef2c2' : '#fbbf24';
     calCtx.strokeStyle = boxColor;
-    calCtx.lineWidth = locked ? 5 : 4;
-    calCtx.setLineDash(locked ? [] : [14, 10]);
-    calCtx.strokeRect(bx, by, bw, bh);
+    calCtx.lineWidth = state.calibrated ? 5 : 4;
+    calCtx.setLineDash(state.calibrated ? [] : [14, 10]);
+    calCtx.strokeRect(w * 0.22, h * 0.10, w * 0.56, h * 0.84);
     calCtx.setLineDash([]);
 
-    // Separate L & R footprint ovals aligned with typical living-room full-body camera height
-    calCtx.fillStyle = leftReady || locked ? 'rgba(255, 77, 141, 0.34)' : 'rgba(251, 191, 36, 0.14)';
-    calCtx.strokeStyle = leftReady || locked ? '#ff4d8d' : '#fbbf24';
-    calCtx.lineWidth = leftReady || locked ? 4 : 3;
-    calCtx.setLineDash(leftReady || locked ? [] : [6, 5]);
-    calCtx.beginPath();
-    calCtx.ellipse(w * 0.44, h * 0.76, 36, 18, 0, 0, Math.PI * 2);
-    calCtx.fill();
-    calCtx.stroke();
+    // Air hand & Clap guide rings inside onboarding camera
+    const airActive = state.calStage === 'clap' || state.calibrated;
+    const drawAirRing = (cx: number, cy: number, r: number, color: string, label: string, hot: boolean) => {
+      calCtx.fillStyle = hot ? color.replace(')', ', 0.34)').replace('rgb', 'rgba') : 'rgba(12, 9, 24, 0.40)';
+      calCtx.strokeStyle = color;
+      calCtx.lineWidth = hot ? 5 : airActive ? 3.5 : 2.5;
+      calCtx.beginPath();
+      calCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      calCtx.fill();
+      calCtx.stroke();
+      calCtx.fillStyle = '#fff';
+      calCtx.font = '900 14px system-ui, sans-serif';
+      calCtx.textAlign = 'center';
+      calCtx.textBaseline = 'middle';
+      calCtx.fillText(label, cx, cy);
+    };
+    drawAirRing(w * 0.30, h * 0.30, 44, state.lhand.active ? 'rgb(255,77,141)' : '#ff4d8d', 'L HAND', state.lhand.active);
+    drawAirRing(w * 0.70, h * 0.30, 44, state.rhand.active ? 'rgb(46,242,194)' : '#2ef2c2', 'R HAND', state.rhand.active);
+    drawAirRing(w * 0.50, h * 0.21, 52, state.clap || state.calStage === 'clap' ? '#fbbf24' : 'rgba(251,191,36,0.55)', 'CLAP', state.clap);
 
-    calCtx.fillStyle = rightReady || locked ? 'rgba(46, 242, 194, 0.34)' : 'rgba(251, 191, 36, 0.14)';
-    calCtx.strokeStyle = rightReady || locked ? '#2ef2c2' : '#fbbf24';
-    calCtx.lineWidth = rightReady || locked ? 4 : 3;
-    calCtx.setLineDash(rightReady || locked ? [] : [6, 5]);
-    calCtx.beginPath();
-    calCtx.ellipse(w * 0.56, h * 0.76, 36, 18, 0, 0, Math.PI * 2);
-    calCtx.fill();
-    calCtx.stroke();
-    calCtx.setLineDash([]);
+    // Dynamic footprint ovals hugging the player's actual foot height!
+    const [lxN, lyN] = state.footAnchorL;
+    const [rxN, ryN] = state.footAnchorR;
+    const drawFootOval = (cx: number, cy: number, color: string, fill: string, solid: boolean, label?: string) => {
+      calCtx.fillStyle = fill;
+      calCtx.strokeStyle = color;
+      calCtx.lineWidth = solid ? 4 : 3;
+      calCtx.setLineDash(solid ? [] : [6, 5]);
+      calCtx.beginPath();
+      calCtx.ellipse(cx, cy, 34, 16, 0, 0, Math.PI * 2);
+      calCtx.fill();
+      calCtx.stroke();
+      calCtx.setLineDash([]);
+      if (label) {
+        calCtx.fillStyle = '#fff';
+        calCtx.font = '900 12px system-ui, sans-serif';
+        calCtx.textAlign = 'center';
+        calCtx.textBaseline = 'middle';
+        calCtx.fillText(label, cx, cy);
+      }
+    };
+    drawFootOval(lxN * w, lyN * h, state.leftInSpot ? '#ff4d8d' : '#fbbf24', 'rgba(255,77,141,0.22)', state.homeLocked || state.leftInSpot);
+    drawFootOval(rxN * w, ryN * h, state.rightInSpot ? '#2ef2c2' : '#fbbf24', 'rgba(46,242,194,0.22)', state.homeLocked || state.rightInSpot);
 
-    // Draw tracked body & bold L/R ankle markers
-    const segs = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+    // Show personalized left/right reach target markers once HOME is locked!
+    if (state.homeLocked) {
+      const aspect = players[0].frame?.aspect > 0.4 ? players[0].frame.aspect : 16 / 9;
+      const lrPx = (state.leftReach / aspect) * w;
+      const rrPx = (state.rightReach / aspect) * w;
+      drawFootOval(Math.max(46, lxN * w - lrPx), lyN * h, '#ff4d8d', state.calStage === 'tapLeft' ? 'rgba(255,77,141,0.38)' : 'rgba(255,77,141,0.16)', state.calStage !== 'tapLeft', state.calStage === 'tapLeft' ? 'TAP L' : 'L OK');
+      drawFootOval(Math.min(w - 46, rxN * w + rrPx), ryN * h, '#2ef2c2', state.calStage === 'tapRight' ? 'rgba(46,242,194,0.38)' : 'rgba(46,242,194,0.16)', state.calStage === 'clap' || state.calibrated, state.calStage === 'tapRight' ? 'TAP R' : state.calStage === 'tapLeft' ? 'NEXT' : 'R OK');
+    }
+
+    // Tracked skeleton + bold wrist & ankle dots
+    const segs = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
     calCtx.strokeStyle = 'rgba(46, 242, 194, 0.90)';
     calCtx.lineWidth = 6;
     calCtx.lineCap = 'round';
@@ -395,32 +415,33 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       calCtx.lineTo(qb[0] * w, qb[1] * h);
       calCtx.stroke();
     }
-    for (const [idx, color, label] of [[27, '#ff4d8d', 'L'], [28, '#2ef2c2', 'R']] as const) {
+    for (const [idx, color, label] of [[15, '#ff4d8d', 'L'], [16, '#2ef2c2', 'R'], [27, '#ff4d8d', 'L'], [28, '#2ef2c2', 'R']] as const) {
       const q = body[idx];
       if (!q || q[2] < 0.2) continue;
       calCtx.fillStyle = color;
       calCtx.strokeStyle = '#fff';
-      calCtx.lineWidth = 4;
+      calCtx.lineWidth = 3.5;
       calCtx.beginPath();
-      calCtx.arc(q[0] * w, q[1] * h, 18, 0, Math.PI * 2);
+      calCtx.arc(q[0] * w, q[1] * h, idx < 20 ? 14 : 16, 0, Math.PI * 2);
       calCtx.fill();
       calCtx.stroke();
       calCtx.fillStyle = '#0b031d';
-      calCtx.font = '900 18px system-ui, sans-serif';
+      calCtx.font = '900 15px system-ui, sans-serif';
       calCtx.textAlign = 'center';
       calCtx.textBaseline = 'middle';
       calCtx.fillText(label, q[0] * w, q[1] * h + 1);
     }
   };
 
-  // Multi-sensory feedback: expanding neon ripple + radial sparks + micro screen shake + distinct SFX/buzzer!
+  // Multi-sensory feedback: distinct sound for every move!
   const kickShake = () => {
     if (reduced) return;
     root.classList.remove('shake');
     void root.offsetWidth;
     root.classList.add('shake');
   };
-  const spawnPadJuice = (padId: StepPadId, color: string, sparkCount: number) => {
+
+  const spawnJuice = (padId: StepPadId, color: string, sparkCount: number) => {
     const padEl = padEls.get(padId);
     if (!padEl) return;
     const ripple = document.createElement('div');
@@ -431,7 +452,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     if (!reduced) {
       for (let i = 0; i < sparkCount; i++) {
         const angle = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
-        const dist = 46 + Math.random() * 44;
+        const dist = 48 + Math.random() * 48;
         const sp = document.createElement('i');
         sp.className = 'sg-spark';
         sp.style.setProperty('--rc', color);
@@ -442,6 +463,51 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
     }
   };
+
+  const playClapSfx = () => {
+    try {
+      const ctx = audio();
+      const now = ctx.currentTime;
+      const bufLen = Math.floor(ctx.sampleRate * 0.09);
+      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 2.2);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1400, now);
+      bp.Q.setValueAtTime(1.1, now);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      src.connect(bp).connect(g).connect(ctx.destination);
+      src.start(now);
+    } catch {
+      blip(920, 0.06);
+    }
+  };
+
+  const playJumpSfx = () => {
+    try {
+      const ctx = audio();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.2);
+      g.gain.setValueAtTime(0.26, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.23);
+      blip(880, 0.09, 'triangle', now + 0.02, 0.14);
+    } catch {
+      blip(520, 0.08);
+    }
+  };
+
   const playMissBuzzer = () => {
     try {
       const ctx = audio();
@@ -460,13 +526,14 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       blip(150, 0.12);
     }
   };
+
   const playLockChime = () => {
     try {
       const ctx = audio();
       const t = ctx.currentTime;
       [523.25, 659.25, 783.99].forEach((f, i) => blip(f, 0.12, 'triangle', t + i * 0.06, 0.14));
     } catch {
-      // Ignore audio errors on locked headless tabs.
+      // Ignore locked audio tab.
     }
   };
 
@@ -477,13 +544,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         const ctx = audio();
         if (ctx.state === 'running') {
           const audioSec = musicCtrl.beats() * beatDur + manualOffsetSec;
-          // Guard against suspended/desynced AudioContext clocks freezing or rewinding notes!
-          if (Number.isFinite(audioSec) && Math.abs(audioSec - elapsed) < 0.45) {
-            return audioSec;
-          }
+          if (Number.isFinite(audioSec) && Math.abs(audioSec - elapsed) < 0.45) return audioSec;
         }
       } catch {
-        // Fall through to elapsed clock.
+        // Fallback to elapsed clock.
       }
     }
     return elapsed + manualOffsetSec;
@@ -495,7 +559,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     popSubEl.hidden = !sub;
     popEl.style.setProperty('--pc', color);
     popEl.classList.add('show');
-    popHideAt = elapsed + 0.52;
+    popHideAt = elapsed + 0.54;
   };
 
   const handleFeedback = (fb: HitFeedback) => {
@@ -503,15 +567,18 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const pts = fb.points > 0 ? ` +${fb.points}` : '';
     const cue = fb.judgement === 'great' || fb.judgement === 'good' ? timingCue(fb.deltaSec) : 'spot';
     const sub = cue === 'early' ? 'EARLY' : cue === 'late' ? 'LATE' : '';
-    showPop(`${JUDGEMENT_LABEL[fb.judgement]}${pts}`, color, sub);
+    const prefix = fb.pad === 'jump' && fb.judgement !== 'miss' ? '⤒ JUMP! ' : fb.pad === 'clap' && fb.judgement !== 'miss' ? 'CLAP! ' : '';
+    showPop(`${prefix}${JUDGEMENT_LABEL[fb.judgement]}${pts}`, fb.pad === 'jump' && fb.judgement !== 'miss' ? '#fbbf24' : color, sub);
     if (fb.judgement === 'miss') {
       padMissUntil[fb.pad] = elapsed + 0.24;
       kickShake();
       playMissBuzzer();
     } else {
-      padFlashUntil[fb.pad] = elapsed + 0.22;
-      spawnPadJuice(fb.pad, color, fb.judgement === 'perfect' ? 12 : fb.judgement === 'great' ? 8 : 5);
-      if (fb.judgement === 'perfect') {
+      padFlashUntil[fb.pad] = elapsed + 0.24;
+      spawnJuice(fb.pad, fb.pad === 'jump' ? '#fbbf24' : color, fb.judgement === 'perfect' ? 12 : 7);
+      if (fb.pad === 'clap') playClapSfx();
+      else if (fb.pad === 'jump') playJumpSfx();
+      else if (fb.judgement === 'perfect') {
         kickShake();
         try {
           const t = audio().currentTime;
@@ -521,7 +588,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           sfx('hit', { priority: 'normal', vol: 0.55 });
         }
       } else {
-        blip(fb.judgement === 'great' ? 659.25 : 523.25, 0.07, 'triangle', undefined, 0.12);
+        blip(fb.pad === 'lhand' || fb.pad === 'rhand' ? 880 : 620, 0.06, 'triangle', undefined, 0.12);
       }
     }
     syncHud();
@@ -529,17 +596,18 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
   const triggerPad = (pad: StepPadId, nowSec = currentSongSec() - inputLag()) => {
     if (ended || paused || onboarding) return null;
-    padFlashUntil[pad] = elapsed + 0.14;
+    padFlashUntil[pad] = elapsed + 0.16;
     if (elapsed < 0) {
-      blip(260, 0.035, 'triangle', undefined, 0.08);
+      blip(280, 0.035, 'triangle', undefined, 0.08);
       return null;
     }
     const fb = session.hit(pad, nowSec);
     if (fb) handleFeedback(fb);
     else {
-      // Tactile floor tap feedback even between notes so the floor always feels alive!
-      spawnPadJuice(pad, padSpec(pad).color, 3);
-      blip(240, 0.035, 'triangle', undefined, 0.07);
+      spawnJuice(pad, padSpec(pad).color, 3);
+      if (pad === 'clap') playClapSfx();
+      else if (pad === 'jump') playJumpSfx();
+      else blip(pad === 'lhand' || pad === 'rhand' ? 660 : 250, 0.035, 'triangle', undefined, 0.07);
     }
     return fb;
   };
@@ -562,10 +630,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     try {
       const ctx = audio();
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      // Crucial: subtract offsetSec so resuming after a pause stays locked to the exact note timestamp!
       musicCtrl = playSong(song, ctx.currentTime + 0.04 - offsetSec);
     } catch {
-      // Fallback gracefully when headless audio context isn't unlocked.
       musicCtrl = null;
     }
   };
@@ -586,37 +652,31 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     ]);
   };
 
-  // Pointer & keyboard support (great for laptop/tablet testing and accessibility)
-  const onPadClick = (e: Event) => {
-    const btn = (e.currentTarget as HTMLElement);
-    const id = btn.dataset.pad as StepPadId | undefined;
-    if (id) triggerPad(id, currentSongSec());
-  };
-  padEls.forEach((el) => el.addEventListener('pointerdown', onPadClick));
-
   const finishOnboarding = () => {
+    if (!lastFloor?.calibrated && lastFloor?.homeLocked) tracker.lockWithDefaults();
     onboarding = false;
-    feetLocked = false;
+    calDoneReady = false;
     lockedHoldSec = 0;
     lockBanner.hidden = true;
     calBox.hidden = true;
     playLockChime();
-    spawnPadJuice('jump', '#deff75', 10);
+    spawnJuice('clap', '#deff75', 10);
     if (elapsed >= 0) {
       startMusic(elapsed);
       showPop('RESUMING!', '#2ef2c2');
     } else {
-      // Locked & Loaded countdown already ran inside onboarding -> drop right into crisp GO!
       elapsed = -0.35;
       showPop('GO!', '#deff75');
     }
   };
+
   const onRecenter = () => {
     tracker.recenter();
     onboarding = !sim;
-    feetLocked = false;
+    calDoneReady = false;
     lockedHoldSec = 0;
     lockBanner.hidden = true;
+    stepChipsWrap.hidden = false;
     calGoBtn.disabled = true;
     calBox.hidden = !onboarding;
     calTitleEl.textContent = 'WALK INTO THE BOX & LOCK';
@@ -628,48 +688,47 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       cdEl.textContent = '';
       calRingFill.style.strokeDashoffset = '100';
       calCueEl.textContent = 'Stand so both feet sit inside the glowing box';
-      calSubEl.textContent = 'Hold steady for 1.8s to lock your HOME stance — then start countdown';
+      calSubEl.textContent = 'Quick 3-tap check tailors pads to your reach — or click Let’s Dance anytime after locking';
     } else {
       showPop('RE-CENTERED!', '#2ef2c2');
     }
   };
+
   const onSkipOnboarding = () => {
     onboarding = false;
-    feetLocked = false;
+    calDoneReady = false;
     lockedHoldSec = 0;
     lockBanner.hidden = true;
     calBox.hidden = true;
     if (elapsed >= 0) startMusic(elapsed);
     showPop('TAP / KEYS READY!', '#2ef2c2');
   };
+
   const onTimerPick = (e: Event) => {
     const val = Number((e.currentTarget as HTMLButtonElement).dataset.sec);
     if (val !== 3 && val !== 5 && val !== 7) return;
     startSec = val;
-    try {
-      localStorage.setItem('moon.stepgrid.startSec', String(val));
-    } catch {
-      // Ignore storage failures.
-    }
+    try { localStorage.setItem('moon.stepgrid.startSec', String(val)); } catch {}
     syncTimerBtns();
-    if (feetLocked) {
-      // Give the player the newly selected full countdown cleanly.
-      lockedHoldSec = 0;
-    }
+    if (calDoneReady) lockedHoldSec = 0;
   };
-  // Crucial: stop click bubbling to .stage's global pause-on-click handler!
+
   const stopBubble = (e: Event) => e.stopPropagation();
+  const onPadClick = (e: Event) => {
+    const id = (e.currentTarget as HTMLElement).dataset.pad as StepPadId | undefined;
+    if (id) triggerPad(id, currentSongSec());
+  };
+  const onRecenterClick = (e: Event) => { e.stopPropagation(); onRecenter(); };
+
+  padEls.forEach((el) => el.addEventListener('pointerdown', onPadClick));
   calBox.addEventListener('click', stopBubble);
   calBox.addEventListener('pointerdown', stopBubble);
-  const onRecenterClick = (e: Event) => {
-    e.stopPropagation();
-    onRecenter();
-  };
+  airZoneEl.addEventListener('click', stopBubble);
+  airZoneEl.addEventListener('pointerdown', stopBubble);
+  floorRowEl.addEventListener('click', stopBubble);
+  floorRowEl.addEventListener('pointerdown', stopBubble);
   recenterBtn.addEventListener('click', onRecenterClick);
   recenterBtn.addEventListener('pointerdown', stopBubble);
-  const matrixEl = root.querySelector<HTMLElement>('.sg-matrix')!;
-  matrixEl.addEventListener('click', stopBubble);
-  matrixEl.addEventListener('pointerdown', stopBubble);
   timerBtns.forEach((b) => b.addEventListener('click', onTimerPick));
   calGoBtn.addEventListener('click', finishOnboarding);
   calSkipBtn.addEventListener('click', onSkipOnboarding);
@@ -690,57 +749,91 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   window.addEventListener('keydown', onKeyDown);
 
   const renderNotes = (nowSec: number) => {
-    const activeIds = new Set<string>();
+    const activeFloor = new Set<string>();
+    const activeAir = new Set<string>();
     const padApproach: Partial<Record<StepPadId, number>> = {};
     let jumpSoon = false;
+    const hitYFloor = runwayH * 0.77;
+    const airTargetY = 110 + airH * 0.5;
 
     for (const ev of events) {
       if (session.resolved.has(ev.id)) continue;
       const timeUntil = ev.timeSec - nowSec;
       if (timeUntil > spec.leadSec || timeUntil < -0.35) continue;
 
-      activeIds.add(ev.id);
-      if (ev.pad === 'jump' && timeUntil < 0.85) jumpSoon = true;
-
-      // Track closest approaching note per pad for the crisp landing halo.
       const appr = Math.max(0, Math.min(1, 1 - timeUntil / 0.85));
       if (appr > (padApproach[ev.pad] ?? 0)) padApproach[ev.pad] = appr;
-
-      let el = noteNodes.get(ev.id);
-      if (!el) {
-        el = document.createElement('div');
-        const info = padSpec(ev.pad);
-        el.className = ev.pad === 'jump' ? 'sg-note jump' : `sg-note lane-${info.lane}`;
-        el.style.setProperty('--c', info.color);
-        el.textContent = info.shortLabel;
-        notesLayer.appendChild(el);
-        noteNodes.set(ev.id, el);
-      }
-      const targetPct = ROW_TARGET_PCT[padSpec(ev.pad).row];
       const progress = Math.max(0, Math.min(1.06, 1 - timeUntil / spec.leadSec));
-      const yPx = (progress * targetPct / 100) * notesLayerH;
-      el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0) translateY(-50%)`;
-    }
 
-    for (const [id, el] of noteNodes) {
-      if (!activeIds.has(id)) {
-        el.remove();
-        noteNodes.delete(id);
+      if (ev.zone === 'air') {
+        activeAir.add(ev.id);
+        let els = airNotes.get(ev.id);
+        if (!els) {
+          if (ev.pad === 'clap') {
+            els = ['l', 'r'].map(() => {
+              const d = document.createElement('div');
+              d.className = 'sg-orb';
+              d.style.setProperty('--c', '#fbbf24');
+              d.innerHTML = ORB_STAR_SVG;
+              airNotesLayer.appendChild(d);
+              return d;
+            });
+          } else {
+            const info = padSpec(ev.pad);
+            const d = document.createElement('div');
+            d.className = 'sg-orb';
+            d.style.setProperty('--c', info.color);
+            d.innerHTML = ORB_STAR_SVG;
+            airNotesLayer.appendChild(d);
+            els = [d];
+          }
+          airNotes.set(ev.id, els);
+        }
+        if (ev.pad === 'clap') {
+          const halfSpan = Math.max(120, airW * 0.36);
+          const offset = (1 - progress) * halfSpan;
+          const cx = airW * 0.5;
+          els[0].style.transform = `translate3d(${(cx - offset).toFixed(1)}px, ${airTargetY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          els[1].style.transform = `translate3d(${(cx + offset).toFixed(1)}px, ${airTargetY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        } else {
+          const x = ev.pad === 'lhand' ? 79 : airW - 79;
+          const y = progress * airTargetY;
+          els[0].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        }
+      } else {
+        activeFloor.add(ev.id);
+        if (ev.pad === 'jump' && timeUntil < 0.9) jumpSoon = true;
+        let el = floorNotes.get(ev.id);
+        if (!el) {
+          el = document.createElement('div');
+          const info = padSpec(ev.pad);
+          el.className = ev.pad === 'jump' ? 'sg-note jump' : `sg-note lane-${ev.pad === 'left' ? 0 : 2}`;
+          el.style.setProperty('--c', info.color);
+          el.textContent = info.shortLabel;
+          notesLayer.appendChild(el);
+          floorNotes.set(ev.id, el);
+        }
+        const yPx = progress * hitYFloor;
+        el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0) translateY(-50%)`;
       }
     }
 
-    padEls.forEach((el, id) => {
-      el.style.setProperty('--approach', (padApproach[id] ?? 0).toFixed(3));
-    });
-    const homePad = padEls.get('jump');
-    homePad?.classList.toggle('jump-cue', jumpSoon);
+    for (const [id, el] of floorNotes) {
+      if (!activeFloor.has(id)) { el.remove(); floorNotes.delete(id); }
+    }
+    for (const [id, els] of airNotes) {
+      if (!activeAir.has(id)) { els.forEach((e) => e.remove()); airNotes.delete(id); }
+    }
+
+    padEls.forEach((el, id) => el.style.setProperty('--approach', (padApproach[id] ?? 0).toFixed(3)));
+    padEls.get('jump')?.classList.toggle('jump-cue', jumpSoon);
+    root.classList.toggle('jump-live', jumpSoon);
   };
 
   const step = (dt: number) => {
     if (ended || paused) return;
     const safeDt = Math.max(0, Math.min(0.05, dt));
 
-    // Track player feet ONLY on fresh camera frames (eliminates 3-4x stale-frame re-filtering lag!).
     const pl = players[0];
     const body = pl.body.map((pt) => [pt[0], pt[1], pt[2] ?? 1]);
     calTime += safeDt;
@@ -761,93 +854,84 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
       const trackerSec = hasRealPose ? performance.now() / 1000 : (onboarding ? calTime : elapsed);
       const aspect = pl.frame?.aspect > 0.4 ? pl.frame.aspect : 16 / 9;
-      floor = tracker.update(body, pl.present, trackerSec, spec.padCount, spec.allowJump, aspect);
+      floor = tracker.update(body, pl.present, trackerSec, spec.allowClap, spec.allowJump, aspect);
       lastFloor = floor;
     }
     floor = floor!;
     const freshTriggers = isFresh ? floor.triggered : [];
 
     if (showDebug) {
-      debugEl.textContent = `${Math.round(poseHz || 0)}Hz age:${Math.round(lastFrameAgeMs)}ms cal:${floor.calibrated ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.lift.toFixed(2)}(v${floor.left.vx.toFixed(1)}) R:${floor.right.dx.toFixed(2)}/${floor.right.lift.toFixed(2)}(v${floor.right.vx.toFixed(1)}) int:${floor.left.intentPad ?? '-'}/${floor.right.intentPad ?? '-'} pad:${floor.activePads.join(',') || 'HOME'}`;
+      debugEl.textContent = `${Math.round(poseHz || 0)}Hz age:${Math.round(lastFrameAgeMs)}ms st:${floor.calStage} L:${floor.left.dx.toFixed(2)} R:${floor.right.dx.toFixed(2)} H:${floor.lhand.raise.toFixed(2)}/${floor.rhand.raise.toFixed(2)} C:${floor.clap ? 1 : 0} J:${floor.jumping ? 1 : 0} pad:${floor.activePads.join(',') || 'HOME'}`;
     }
 
-    // Physical live-camera onboarding: Frame -> Lock L/R independently -> Locked & Loaded countdown (3/5/7s)
+    // ---- ONBOARDING: HOME lock -> 3-tap personal reach -> LOCKED & LOADED countdown ----
     if (onboarding) {
       calBox.hidden = false;
-      drawCalCam(body, floor.inSweetSpot, floor.calibrated, floor.leftInSpot, floor.rightInSpot);
-      setFootPill(leftPill, leftPillText, 'L', floor.calibrated, floor.leftInSpot);
-      setFootPill(rightPill, rightPillText, 'R', floor.calibrated, floor.rightInSpot);
+      drawCalCam(body, floor);
+      setFootPill(leftPill, leftPillText, 'L', floor.homeLocked, floor.leftInSpot);
+      setFootPill(rightPill, rightPillText, 'R', floor.homeLocked, floor.rightInSpot);
       calRingFill.style.strokeDashoffset = String(100 * (1 - floor.calibrationProgress));
       cdEl.textContent = '';
+      bootL.style.opacity = '0';
+      bootR.style.opacity = '0';
+      padEls.forEach((el) => {
+        el.classList.remove('active', 'hit-flash', 'miss-flash');
+        el.style.setProperty('--intent', '0');
+      });
+
+      const stageIdx = floor.calStage === 'tapLeft' ? 1 : floor.calStage === 'tapRight' ? 2 : floor.calStage === 'clap' ? 3 : floor.calibrated ? 4 : 0;
+      chipLeft.className = `sg-schip${stageIdx > 1 ? ' done' : stageIdx === 1 ? ' now' : ''}`;
+      chipLeft.textContent = stageIdx > 1 ? '✓ 1. LEFT' : '1. Tap LEFT';
+      chipRight.className = `sg-schip${stageIdx > 2 ? ' done' : stageIdx === 2 ? ' now' : ''}`;
+      chipRight.textContent = stageIdx > 2 ? '✓ 2. RIGHT' : '2. Tap RIGHT';
+      chipClap.className = `sg-schip${stageIdx > 3 ? ' done' : stageIdx === 3 ? ' now' : ''}`;
+      chipClap.textContent = stageIdx > 3 ? '✓ 3. CLAP' : '3. Clap!';
+
+      calGoBtn.disabled = !floor.homeLocked;
 
       if (floor.calibrated) {
-        if (!feetLocked) {
-          feetLocked = true;
+        if (!calDoneReady) {
+          calDoneReady = true;
           lockedHoldSec = 0;
-          calGoBtn.disabled = false;
           playLockChime();
-          spawnPadJuice('jump', '#deff75', 8);
+          spawnJuice('clap', '#deff75', 8);
         }
         lockedHoldSec += safeDt;
         const remain = Math.max(0, startSec - lockedHoldSec);
-        const remainCeil = Math.max(1, Math.ceil(remain));
+        stepChipsWrap.hidden = true;
         lockBanner.hidden = false;
-        lockBanner.textContent = `LOCKED & LOADED · ${remainCeil}`;
+        lockBanner.textContent = `LOCKED & LOADED · ${Math.max(1, Math.ceil(remain))}`;
         calTitleEl.textContent = 'LOCKED & LOADED!';
-        calCueEl.textContent = `Starting in ${remain.toFixed(1)}s — or tap Let’s Dance to jump right in!`;
-        calSubEl.textContent = 'Both feet locked · Change timer (3s / 5s / 7s) anytime before starting';
+        calCueEl.textContent = `Starting in ${remain.toFixed(1)}s — or tap Let’s Dance right now!`;
+        calSubEl.textContent = 'Personalized reach locked · Hands, Clap, Feet & Jump ready!';
         floorBadge.dataset.ok = 'true';
         floorBadgeText.textContent = 'LOCKED';
-        // Hide underlying floor boots & pad highlights during onboarding so nothing peeks behind the modal!
-        bootLX = HOME_L_X; bootLY = HOME_Y; bootRX = HOME_R_X; bootRY = HOME_Y;
-        bootL.style.opacity = '0';
-        bootR.style.opacity = '0';
-        padEls.forEach((el) => {
-          el.classList.remove('active', 'hit-flash', 'miss-flash');
-          el.style.setProperty('--intent', '0');
-        });
-        if (remain <= 0) {
-          finishOnboarding();
-        }
+        if (remain <= 0) finishOnboarding();
       } else {
-        calGoBtn.disabled = true;
+        stepChipsWrap.hidden = false;
         lockBanner.hidden = true;
-        calTitleEl.textContent = 'WALK INTO THE BOX & LOCK';
+        calTitleEl.textContent = floor.homeLocked ? 'MAP YOUR PERSONAL REACH' : 'WALK INTO THE BOX & LOCK';
         calCueEl.textContent = floor.calibrationCue;
-        calSubEl.textContent = 'Hold steady for 1.8s to lock your HOME stance — then start countdown';
+        calSubEl.textContent = floor.homeLocked
+          ? 'Do these 3 quick taps so every pad matches your space — or tap Let’s Dance to skip'
+          : 'Hold steady for 1.4s to lock your HOME stance';
         floorBadge.dataset.ok = String(floor.inSweetSpot);
-        floorBadgeText.textContent = floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
-        bootL.style.opacity = '0';
-        bootR.style.opacity = '0';
-        padEls.forEach((el) => {
-          el.classList.remove('active', 'hit-flash', 'miss-flash');
-          el.style.setProperty('--intent', '0');
-        });
+        floorBadgeText.textContent = floor.homeLocked ? '3-TAP CHECK' : floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
       }
       return;
     }
 
     const prevElapsed = elapsed;
     elapsed += safeDt;
-
-    if (prevElapsed < 0 && elapsed >= 0) {
-      startMusic(0);
-      cdEl.textContent = 'GO!';
-    } else if (elapsed < 0) {
-      cdEl.textContent = String(Math.max(1, Math.ceil(-elapsed / 0.8)));
-    } else if (elapsed < 0.55) {
-      cdEl.textContent = 'GO!';
-    } else {
-      cdEl.textContent = '';
-    }
+    if (prevElapsed < 0 && elapsed >= 0) { startMusic(0); cdEl.textContent = 'GO!'; }
+    else if (elapsed < 0) cdEl.textContent = String(Math.max(1, Math.ceil(-elapsed / 0.75)));
+    else if (elapsed < 0.5) cdEl.textContent = 'GO!';
+    else cdEl.textContent = '';
 
     const nowSec = currentSongSec();
-
-    // Update pulsing sunset & grid scroll (zero motion when prefers-reduced-motion is on)
     if (!reduced) {
       const beatFrac = ((Math.max(0, nowSec) / beatDur) % 1 + 1) % 1;
-      const pulse = Math.pow(1 - beatFrac, 3);
-      root.style.setProperty('--beat', pulse.toFixed(3));
+      root.style.setProperty('--beat', Math.pow(1 - beatFrac, 3).toFixed(3));
       root.style.setProperty('--scroll-px', `${Math.round(Math.max(0, nowSec) * song.bpm * 1.4) % 96}px`);
     }
 
@@ -861,60 +945,29 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       floorBadgeText.textContent = 'SHOW FEET';
       bootL.style.opacity = '0';
       bootR.style.opacity = '0';
-      bootLX = HOME_L_X; bootLY = HOME_Y; bootRX = HOME_R_X; bootRY = HOME_Y;
-    } else if (!floor.calibrated) {
-      floorBadge.dataset.ok = 'true';
-      floorBadgeText.textContent = 'CALIBRATING…';
-      bootL.style.opacity = '0.88';
-      bootR.style.opacity = '0.88';
-      bootLX = HOME_L_X; bootLY = HOME_Y; bootRX = HOME_R_X; bootRY = HOME_Y;
-      placeBoot(bootL, bootLX, bootLY, 0, false);
-      placeBoot(bootR, bootRX, bootRY, 0, false);
+      bootLX = HOME_L_X; bootLY = FLOOR_HOME_Y; bootRX = HOME_R_X; bootRY = FLOOR_HOME_Y;
     } else {
       floorBadge.dataset.ok = 'true';
       floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Continuous 1:1 leg tracking across the entire 3x3 mat (soft dead-zone at HOME + gentle pad blend!).
-      const rawTarget = (foot: typeof floor.left, homeX: number): [number, number] => {
-        if (elapsed < 0) return [homeX, HOME_Y]; // Stay rock-solid still during 3-2-1 countdown!
-        if (foot.pad === 'jump') return [homeX, 42];
-        const clampedX = Math.max(-1, Math.min(1, foot.dx));
-        const clampedZ = Math.max(-1, Math.min(1, foot.dz));
-        // Dead-zone absorbs micro standing tremor so boots rest cleanly flanking HOME.
-        const deadX = Math.abs(clampedX) < 0.09 ? 0 : clampedX;
-        const deadZ = Math.abs(clampedZ) < 0.09 ? 0 : clampedZ;
-        const analogX = Math.max(14, Math.min(86, homeX + deadX * 22));
-        const analogY = Math.max(14, Math.min(86, HOME_Y - deadZ * 33));
-        if (foot.pad) {
-          const [cx, cy] = PAD_BOOT_CENTER[foot.pad];
-          const targetCX = foot.pad === 'front' || foot.pad === 'back' ? cx + (homeX < 50 ? -5.0 : 5.0) : cx;
-          // Blend 65% pad center + 35% analog so boots both hug real leg position AND snap cleanly onto lit pads!
-          return [targetCX * 0.65 + analogX * 0.35, cy * 0.65 + analogY * 0.35];
-        }
-        return [analogX, analogY];
-      };
-      const [tlx, tly] = rawTarget(floor.left, HOME_L_X);
-      const [trx, try_] = rawTarget(floor.right, HOME_R_X);
-      // Responsive arcade damping (~26ms): follows real legs smoothly with zero teleport lag!
-      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 38);
-      bootLX += (tlx - bootLX) * smooth;
-      bootLY += (tly - bootLY) * smooth;
-      bootRX += (trx - bootRX) * smooth;
-      bootRY += (try_ - bootRY) * smooth;
-      const lBurst = Math.abs(floor.left.vx) > 0.85 || floor.left.vlift > 0.95;
-      const rBurst = Math.abs(floor.right.vx) > 0.85 || floor.right.vlift > 0.95;
-      placeBoot(bootL, bootLX, bootLY, floor.left.lift, lBurst);
-      placeBoot(bootR, bootRX, bootRY, floor.right.lift, rBurst);
+      // Continuous 1:1 floor motion left/right + crisp jump lift!
+      const lxTarget = floor.jumping ? HOME_L_X : floor.left.pad === 'left' ? 11.5 : HOME_L_X + (Math.abs(floor.left.dx) < 0.10 ? 0 : floor.left.dx * 24);
+      const rxTarget = floor.jumping ? HOME_R_X : floor.right.pad === 'right' ? 88.5 : HOME_R_X + (Math.abs(floor.right.dx) < 0.10 ? 0 : floor.right.dx * 24);
+      const yTarget = floor.jumping ? FLOOR_HOME_Y - 24 : FLOOR_HOME_Y;
+      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 36);
+      bootLX += (lxTarget - bootLX) * smooth;
+      bootRX += (rxTarget - bootRX) * smooth;
+      bootLY += (yTarget - bootLY) * smooth;
+      bootRY += (yTarget - bootRY) * smooth;
+      placeBoot(bootL, bootLX, bootLY, floor.left.lift, Math.abs(floor.left.vx) > 1.2, floor.jumping);
+      placeBoot(bootR, bootRX, bootRY, floor.right.lift, Math.abs(floor.right.vx) > 1.2, floor.jumping);
     }
 
-    // Real measured camera-frame age compensation so beats stepped on time physically score PERFECT!
     const lagComp = Math.min(0.18, Math.max(inputLag(), lastFrameAgeMs / 1000));
-    for (const padId of freshTriggers) {
-      triggerPad(padId, nowSec - lagComp);
-    }
+    for (const padId of freshTriggers) triggerPad(padId, nowSec - lagComp);
 
-    // Forgiving held-foot grace: if a player stepped onto the right pad just ahead of the beat, score it cleanly!
+    // Forgiving held-pad grace window for rhythmic steps & hands
     if (elapsed >= 0 && floor.activePads.length) {
       const lagSec = nowSec - lagComp;
       for (const ev of events) {
@@ -927,20 +980,18 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
     }
 
-    // Highlight ALL pads currently touched + live directional INTENT glow as feet launch!
-    const padIntent: Partial<Record<StepPadId, number>> = {};
-    for (const f of [floor.left, floor.right]) {
-      if (f.intentPad && f.intentStrength > (padIntent[f.intentPad] ?? 0)) {
-        padIntent[f.intentPad] = f.intentStrength;
-      }
-    }
     padEls.forEach((el, id) => {
       const flash = (padFlashUntil[id] ?? -1) > elapsed;
       const missFlash = (padMissUntil[id] ?? -1) > elapsed;
       el.classList.toggle('active', floor.activePads.includes(id));
       el.classList.toggle('hit-flash', flash);
       el.classList.toggle('miss-flash', missFlash);
-      el.style.setProperty('--intent', (padIntent[id] ?? 0).toFixed(2));
+      const intent =
+        id === 'lhand' ? floor.lhand.raise :
+        id === 'rhand' ? floor.rhand.raise :
+        id === 'left' ? Math.max(0, -floor.left.dx) :
+        id === 'right' ? Math.max(0, floor.right.dx) : 0;
+      el.style.setProperty('--intent', intent.toFixed(2));
     });
 
     if (elapsed >= 0) {
@@ -954,7 +1005,6 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     syncHud();
   };
 
-  // Expose deterministic E2E test hook
   const api = {
     snapshot: () => ({
       stage,
@@ -962,13 +1012,12 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       bpm: song.bpm,
       elapsed,
       nowSec: currentSongSec(),
-      padCount: spec.padCount,
       onboarding,
-      feetLocked,
+      calDoneReady,
       startSec,
       poseHz: Math.round(poseHz),
       frameAgeMs: Math.round(lastFrameAgeMs),
-      lockCountdown: feetLocked ? Math.max(0, startSec - lockedHoldSec) : startSec,
+      lockCountdown: calDoneReady ? Math.max(0, startSec - lockedHoldSec) : startSec,
       floor: lastFloor,
       upcoming: events.filter((e) => !session.resolved.has(e.id)).slice(0, 5),
       stats: { ...session.stats },
@@ -985,39 +1034,35 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const loop = Object.assign((dt: number) => step(dt), {
     onPauseChange: ({ paused: p, reason }: PauseChange) => {
       paused = p;
-      if (p) {
-        musicCtrl?.stop();
-        musicCtrl = null;
-        stopAllSfx();
-      } else {
-        if (reason === 'tracking') {
-          onRecenter();
-        } else if (elapsed >= 0 && !ended && !onboarding) {
-          startMusic(elapsed);
-        }
-      }
+      if (p) { musicCtrl?.stop(); musicCtrl = null; stopAllSfx(); }
+      else if (reason === 'tracking') onRecenter();
+      else if (elapsed >= 0 && !ended && !onboarding) startMusic(elapsed);
     },
   });
 
   cleanup(() => {
     ended = true;
+    ro.disconnect();
     musicCtrl?.stop();
     musicCtrl = null;
     stopAllSfx();
-    ro.disconnect();
     window.removeEventListener('keydown', onKeyDown);
-    timerBtns.forEach((b) => b.removeEventListener('click', onTimerPick));
     calBox.removeEventListener('click', stopBubble);
     calBox.removeEventListener('pointerdown', stopBubble);
+    airZoneEl.removeEventListener('click', stopBubble);
+    airZoneEl.removeEventListener('pointerdown', stopBubble);
+    floorRowEl.removeEventListener('click', stopBubble);
+    floorRowEl.removeEventListener('pointerdown', stopBubble);
     recenterBtn.removeEventListener('click', onRecenterClick);
     recenterBtn.removeEventListener('pointerdown', stopBubble);
-    matrixEl.removeEventListener('click', stopBubble);
-    matrixEl.removeEventListener('pointerdown', stopBubble);
+    timerBtns.forEach((b) => b.removeEventListener('click', onTimerPick));
     calGoBtn.removeEventListener('click', finishOnboarding);
     calSkipBtn.removeEventListener('click', onSkipOnboarding);
     padEls.forEach((el) => el.removeEventListener('pointerdown', onPadClick));
-    noteNodes.forEach((el) => el.remove());
-    noteNodes.clear();
+    floorNotes.forEach((el) => el.remove());
+    floorNotes.clear();
+    airNotes.forEach((els) => els.forEach((e) => e.remove()));
+    airNotes.clear();
     root.remove();
     delete (window as Window & { __stepgrid?: typeof api }).__stepgrid;
   });
