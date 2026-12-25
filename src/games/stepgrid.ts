@@ -30,12 +30,25 @@ const HAND_SVG = (side: 'L' | 'R', color: string) =>
 const STICK_ICON_SVG = (side: 'L' | 'R', color: string) =>
   `<svg viewBox="0 0 64 64">${
     side === 'R' ? '<g transform="translate(64,0) scale(-1,1)">' : '<g>'
-  }<line x1="12" y1="54" x2="47" y2="17" stroke="${color}" stroke-width="6.5" stroke-linecap="round"/><line x1="12" y1="54" x2="47" y2="17" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".72"/><circle cx="49" cy="15" r="7.5" fill="#fff" stroke="${color}" stroke-width="3"/><circle cx="49" cy="15" r="12" fill="none" stroke="${color}" stroke-width="2" opacity=".45"/></g></svg>`;
+  }<ellipse cx="32" cy="36" rx="22" ry="13" fill="rgba(255,255,255,0.06)" stroke="${color}" stroke-width="3.6"/><ellipse cx="32" cy="36" rx="11" ry="6.2" fill="none" stroke="#fff" stroke-width="2" opacity=".72"/><line x1="16" y1="14" x2="31" y2="33" stroke="${color}" stroke-width="4.2" stroke-linecap="round"/><circle cx="32" cy="34" r="4.5" fill="#fff"/></g></svg>`;
 
-const STICK_BIG_SVG = (side: 'L' | 'R', color: string) =>
-  `<svg viewBox="0 0 120 120">${
-    side === 'R' ? '<g transform="translate(120,0) scale(-1,1)">' : '<g>'
-  }<line x1="18" y1="106" x2="90" y2="24" stroke="${color}" stroke-width="11" stroke-linecap="round"/><line x1="18" y1="106" x2="90" y2="24" stroke="#fff" stroke-width="3.6" stroke-linecap="round" opacity=".78"/><circle cx="94" cy="20" r="11" fill="#fff" stroke="${color}" stroke-width="4"/><rect x="12" y="96" width="16" height="16" rx="5" transform="rotate(-48 20 104)" fill="#0b031d" stroke="${color}" stroke-width="3"/></g></svg>`;
+const STICK_BIG_SVG = (side: 'L' | 'R', color: string) => {
+  const gradId = `sg-wood-${side}`;
+  return `<svg viewBox="0 0 180 220" aria-hidden="true">
+    <defs>
+      <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#f6d8a8"/>
+        <stop offset="48%" stop-color="#dfa864"/>
+        <stop offset="100%" stop-color="#9e642b"/>
+      </linearGradient>
+    </defs>
+    <!-- Tapered 3D drumstick pointing cleanly UP into the lane (Metronomegirl arcade style!) -->
+    <polygon points="82,208 98,208 94,30 86,30" fill="url(#${gradId})" stroke="${color}" stroke-width="2.6" stroke-linejoin="round"/>
+    <ellipse cx="90" cy="24" rx="9" ry="12" fill="#fff7e6" stroke="${color}" stroke-width="3"/>
+    <rect x="81" y="138" width="18" height="22" rx="4" fill="#0b031d" stroke="${color}" stroke-width="2.4"/>
+    <text x="90" y="153.5" text-anchor="middle" fill="#fff" font-size="13" font-weight="900" font-family="system-ui,sans-serif">${side}</text>
+  </svg>`;
+};
 
 const CLAP_SVG = (color: string) =>
   `<svg viewBox="0 0 72 72"><g fill="none" stroke="${color}" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"><path d="M36 9v7M22 14l4 5M50 14l-4 5"/><path d="M26 56l-9-16a3.5 3.5 0 0 1 6-3.6l4 6M22 39l-3-10a3.4 3.4 0 0 1 6.4-2.2l4.6 13M29 33l-1-9a3.3 3.3 0 0 1 6.5-.8l1.5 14"/><path d="M46 56l9-16a3.5 3.5 0 0 0-6-3.6l-4 6M50 39l3-10a3.4 3.4 0 0 0-6.4-2.2L42 39.8"/><path d="M26 56c3 4 6.5 6 10 6s7-2 10-6"/></g></svg>`;
@@ -132,7 +145,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         </button>
         <button type="button" class="sg-air-pad clap${spec.allowClap ? '' : ' dim'}" data-pad="clap" style="--c:#fbbf24" aria-label="Overhead clap target">
           ${CLAP_SVG('#ffe57f')}
-          <small>CLAP</small>
+          <small>${spec.allowClap ? 'CLAP' : 'CLAP · STG 3'}</small>
         </button>
         <button type="button" class="sg-air-pad" data-pad="rhand" style="--c:#2ef2c2" aria-label="Right air target">
           ${STICK_ICON_SVG('R', '#2ef2c2')}
@@ -847,8 +860,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const padApproach: Partial<Record<StepPadId, number>> = {};
     let jumpSoon = false;
     const hitYFloor = runwayH * 0.77;
-    const airStartY = 20;
-    const airTargetY = Math.max(airStartY + 40, airH - airPadH * 0.5);
+    const airStartY = 26;
+    const airTargetY = Math.max(airStartY + 60, airH - airPadH * 0.5);
     const isDrums = airStyle === 'drums';
 
     for (const ev of events) {
@@ -879,9 +892,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           els = [d];
           airNotes.set(ev.id, els);
         }
-        const x = airColX[ev.pad === 'clap' ? 'clap' : ev.pad === 'lhand' ? 'lhand' : 'rhand'];
-        const y = airStartY + progress * (airTargetY - airStartY);
-        els[0].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        const baseX = airColX[ev.pad === 'clap' ? 'clap' : ev.pad === 'lhand' ? 'lhand' : 'rhand'];
+        // Converge X subtly toward center at the top so notes track cleanly INSIDE the 3D-tilted highway walls!
+        const easedP = Math.pow(Math.max(0, progress), 1.18);
+        const x = airW * 0.5 + (baseX - airW * 0.5) * (0.78 + Math.min(1, easedP) * 0.22);
+        const y = airStartY + easedP * (airTargetY - airStartY);
+        const sc = 0.68 + Math.min(1, easedP) * 0.36;
+        els[0].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       } else {
         activeFloor.add(ev.id);
         if (ev.pad === 'jump' && timeUntil < 0.9) jumpSoon = true;
@@ -896,7 +913,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           floorNotes.set(ev.id, el);
         }
         const yPx = progress * hitYFloor;
-        el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0) translateY(-50%)`;
+        const sc = 0.76 + Math.min(1, progress) * 0.28;
+        el.style.transform = `translate3d(0, ${yPx.toFixed(1)}px, 0) translateY(-50%) scale(${sc.toFixed(3)})`;
       }
     }
 
