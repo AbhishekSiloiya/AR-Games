@@ -32,8 +32,8 @@
 .sg-pulse-rings {
   position: absolute;
   left: 50%;
-  top: 34%;
-  width: min(44vw, 620px);
+  top: 26%;
+  width: min(40vw, 540px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%) scale(calc(1 + var(--beat, 0) * 0.055));
   transition: transform 80ms ease-out;
@@ -54,8 +54,8 @@
 .sg-sun {
   position: absolute;
   left: 50%;
-  top: 17%;
-  width: clamp(160px, 21vw, 310px);
+  top: 11%;
+  width: clamp(150px, 18vw, 260px);
   aspect-ratio: 1;
   transform: translateX(-50%) scale(calc(1 + var(--beat, 0) * 0.035));
   border-radius: 50%;
@@ -69,7 +69,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 31%;
+  top: 24.5%;
   height: 12%;
   width: 100%;
 }
@@ -78,7 +78,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 42.5%;
+  top: 36%;
   height: 3px;
   background: linear-gradient(90deg, transparent, #ff4d8d 18%, #deff75 50%, #2ef2c2 82%, transparent);
   box-shadow: 0 0 22px #ff4d8d;
@@ -88,7 +88,7 @@
   position: absolute;
   left: -20%;
   right: -20%;
-  top: 42.6%;
+  top: 36.2%;
   bottom: -14%;
   perspective: 640px;
   overflow: hidden;
@@ -229,7 +229,7 @@
 
 .sg-right {
   justify-self: end;
-  min-width: 220px;
+  min-width: 248px;
 }
 
 .sg-groove-head {
@@ -263,39 +263,45 @@
   transition: width 120ms ease-out;
 }
 
+.sg-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .sg-time {
-  margin-top: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #cfc8ee;
-  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e6e1ff;
   font-variant-numeric: tabular-nums;
 }
 
-/* Perspective Runway + Option A 3x3 Floor Matrix */
+/* Perspective Runway + BIG Option A 3x3 Floor Matrix */
 .sg-runway-wrap {
   position: absolute;
   left: 0;
   right: 0;
-  top: 41.5%;
-  bottom: 6.5%;
+  top: 35.5%;
+  bottom: 5.5%;
   display: flex;
   justify-content: center;
-  perspective: 680px;
+  perspective: 760px;
   z-index: 10;
 }
 
 .sg-runway {
   position: relative;
-  width: min(760px, 90vw);
+  width: min(1040px, 92vw);
   height: 100%;
   transform-origin: 50% 0%;
-  transform: rotateX(27deg);
+  transform: rotateX(20deg);
   background: linear-gradient(180deg, rgba(12, 10, 24, 0.72) 0%, rgba(12, 10, 24, 0.96) 86%);
-  border-left: 3px solid rgba(255, 77, 141, 0.62);
-  border-right: 3px solid rgba(46, 242, 194, 0.62);
-  border-bottom: 3px solid rgba(255, 255, 255, 0.22);
-  border-radius: 0 0 18px 18px;
+  border-left: 3px solid rgba(255, 77, 141, 0.65);
+  border-right: 3px solid rgba(46, 242, 194, 0.65);
+  border-bottom: 3px solid rgba(255, 255, 255, 0.24);
+  border-radius: 0 0 22px 22px;
   box-shadow: 0 0 70px rgba(0, 0, 0, 0.65) inset;
   overflow: visible;
 }
@@ -350,18 +356,18 @@
 .sg-note.lane-2 { left: 69.6%; width: 27.3%; }
 .sg-note.jump { left: 6%; width: 88%; color: #0b031d; background: linear-gradient(90deg, #fbbf24, #ffe066, #fbbf24); }
 
-/* 3x3 Neon Dance Mat (6 Active Pads + Center HOME / JUMP) */
+/* 3x3 Neon Dance Mat — BIG chunky sofa-readable boxes (6 Active Pads + Center HOME / JUMP) */
 .sg-matrix {
   position: absolute;
   left: 50%;
-  bottom: 3.5%;
+  bottom: 2.8%;
   transform: translateX(-50%);
-  width: 93%;
-  height: 44%;
+  width: 96%;
+  height: 55%;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
-  gap: 10px;
+  gap: 12px;
   pointer-events: auto;
 }
 
@@ -437,16 +443,16 @@
 }
 
 .sg-pad b {
-  font-size: clamp(20px, 2.3vw, 32px);
+  font-size: clamp(28px, 3.2vw, 44px);
   line-height: 1;
   color: var(--c);
   font-weight: 900;
 }
 
 .sg-pad small {
-  font-size: 10px;
+  font-size: clamp(11px, 1vw, 13px);
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   color: #f6f7fb;
   text-transform: uppercase;
 }
@@ -466,19 +472,19 @@
 /* Two crisp independent Left (pink) & Right (mint) retro boots/sneakers on the 3x3 mat */
 .sg-boot {
   position: absolute;
-  width: 40px;
-  height: 54px;
+  width: 48px;
+  height: 64px;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%) scale(calc(1 + var(--lift, 0) * 0.28));
+  transform: translate(-50%, -50%) scale(calc(1 + var(--lift, 0) * 0.25));
   pointer-events: none;
   z-index: 8;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition: left 60ms linear, top 60ms linear, transform 60ms ease-out, opacity 140ms ease;
-  filter: drop-shadow(0 0 12px var(--bc));
+  transition: left 75ms ease-out, top 75ms ease-out, transform 75ms ease-out, opacity 150ms ease;
+  filter: drop-shadow(0 0 14px var(--bc));
 }
 
 .sg-boot.left {
@@ -490,21 +496,29 @@
 }
 
 .sg-boot svg {
-  width: 34px;
-  height: 46px;
+  width: 42px;
+  height: 56px;
 }
 
 .sg-boot span {
   position: absolute;
-  top: 23px;
+  top: 28px;
   left: 50%;
   transform: translateX(-50%);
   width: 24px;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   color: #0b031d;
   line-height: 1;
+}
+
+.sg-boot.left span {
+  left: 42%;
+}
+
+.sg-boot.right span {
+  left: 58%;
 }
 
 .sg-recenter {
@@ -530,11 +544,11 @@
 .sg-pop {
   position: absolute;
   left: 50%;
-  top: 34.5%;
+  top: 28.5%;
   transform: translateX(-50%);
   z-index: 24;
   font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
-  font-size: clamp(34px, 4vw, 54px);
+  font-size: clamp(34px, 4vw, 56px);
   font-weight: 900;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -549,38 +563,36 @@
   opacity: 1;
 }
 
-/* Compact bottom-left floor status + control tip (keeps bottom-right clear for Stage live camera inset) */
+/* Status chip inside top-right card & subtle tip tucked under top-left score (leaves bottom 100% clear of recovery banner & camera!) */
 .sg-tip {
   position: absolute;
   left: 32px;
-  bottom: 18px;
+  top: 108px;
   z-index: 22;
-  padding: 6px 13px;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(12, 9, 24, 0.9);
+  background: rgba(12, 9, 24, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 11px;
   font-weight: 700;
   color: #cfc8ee;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
 }
 
 .sg-floor-badge {
-  position: absolute;
-  left: 32px;
-  bottom: 54px;
-  z-index: 22;
-  padding: 6px 12px;
-  border-radius: 12px;
-  background: rgba(12, 9, 24, 0.92);
-  border: 1.5px solid rgba(46, 242, 194, 0.45);
+  position: static;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(12, 9, 24, 0.9);
+  border: 1px solid rgba(46, 242, 194, 0.48);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: #2ef2c2;
+  white-space: nowrap;
 }
 
 .sg-floor-badge i {
@@ -664,5 +676,5 @@
   .sg-matrix { gap: 6px; width: 96%; height: 48%; }
   .sg-pad b { font-size: 20px; }
   .sg-pad small { font-size: 8px; }
-  .sg-floor-badge { left: 10px; right: auto; bottom: 10px; font-size: 9px; padding: 5px 9px; }
+  .sg-floor-badge { font-size: 9px; padding: 3px 7px; }
 }

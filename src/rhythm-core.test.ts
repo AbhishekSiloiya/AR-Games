@@ -102,7 +102,32 @@ const liftFront = tracker.update(makeBody(0, -0.03, 0, 0, 0), true, (t += 0.3), 
 assert.deepEqual(liftFront.triggered, ['front'], 'Foot lift triggers FRONT in Stage 1');
 
 tracker.update(makeBody(), true, (t += 0.3), 6, true);
-const jump = tracker.update(makeBody(0, -0.05, 0, -0.05, -0.08), true, (t += 0.3), 6, true);
+const jump = tracker.update(makeBody(0, -0.09, 0, -0.09, -0.06), true, (t += 0.3), 6, true);
 assert.deepEqual(jump.triggered, ['jump'], 'Sharp upward rise triggers jump cue');
 
-console.log('PASS rhythm-core: Option A 3x3 pads, independent dual feet, 88-138 BPM charts, once-only judge & auto-calibrated floor tracker');
+// Shift player sideways on the rug: hip-relative boots stay near HOME instead of flying away!
+tracker.update(makeBody(0.05, 0, 0.05, 0, 0), true, (t += 0.3), 6, true);
+const shifted = tracker.update(
+  (() => {
+    const b = makeBody(0.08, 0, 0.08, 0, 0);
+    b[11][0] += 0.08; b[12][0] += 0.08;
+    b[23][0] += 0.08; b[24][0] += 0.08;
+    return b;
+  })(),
+  true,
+  (t += 0.3),
+  6,
+  true,
+);
+assert.ok(Math.abs(shifted.left.dx) < 0.35 && Math.abs(shifted.right.dx) < 0.35, 'Shifting body stays centered instead of flinging boots apart');
+
+// When feet leave camera view, boots reset cleanly to neutral (never stuck on far pads).
+const lostBody = makeBody();
+lostBody[27][2] = 0.05;
+const lost = tracker.update(lostBody, true, (t += 0.3), 6, true);
+assert.equal(lost.feetVisible, false);
+assert.deepEqual(lost.activePads, []);
+assert.equal(lost.left.dx, 0);
+assert.equal(lost.right.dx, 0);
+
+console.log('PASS rhythm-core: Option A 3x3 pads, hip-relative dual feet, lost-foot reset, 88-138 BPM charts & once-only judge');

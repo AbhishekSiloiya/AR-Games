@@ -419,21 +419,20 @@ export type FloorInputState = {
 };
 
 /**
- * Independent two-foot MediaPipe ankle/hip tracker mapped onto the Option A 3x3 floor matrix.
- * - Calibrates each foot's resting HOME anchor once standing still (ignores walking-in motion).
- * - Gently adapts to slow drift only when both feet rest near HOME.
- * - Uses forgiving living-room thresholds so natural side/front taps (or a clean knee lift for
- *   FRONT in Stage 1) trigger effortlessly with either foot.
+ * Body-relative two-foot MediaPipe tracker mapped onto the Option A 3x3 floor matrix.
+ * Measures each ankle RELATIVE to the player's own hip center and neutral leg length,
+ * so standing slightly left/right on the rug or closer/farther from the camera NEVER
+ * throws the L/R boots far away across the floor!
  */
 export function createFloorTracker() {
-  let baseLX = 0;
-  let baseLY = 0;
-  let baseRX = 0;
-  let baseRY = 0;
-  let baseMidX = 0;
-  let baseHipY = 0;
-  let lastCalmX = NaN;
-  let lastCalmY = NaN;
+  let baseLRelX = -0.22;
+  let baseRRelX = 0.22;
+  let baseLLeg = 1.65;
+  let baseRLeg = 1.65;
+  let baseHipX = 0.5;
+  let baseHipY = 0.58;
+  let lastHipX = NaN;
+  let lastHipY = NaN;
   let samples = 0;
   let calibrated = false;
   let leftPad: StepPadId | null = null;
@@ -450,15 +449,14 @@ export function createFloorTracker() {
     side: 'left' | 'right',
     padCount: 3 | 6,
   ): StepPadId | null => {
-    const enterX = 0.30;
-    const enterZ = 0.24;
+    const enterX = 0.34;
+    const enterZ = 0.28;
     if (padCount === 3) {
-      // Natural side step OR forward tap OR clean foot/knee lift hits FRONT effortlessly!
       if (dx <= -enterX) return 'left';
       if (dx >= enterX) return 'right';
-      if (dz >= enterZ * 0.85 || dz <= -enterZ * 1.15 || lift >= 0.26) return 'front';
-      // Small outward bias on the active foot makes alternating taps even snappier.
-      if (lift >= 0.16 && Math.abs(dx) >= enterX * 0.6) return side === 'left' ? 'left' : 'right';
+      // Forward tap OR clean knee/foot lift hits FRONT effortlessly!
+      if (dz >= enterZ || lift >= 0.22) return 'front';
+      if (lift >= 0.17 && Math.abs(dx) >= enterX * 0.65) return side === 'left' ? 'left' : 'right';
       return null;
     }
     if (dz >= enterZ) {
@@ -474,8 +472,12 @@ export function createFloorTracker() {
 
   return {
     reset() {
-      baseLX = baseLY = baseRX = baseRY = baseMidX = baseHipY = 0;
-      lastCalmX = lastCalmY = NaN;
+      baseLRelX = -0.22;
+      baseRRelX = 0.22;
+      baseLLeg = baseRLeg = 1.65;
+      baseHipX = 0.5;
+      baseHipY = 0.58;
+      lastHipX = lastHipY = NaN;
       samples = 0;
       calibrated = false;
       leftPad = rightPad = null;
@@ -483,7 +485,7 @@ export function createFloorTracker() {
       prevJump = false;
     },
     recenter() {
-      lastCalmX = lastCalmY = NaN;
+      lastHipX = lastHipY = NaN;
       samples = 0;
       calibrated = false;
       leftPad = rightPad = null;
@@ -503,6 +505,7 @@ export function createFloorTracker() {
       const rh = body[24];
       const ls = body[11];
       const rs = body[12];
+      // Require BOTH ankles & hips inside the visible frame so lost feet never leave ghost boots!
       const feetVisible =
         present &&
         !!la &&
@@ -511,44 +514,52 @@ export function createFloorTracker() {
         !!rh &&
         !!ls &&
         !!rs &&
-        la[2] >= 0.28 &&
-        ra[2] >= 0.28;
+        la[2] >= 0.35 &&
+        ra[2] >= 0.35 &&
+        lh[2] >= 0.35 &&
+        rh[2] >= 0.35 &&
+        la[1] <= 1.02 &&
+        ra[1] <= 1.02;
 
       if (!feetVisible) {
+        leftPad = rightPad = null;
         return {
           calibrated,
           dx: 0,
           dz: 0,
-          left: { ...neutral, pad: leftPad },
-          right: { ...neutral, pad: rightPad },
-          activePad: rightPad ?? leftPad,
-          activePads: [leftPad, rightPad].filter((p): p is StepPadId => p !== null),
+          left: neutral,
+          right: neutral,
+          activePad: null,
+          activePads: [],
           triggered,
           feetVisible: false,
         };
       }
 
-      const sw = Math.max(0.05, Math.abs(ls[0] - rs[0]));
-      const midX = (la[0] + ra[0]) * 0.5;
-      const midY = (la[1] + ra[1]) * 0.5;
+      const sw = Math.max(0.06, Math.abs(ls[0] - rs[0]));
+      const hipX = (lh[0] + rh[0]) * 0.5;
       const hipY = (lh[1] + rh[1]) * 0.5;
+      // Body-relative ankle positions (in shoulder widths) — invariant to camera distance & rug position!
+      const lRelX = (la[0] - hipX) / sw;
+      const rRelX = (ra[0] - hipX) / sw;
+      const lLeg = (la[1] - hipY) / sw;
+      const rLeg = (ra[1] - hipY) / sw;
 
-      // Only average calm standing frames when learning HOME so walking back from setup doesn't skew center!
       if (!calibrated) {
-        const jumpDist = Number.isFinite(lastCalmX) ? Math.hypot(midX - lastCalmX, midY - lastCalmY) : 0;
-        lastCalmX = midX;
-        lastCalmY = midY;
-        if (samples > 0 && jumpDist > sw * 0.28) {
+        const move = Number.isFinite(lastHipX) ? Math.hypot(hipX - lastHipX, hipY - lastHipY) : 0;
+        lastHipX = hipX;
+        lastHipY = hipY;
+        // Wait for calm standing frames (no walking-in motion) before locking neutral stance.
+        if (samples > 0 && move > sw * 0.16) {
           samples = 0;
-          baseLX = baseLY = baseRX = baseRY = baseMidX = baseHipY = 0;
         }
         const k = 1 / (samples + 1);
-        baseLX += (la[0] - baseLX) * k;
-        baseLY += (la[1] - baseLY) * k;
-        baseRX += (ra[0] - baseRX) * k;
-        baseRY += (ra[1] - baseRY) * k;
-        baseMidX += (midX - baseMidX) * k;
-        baseHipY += (hipY - baseHipY) * k;
+        baseLRelX = samples === 0 ? lRelX : baseLRelX + (lRelX - baseLRelX) * k;
+        baseRRelX = samples === 0 ? rRelX : baseRRelX + (rRelX - baseRRelX) * k;
+        baseLLeg = samples === 0 ? lLeg : baseLLeg + (lLeg - baseLLeg) * k;
+        baseRLeg = samples === 0 ? rLeg : baseRLeg + (rLeg - baseRLeg) * k;
+        baseHipX = samples === 0 ? hipX : baseHipX + (hipX - baseHipX) * k;
+        baseHipY = samples === 0 ? hipY : baseHipY + (hipY - baseHipY) * k;
         samples++;
         if (samples >= 10) calibrated = true;
         return {
@@ -564,30 +575,32 @@ export function createFloorTracker() {
         };
       }
 
-      // Compute independent Left & Right offsets from each foot's resting HOME anchor.
-      const ldx = Math.max(-1.25, Math.min(1.25, ((la[0] - baseLX) / sw) * 1.15));
-      const rdx = Math.max(-1.25, Math.min(1.25, ((ra[0] - baseRX) / sw) * 1.15));
-      // Moving forward brings ankles lower in screen y; back raises them higher (note: jump lifts BOTH hips+ankles together!).
-      const lAnkleShift = (la[1] - baseLY) / sw;
-      const rAnkleShift = (ra[1] - baseRY) / sw;
+      // Compute clean, bounded step offsets relative to each foot's resting hip-relative anchor.
+      const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+      const hipShiftX = clamp((hipX - baseHipX) / sw, -0.45, 0.45);
+      // Either stepping one foot wide OR shifting your whole body slightly sideways moves the boot smoothly!
+      const ldx = clamp((lRelX - baseLRelX) * 1.15 + hipShiftX * 0.55, -1.0, 1.0);
+      const rdx = clamp((rRelX - baseRRelX) * 1.15 + hipShiftX * 0.55, -1.0, 1.0);
+
+      // Leg shortening (knee lift / tap forward) vs extension (step forward closer to camera)
+      const lLegRatio = (baseLLeg - lLeg) / Math.max(0.5, baseLLeg);
+      const rLegRatio = (baseRLeg - rLeg) / Math.max(0.5, baseRLeg);
+      const lLift = clamp(lLegRatio * 2.4, 0, 1);
+      const rLift = clamp(rLegRatio * 2.4, 0, 1);
+
+      // Pure ankle forward/back shift relative to hipY delta (suppressed during whole-body jump!).
       const hipRise = (baseHipY - hipY) / sw;
-      const bothRise = hipRise > 0.30 && (baseLY - la[1]) / sw > 0.12 && (baseRY - ra[1]) / sw > 0.12;
+      const bothRise = hipRise > 0.28 && lLegRatio > 0.08 && rLegRatio > 0.08;
+      const ldz = clamp(((la[1] - hipY) / sw - baseLLeg) * 2.2, -0.95, 0.95);
+      const rdz = clamp(((ra[1] - hipY) / sw - baseRLeg) * 2.2, -0.95, 0.95);
 
-      const lLift = Math.max(0, Math.min(1, ((baseLY - la[1]) / sw) * 2.1));
-      const rLift = Math.max(0, Math.min(1, ((baseRY - ra[1]) / sw) * 2.1));
-      // For dz, downward ankle displacement = stepping forward; suppress false "back" when lifting one knee up.
-      const ldz = Math.max(-1.2, Math.min(1.2, lAnkleShift * 2.6));
-      const rdz = Math.max(-1.2, Math.min(1.2, rAnkleShift * 2.6));
-
-      // Gentle HOME drift absorption only when both feet rest quietly inside center.
-      if (!bothRise && Math.abs(ldx) < 0.16 && Math.abs(rdx) < 0.16 && Math.abs(ldz) < 0.16 && Math.abs(rdz) < 0.16 && lLift < 0.12 && rLift < 0.12) {
-        const g = 0.012;
-        baseLX += (la[0] - baseLX) * g;
-        baseLY += (la[1] - baseLY) * g;
-        baseRX += (ra[0] - baseRX) * g;
-        baseRY += (ra[1] - baseRY) * g;
-        baseMidX += (midX - baseMidX) * g;
+      // Slow drift absorption so shifting 10-15 cm across the rug gradually recenters HOME.
+      if (!bothRise && Math.abs(ldx) < 0.22 && Math.abs(rdx) < 0.22 && lLift < 0.14 && rLift < 0.14) {
+        const g = 0.015;
+        baseHipX += (hipX - baseHipX) * g;
         baseHipY += (hipY - baseHipY) * g;
+        baseLLeg += (lLeg - baseLLeg) * (g * 0.5);
+        baseRLeg += (rLeg - baseRLeg) * (g * 0.5);
       }
 
       if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
@@ -599,7 +612,6 @@ export function createFloorTracker() {
       const nextLeft: StepPadId | null = bothRise ? 'jump' : classifyFoot(ldx, ldz, lLift, 'left', padCount);
       const nextRight: StepPadId | null = bothRise ? 'jump' : classifyFoot(rdx, rdz, rLift, 'right', padCount);
 
-      // Edge-trigger freshly entered pads from EITHER foot (deduped in one frame).
       for (const [prev, next] of [
         [leftPad, nextLeft],
         [rightPad, nextRight],

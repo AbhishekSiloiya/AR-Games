@@ -22,9 +22,9 @@ const SHOE_SVG = (side: 'L' | 'R', fill = 'rgba(222,255,117,.22)', stroke = '#de
 
 /** Vertical target center (%) inside .sg-runway for each 3x3 matrix row (0=front, 1=mid, 2=back). */
 const ROW_TARGET_PCT: Record<0 | 1 | 2, number> = {
-  0: 60.5,
-  1: 75.5,
-  2: 90.0,
+  0: 51.8,
+  1: 70.0,
+  2: 88.2,
 };
 
 const KEY_TO_PAD: Record<string, StepPadId> = {
@@ -129,7 +129,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           <span class="sg-groove-label">WARMING UP</span>
         </div>
         <div class="sg-groove-track"><div class="sg-groove-fill"></div></div>
-        <div class="sg-time">0:00</div>
+        <div class="sg-status-row">
+          <div class="sg-floor-badge" data-ok="true"><i aria-hidden="true"></i><span>FLOOR READY</span><button type="button" class="sg-recenter" aria-label="Re-center home stance">Re-center</button></div>
+          <span class="sg-time">0:00</span>
+        </div>
       </div>
     </div>
 
@@ -139,16 +142,15 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         <div class="sg-notes-layer" aria-hidden="true"></div>
         <div class="sg-matrix" role="group" aria-label="3x3 floor dance mat">
           ${matrixCells.join('')}
-          <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.86)', '#fff')}<span>L</span></div>
-          <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.86)', '#fff')}<span>R</span></div>
+          <div class="sg-boot left" aria-hidden="true">${SHOE_SVG('L', 'rgba(255,77,141,.88)', '#fff')}<span>L</span></div>
+          <div class="sg-boot right" aria-hidden="true">${SHOE_SVG('R', 'rgba(46,242,194,.88)', '#fff')}<span>R</span></div>
         </div>
       </div>
     </div>
 
     <div class="sg-pop" aria-live="polite"></div>
     <div class="sg-countdown" aria-live="assertive"></div>
-    <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step L/R boots onto lit pads · Lift knee/foot for FRONT · R to re-center'}</div>
-    <div class="sg-floor-badge" data-ok="true"><i aria-hidden="true"></i><span>FLOOR READY</span><button type="button" class="sg-recenter" aria-label="Re-center home stance">Re-center</button></div>
+    <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step L/R onto lit pads · Lift foot for FRONT · R to re-center'}</div>
   `;
 
   host.appendChild(root);
@@ -375,28 +377,32 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       bootR.style.opacity = '0';
     } else if (!floor.feetVisible) {
       floorBadge.dataset.ok = 'false';
-      floorBadgeText.textContent = 'STEP BACK · SHOW FEET';
-      bootL.style.opacity = '0.22';
-      bootR.style.opacity = '0.22';
+      floorBadgeText.textContent = 'SHOW FEET';
+      bootL.style.opacity = '0';
+      bootR.style.opacity = '0';
+      bootL.style.left = '45%';
+      bootL.style.top = '50%';
+      bootR.style.left = '55%';
+      bootR.style.top = '50%';
     } else if (!floor.calibrated) {
       floorBadge.dataset.ok = 'true';
-      floorBadgeText.textContent = 'HOLD STILL · CALIBRATING HOME';
-      bootL.style.opacity = '0.82';
-      bootR.style.opacity = '0.82';
-      bootL.style.left = '46%';
+      floorBadgeText.textContent = 'CALIBRATING…';
+      bootL.style.opacity = '0.88';
+      bootR.style.opacity = '0.88';
+      bootL.style.left = '45%';
       bootL.style.top = '50%';
-      bootR.style.left = '54%';
+      bootR.style.left = '55%';
       bootR.style.top = '50%';
     } else {
       floorBadge.dataset.ok = 'true';
-      floorBadgeText.textContent = 'LIVE FLOOR · OK';
+      floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Place Left & Right glowing boots independently on the 3x3 mat!
-      const lx = Math.max(9, Math.min(91, 45 + floor.left.dx * 39));
-      const ly = Math.max(12, Math.min(88, 50 - Math.max(floor.left.dz, floor.left.lift * (spec.padCount === 3 ? 0.9 : 0)) * 34));
-      const rx = Math.max(9, Math.min(91, 55 + floor.right.dx * 39));
-      const ry = Math.max(12, Math.min(88, 50 - Math.max(floor.right.dz, floor.right.lift * (spec.padCount === 3 ? 0.9 : 0)) * 34));
+      // Hip-relative placement: boots rest snugly inside HOME and glide directly onto each pad!
+      const lx = Math.max(14, Math.min(86, 45 + floor.left.dx * 34));
+      const ly = Math.max(16, Math.min(84, 50 - Math.max(floor.left.dz, floor.left.lift * (spec.padCount === 3 ? 0.85 : 0)) * 30));
+      const rx = Math.max(14, Math.min(86, 55 + floor.right.dx * 34));
+      const ry = Math.max(16, Math.min(84, 50 - Math.max(floor.right.dz, floor.right.lift * (spec.padCount === 3 ? 0.85 : 0)) * 30));
       bootL.style.left = `${lx.toFixed(1)}%`;
       bootL.style.top = `${ly.toFixed(1)}%`;
       bootL.style.setProperty('--lift', floor.left.lift.toFixed(2));
