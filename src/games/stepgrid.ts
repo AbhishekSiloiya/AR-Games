@@ -177,7 +177,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const noteNodes = new Map<string, HTMLElement>();
   const padFlashUntil: Partial<Record<StepPadId, number>> = {};
 
+  const showDebug = location.search.includes('debug=1');
+  const debugEl = document.createElement('div');
+  debugEl.style.cssText = 'position:absolute;left:32px;top:140px;z-index:25;padding:4px 10px;border-radius:8px;background:rgba(0,0,0,.86);border:1px solid rgba(46,242,194,.45);font:700 11px/1.3 ui-monospace,monospace;color:#2ef2c2;display:' + (showDebug ? 'block' : 'none');
+  root.appendChild(debugEl);
+
   let musicCtrl: ReturnType<typeof playSong> | null = null;
+  let lastFloor: ReturnType<typeof tracker.update> | null = null;
   let elapsed = -2.4; // crisp 3-2-1-GO lead-in
   let ended = false;
   let paused = false;
@@ -369,6 +375,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const pl = players[0];
     const body = pl.body.map((pt) => [pt[0], pt[1], pt[2] ?? 1]);
     const floor = tracker.update(body, pl.present, elapsed, spec.padCount, spec.allowJump);
+    lastFloor = floor;
+    if (showDebug) {
+      debugEl.textContent = `cal:${floor.calibrated ? 'Y' : 'N'} vis:${floor.feetVisible ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.dz.toFixed(2)}/${floor.left.lift.toFixed(2)} R:${floor.right.dx.toFixed(2)}/${floor.right.dz.toFixed(2)}/${floor.right.lift.toFixed(2)} pad:${floor.activePads.join(',') || 'HOME'}`;
+    }
 
     if (sim) {
       floorBadge.dataset.ok = 'true';
@@ -455,6 +465,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       elapsed,
       nowSec: currentSongSec(),
       padCount: spec.padCount,
+      floor: lastFloor,
       upcoming: events.filter((e) => !session.resolved.has(e.id)).slice(0, 5),
       stats: { ...session.stats },
     }),
@@ -468,14 +479,15 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   (window as Window & { __stepgrid?: typeof api }).__stepgrid = api;
 
   const loop = Object.assign((dt: number) => step(dt), {
-    onPauseChange: ({ paused: p }: PauseChange) => {
+    onPauseChange: ({ paused: p, reason }: PauseChange) => {
       paused = p;
       if (p) {
         musicCtrl?.stop();
         musicCtrl = null;
         stopAllSfx();
-      } else if (elapsed >= 0 && !ended) {
-        startMusic();
+      } else {
+        if (reason === 'tracking') tracker.recenter();
+        if (elapsed >= 0 && !ended) startMusic();
       }
     },
   });
