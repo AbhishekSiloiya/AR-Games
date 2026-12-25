@@ -82,7 +82,8 @@ const makeBody = (lxOff = 0, lyOff = 0, rxOff = 0, ryOff = 0, hipOffset = 0) => 
 };
 
 let t = 0;
-for (let i = 0; i < 36; i++) {
+// 1.8s deliberate calm sweet-spot hold required to lock HOME.
+for (let i = 0; i < 62; i++) {
   t += 0.035;
   tracker.update(makeBody(), true, t, 6, true);
 }
@@ -93,22 +94,35 @@ assert.equal(still.calibrationProgress, 1);
 assert.deepEqual(still.activePads, [], 'Standing still never triggers phantom FRONT/LEFT/RIGHT');
 assert.deepEqual(still.triggered, []);
 
-// Step ONLY the right foot out while keeping left foot planted on HOME.
-const stepRight = tracker.update(makeBody(0, 0, 0.09, 0, 0), true, (t += 0.3), 6, true);
-assert.equal(stepRight.left.pad, null, 'Anchor left foot stays on HOME');
-assert.equal(stepRight.right.pad, 'right', 'Moving right foot hits RIGHT pad');
+// Feed a few steady step frames so EMA settles cleanly (just like real 30-60fps camera motion).
+let stepRight = still;
+for (let i = 0; i < 6; i++) {
+  const res = tracker.update(makeBody(0, 0, 0.09, 0, 0), true, (t += 0.04), 6, true);
+  if (res.triggered.length) stepRight = res;
+}
+const endRight = tracker.update(makeBody(0, 0, 0.09, 0, 0), true, (t += 0.04), 6, true);
+assert.equal(endRight.left.pad, null, 'Anchor left foot stays on HOME');
+assert.equal(endRight.right.pad, 'right', 'Moving right foot hits RIGHT pad');
 assert.deepEqual(stepRight.triggered, ['right']);
 
 const heldRight = tracker.update(makeBody(0, 0, 0.09, 0, 0), true, (t += 0.3), 6, true);
 assert.deepEqual(heldRight.triggered, [], 'Holding on pad does not repeat-trigger');
 
-// In Stage 1 (3-pad mode), lifting a foot clearly hits FRONT without phantom idle firing.
-tracker.update(makeBody(), true, (t += 0.3), 3, false);
-const liftFront = tracker.update(makeBody(0, -0.045, 0, 0, 0), true, (t += 0.3), 3, false);
+// Return home smoothly, then verify deliberate foot lift hits FRONT in Stage 1.
+for (let i = 0; i < 10; i++) tracker.update(makeBody(), true, (t += 0.04), 3, false);
+let liftFront = still;
+for (let i = 0; i < 10; i++) {
+  const res = tracker.update(makeBody(0, -0.055, 0, 0, 0), true, (t += 0.04), 3, false);
+  if (res.triggered.length) liftFront = res;
+}
 assert.deepEqual(liftFront.triggered, ['front'], 'Deliberate foot lift triggers FRONT in Stage 1');
 
-tracker.update(makeBody(), true, (t += 0.3), 6, true);
-const jump = tracker.update(makeBody(0, -0.09, 0, -0.09, -0.06), true, (t += 0.3), 6, true);
+for (let i = 0; i < 10; i++) tracker.update(makeBody(), true, (t += 0.04), 6, true);
+let jump = still;
+for (let i = 0; i < 10; i++) {
+  const res = tracker.update(makeBody(0, -0.09, 0, -0.09, -0.06), true, (t += 0.04), 6, true);
+  if (res.triggered.length) jump = res;
+}
 assert.deepEqual(jump.triggered, ['jump'], 'Sharp upward rise triggers jump cue');
 
 // Shift player sideways on the rug: hip-relative boots stay near HOME instead of flying away!

@@ -446,7 +446,7 @@ export function createFloorTracker() {
   let baseHipY = 0.58;
 
   // Calibration buffer (median-averaged across calm sweet-spot frames)
-  const HOLD_SEC = 1.0;
+  const HOLD_SEC = 1.8;
   let holdElapsed = 0;
   let lastHoldSec = NaN;
   let lastMidX = NaN;
@@ -456,6 +456,18 @@ export function createFloorTracker() {
   let bufLLeg: number[] = [];
   let bufRLeg: number[] = [];
   let bufHipY: number[] = [];
+
+  // Input EMA smoothing absorbs raw 30fps MediaPipe ankle jitter so idle boots NEVER wobble on their own.
+  let sLRelX = NaN;
+  let sRRelX = NaN;
+  let sLLeg = NaN;
+  let sRLeg = NaN;
+  let sHipY = NaN;
+  const EMA = 0.28;
+  const smoothInput = (prev: number, next: number) => (Number.isFinite(prev) ? prev + (next - prev) * EMA : next);
+  const clearSmooth = () => {
+    sLRelX = sRRelX = sLLeg = sRLeg = sHipY = NaN;
+  };
 
   let calibrated = false;
   let leftPad: StepPadId | null = null;
@@ -523,6 +535,7 @@ export function createFloorTracker() {
       baseLLeg = baseRLeg = 1.65;
       baseHipY = 0.58;
       clearCalBuffer();
+      clearSmooth();
       calibrated = false;
       leftPad = rightPad = null;
       lastTrigger = {};
@@ -530,6 +543,7 @@ export function createFloorTracker() {
     },
     recenter() {
       clearCalBuffer();
+      clearSmooth();
       calibrated = false;
       leftPad = rightPad = null;
     },
@@ -567,6 +581,7 @@ export function createFloorTracker() {
 
       if (!feetVisible) {
         if (!calibrated) clearCalBuffer();
+        clearSmooth();
         leftPad = rightPad = null;
         return {
           calibrated,
@@ -586,11 +601,18 @@ export function createFloorTracker() {
 
       const sw = Math.max(0.05, Math.abs(ls[0] - rs[0]));
       const hipX = (lh[0] + rh[0]) * 0.5;
-      const hipY = (lh[1] + rh[1]) * 0.5;
-      const lRelX = (la[0] - hipX) / sw;
-      const rRelX = (ra[0] - hipX) / sw;
-      const lLeg = (la[1] - hipY) / sw;
-      const rLeg = (ra[1] - hipY) / sw;
+      const rawHipY = (lh[1] + rh[1]) * 0.5;
+      const rawLRelX = (la[0] - hipX) / sw;
+      const rawRRelX = (ra[0] - hipX) / sw;
+      const rawLLeg = (la[1] - rawHipY) / sw;
+      const rawRLeg = (ra[1] - rawHipY) / sw;
+
+      // Apply light EMA smoothing to kill single-frame camera jitter while staying snappy for real steps.
+      const lRelX = (sLRelX = smoothInput(sLRelX, rawLRelX));
+      const rRelX = (sRRelX = smoothInput(sRRelX, rawRRelX));
+      const lLeg = (sLLeg = smoothInput(sLLeg, rawLLeg));
+      const rLeg = (sRLeg = smoothInput(sRLeg, rawRLeg));
+      const hipY = (sHipY = smoothInput(sHipY, rawHipY));
 
       // Sweet-spot framing checks (like Table Tennis!)
       if (!calibrated) {
@@ -694,8 +716,8 @@ export function createFloorTracker() {
 
       const hipRise = (baseHipY - hipY) / sw;
       const bothRise = hipRise > 0.30 && lLegRatio > 0.09 && rLegRatio > 0.09;
-      const ldz = clamp(((la[1] - hipY) / sw - baseLLeg) * 2.2, -0.95, 0.95);
-      const rdz = clamp(((ra[1] - hipY) / sw - baseRLeg) * 2.2, -0.95, 0.95);
+      const ldz = clamp((lLeg - baseLLeg) * 2.2, -0.95, 0.95);
+      const rdz = clamp((rLeg - baseRLeg) * 2.2, -0.95, 0.95);
 
       if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
         triggered.push('jump');

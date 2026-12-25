@@ -168,17 +168,27 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     <div class="sg-pop" aria-live="polite"></div>
     <div class="sg-countdown" aria-live="assertive"></div>
     <div class="sg-calibrate" ${sim ? 'hidden' : ''} role="status" aria-live="polite">
-      <div class="sg-cal-ring">
-        <svg viewBox="0 0 72 72">
-          <circle class="track" cx="36" cy="36" r="30" />
-          <circle class="fill" cx="36" cy="36" r="30" pathLength="100" />
-        </svg>
-        <span aria-hidden="true">👟</span>
+      <div class="sg-cal-cam-wrap">
+        <canvas class="sg-cal-cam" width="480" height="270"></canvas>
       </div>
-      <h2>LOCK YOUR FEET</h2>
-      <p class="sg-cal-cue">Stand centered with both feet in view</p>
-      <small>Music &amp; 3-2-1 start automatically once your HOME stance locks.</small>
-      <button type="button" class="sg-cal-skip">Start now (keys / tap)</button>
+      <div class="sg-cal-head">
+        <div class="sg-cal-ring">
+          <svg viewBox="0 0 72 72">
+            <circle class="track" cx="36" cy="36" r="30" />
+            <circle class="fill" cx="36" cy="36" r="30" pathLength="100" />
+          </svg>
+          <span aria-hidden="true">👟</span>
+        </div>
+        <div class="sg-cal-copy">
+          <h2>WALK INTO THE BOX &amp; LOCK</h2>
+          <p class="sg-cal-cue">Stand so both feet sit inside the glowing box</p>
+        </div>
+      </div>
+      <small class="sg-cal-sub">Hold steady for 1.8s to lock your HOME stance — then start when ready!</small>
+      <div class="sg-cal-actions">
+        <button type="button" class="sg-cal-go" disabled>Let's Dance ↗</button>
+        <button type="button" class="sg-cal-skip">Keys / tap only</button>
+      </div>
     </div>
     <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step L/R onto lit pads · Lift foot for FRONT · R to re-center'}</div>
   `;
@@ -197,8 +207,12 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const floorBadgeText = floorBadge.querySelector('span')!;
   const recenterBtn = root.querySelector<HTMLButtonElement>('.sg-recenter')!;
   const calBox = root.querySelector<HTMLElement>('.sg-calibrate')!;
+  const calCanvas = root.querySelector<HTMLCanvasElement>('.sg-cal-cam')!;
+  const calCtx = calCanvas.getContext('2d')!;
   const calCueEl = root.querySelector<HTMLElement>('.sg-cal-cue')!;
+  const calSubEl = root.querySelector<HTMLElement>('.sg-cal-sub')!;
   const calRingFill = root.querySelector<SVGCircleElement>('.sg-cal-ring circle.fill')!;
+  const calGoBtn = root.querySelector<HTMLButtonElement>('.sg-cal-go')!;
   const calSkipBtn = root.querySelector<HTMLButtonElement>('.sg-cal-skip')!;
   const bootL = root.querySelector<HTMLElement>('.sg-boot.left')!;
   const bootR = root.querySelector<HTMLElement>('.sg-boot.right')!;
@@ -221,12 +235,96 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   let lastFloor: ReturnType<typeof tracker.update> | null = null;
   let bootLX = 45.5, bootLY = 50, bootRX = 54.5, bootRY = 50;
   let onboarding = !sim;
+  let feetLocked = false;
+  let lockedHoldSec = 0;
   let calTime = 0;
   let elapsed = -2.4; // crisp 3-2-1-GO lead-in
   let ended = false;
   let paused = false;
   let popHideAt = 0;
   let manualOffsetSec = 0;
+
+  // Draws the live mirrored camera feed + glowing sweet-spot floor box + bright L/R ankle dots inside onboarding.
+  const drawCalCam = (body: number[][], inSpot: boolean, locked: boolean) => {
+    const w = calCanvas.width;
+    const h = calCanvas.height;
+    calCtx.clearRect(0, 0, w, h);
+    const video = document.querySelector('video');
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      const k = Math.max(w / video.videoWidth, h / video.videoHeight);
+      const dw = video.videoWidth * k;
+      const dh = video.videoHeight * k;
+      calCtx.save();
+      calCtx.translate(w, 0);
+      calCtx.scale(-1, 1);
+      calCtx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      calCtx.restore();
+    } else {
+      calCtx.fillStyle = '#120b24';
+      calCtx.fillRect(0, 0, w, h);
+    }
+    // Subtle dark vignette for neon legibility
+    calCtx.fillStyle = 'rgba(9, 4, 22, 0.28)';
+    calCtx.fillRect(0, 0, w, h);
+
+    // Glowing floor target box showing EXACTLY where to stand
+    const boxColor = locked ? '#deff75' : inSpot ? '#2ef2c2' : '#fbbf24';
+    const bx = w * 0.28;
+    const bw = w * 0.44;
+    const by = h * 0.14;
+    const bh = h * 0.80;
+    calCtx.strokeStyle = boxColor;
+    calCtx.lineWidth = 3;
+    calCtx.setLineDash(locked ? [] : [8, 6]);
+    calCtx.strokeRect(bx, by, bw, bh);
+    calCtx.setLineDash([]);
+
+    // L & R footprint ovals inside bottom target zone
+    calCtx.fillStyle = 'rgba(255, 77, 141, 0.24)';
+    calCtx.strokeStyle = '#ff4d8d';
+    calCtx.lineWidth = 2;
+    calCtx.beginPath();
+    calCtx.ellipse(w * 0.44, h * 0.84, 18, 10, 0, 0, Math.PI * 2);
+    calCtx.fill();
+    calCtx.stroke();
+    calCtx.fillStyle = 'rgba(46, 242, 194, 0.24)';
+    calCtx.strokeStyle = '#2ef2c2';
+    calCtx.beginPath();
+    calCtx.ellipse(w * 0.56, h * 0.84, 18, 10, 0, 0, Math.PI * 2);
+    calCtx.fill();
+    calCtx.stroke();
+
+    // Draw tracked body & bold L/R ankle markers
+    const segs = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+    calCtx.strokeStyle = 'rgba(46, 242, 194, 0.88)';
+    calCtx.lineWidth = 3.5;
+    calCtx.lineCap = 'round';
+    for (const [a, b] of segs) {
+      const qa = body[a];
+      const qb = body[b];
+      if (!qa || !qb || qa[2] < 0.2 || qb[2] < 0.2) continue;
+      calCtx.beginPath();
+      calCtx.moveTo(qa[0] * w, qa[1] * h);
+      calCtx.lineTo(qb[0] * w, qb[1] * h);
+      calCtx.stroke();
+    }
+    for (const [idx, color, label] of [[27, '#ff4d8d', 'L'], [28, '#2ef2c2', 'R']] as const) {
+      const q = body[idx];
+      if (!q || q[2] < 0.2) continue;
+      calCtx.fillStyle = color;
+      calCtx.strokeStyle = '#fff';
+      calCtx.lineWidth = 2;
+      calCtx.beginPath();
+      calCtx.arc(q[0] * w, q[1] * h, 10, 0, Math.PI * 2);
+      calCtx.fill();
+      calCtx.stroke();
+      calCtx.fillStyle = '#0b031d';
+      calCtx.font = '900 10px system-ui, sans-serif';
+      calCtx.textAlign = 'center';
+      calCtx.textBaseline = 'middle';
+      calCtx.fillText(label, q[0] * w, q[1] * h + 0.5);
+    }
+  };
 
   // Multi-sensory feedback: expanding neon ripple + radial sparks + micro screen shake + distinct SFX/buzzer!
   const kickShake = () => {
@@ -287,7 +385,20 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
   const currentSongSec = () => {
     if (elapsed < 0) return elapsed;
-    if (musicCtrl && !paused && !sim) return musicCtrl.beats() * beatDur + manualOffsetSec;
+    if (musicCtrl && !paused && !sim) {
+      try {
+        const ctx = audio();
+        if (ctx.state === 'running') {
+          const audioSec = musicCtrl.beats() * beatDur + manualOffsetSec;
+          // Guard against suspended/desynced AudioContext clocks freezing or rewinding notes!
+          if (Number.isFinite(audioSec) && Math.abs(audioSec - elapsed) < 0.45) {
+            return audioSec;
+          }
+        }
+      } catch {
+        // Fall through to elapsed clock.
+      }
+    }
     return elapsed + manualOffsetSec;
   };
 
@@ -355,12 +466,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     timeEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   };
 
-  const startMusic = () => {
+  const startMusic = (offsetSec = Math.max(0, elapsed)) => {
     if (musicCtrl || ended) return;
     try {
       const ctx = audio();
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      musicCtrl = playSong(song, ctx.currentTime + 0.04);
+      // Crucial: subtract offsetSec so resuming after a pause stays locked to the exact note timestamp!
+      musicCtrl = playSong(song, ctx.currentTime + 0.04 - offsetSec);
     } catch {
       // Fallback gracefully when headless audio context isn't unlocked.
       musicCtrl = null;
@@ -391,26 +503,48 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   };
   padEls.forEach((el) => el.addEventListener('pointerdown', onPadClick));
 
+  const finishOnboarding = () => {
+    onboarding = false;
+    feetLocked = false;
+    lockedHoldSec = 0;
+    calBox.hidden = true;
+    playLockChime();
+    spawnPadJuice('jump', '#deff75', 10);
+    if (elapsed >= 0) {
+      startMusic(elapsed);
+      showPop('RESUMING!', '#2ef2c2');
+    } else {
+      showPop('READY! 3-2-1', '#deff75');
+    }
+  };
   const onRecenter = () => {
     tracker.recenter();
     onboarding = !sim;
+    feetLocked = false;
+    lockedHoldSec = 0;
+    calGoBtn.disabled = true;
     calBox.hidden = !onboarding;
     if (onboarding) {
       musicCtrl?.stop();
       musicCtrl = null;
       cdEl.textContent = '';
       calRingFill.style.strokeDashoffset = '100';
-      calCueEl.textContent = 'Hold still inside HOME…';
+      calCueEl.textContent = 'Stand so both feet sit inside the glowing box';
+      calSubEl.textContent = 'Hold steady for 1.8s to lock your HOME stance — then start when ready!';
     } else {
       showPop('RE-CENTERED!', '#2ef2c2');
     }
   };
   const onSkipOnboarding = () => {
     onboarding = false;
+    feetLocked = false;
+    lockedHoldSec = 0;
     calBox.hidden = true;
+    if (elapsed >= 0) startMusic(elapsed);
     showPop('TAP / KEYS READY!', '#2ef2c2');
   };
   recenterBtn.addEventListener('click', onRecenter);
+  calGoBtn.addEventListener('click', finishOnboarding);
   calSkipBtn.addEventListener('click', onSkipOnboarding);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -489,24 +623,54 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       debugEl.textContent = `cal:${floor.calibrated ? 'Y' : 'N'} (${Math.round(floor.calibrationProgress * 100)}%) vis:${floor.feetVisible ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.dz.toFixed(2)}/${floor.left.lift.toFixed(2)} R:${floor.right.dx.toFixed(2)}/${floor.right.dz.toFixed(2)}/${floor.right.lift.toFixed(2)} pad:${floor.activePads.join(',') || 'HOME'}`;
     }
 
-    // Sweet-spot calibration gate: hold music & 3-2-1 until HOME stance is solidly locked!
+    // Physical live-camera onboarding: Frame -> Lock (1.8s) -> Ready ("Test a step or start!")
     if (onboarding) {
       calBox.hidden = false;
-      calCueEl.textContent = floor.calibrationCue;
+      drawCalCam(body, floor.inSweetSpot, floor.calibrated);
       calRingFill.style.strokeDashoffset = String(100 * (1 - floor.calibrationProgress));
-      floorBadge.dataset.ok = String(floor.inSweetSpot);
-      floorBadgeText.textContent = floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
-      bootL.style.opacity = floor.feetVisible ? '0.92' : '0';
-      bootR.style.opacity = floor.feetVisible ? '0.92' : '0';
-      bootL.style.left = '45.5%'; bootL.style.top = '50%';
-      bootR.style.left = '54.5%'; bootR.style.top = '50%';
       cdEl.textContent = '';
+
       if (floor.calibrated) {
-        onboarding = false;
-        calBox.hidden = true;
-        playLockChime();
-        spawnPadJuice('jump', '#deff75', 10);
-        showPop('FEET LOCKED!', '#deff75');
+        if (!feetLocked) {
+          feetLocked = true;
+          lockedHoldSec = 0;
+          calGoBtn.disabled = false;
+          playLockChime();
+          spawnPadJuice('jump', '#deff75', 8);
+        }
+        calCueEl.textContent = '✓ FEET LOCKED! Tap Let’s Dance or hold HOME (2s)';
+        calSubEl.textContent = 'Try stepping L / R to preview your boots — they stay dead-still in HOME.';
+        floorBadge.dataset.ok = 'true';
+        floorBadgeText.textContent = 'LOCKED';
+        // Let boots reflect live test steps right on the floor mat while locked!
+        const lx = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][0] : 45.5;
+        const ly = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][1] : 50;
+        const rx = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][0] : 54.5;
+        const ry = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][1] : 50;
+        const s = 1 - Math.exp(-safeDt * 18);
+        bootLX += (lx - bootLX) * s; bootLY += (ly - bootLY) * s;
+        bootRX += (rx - bootRX) * s; bootRY += (ry - bootRY) * s;
+        bootL.style.opacity = floor.feetVisible ? '1' : '0';
+        bootR.style.opacity = floor.feetVisible ? '1' : '0';
+        bootL.style.left = `${bootLX.toFixed(1)}%`; bootL.style.top = `${bootLY.toFixed(1)}%`;
+        bootR.style.left = `${bootRX.toFixed(1)}%`; bootR.style.top = `${bootRY.toFixed(1)}%`;
+        // Hands-free launch once calm on HOME for 2.2s after locking.
+        if (floor.feetVisible && floor.activePads.length === 0) {
+          lockedHoldSec += safeDt;
+          if (lockedHoldSec >= 2.2) finishOnboarding();
+        } else {
+          lockedHoldSec = 0;
+        }
+      } else {
+        calGoBtn.disabled = true;
+        calCueEl.textContent = floor.calibrationCue;
+        calSubEl.textContent = 'Hold steady for 1.8s to lock your HOME stance — then start when ready!';
+        floorBadge.dataset.ok = String(floor.inSweetSpot);
+        floorBadgeText.textContent = floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
+        bootL.style.opacity = floor.feetVisible ? '0.92' : '0';
+        bootR.style.opacity = floor.feetVisible ? '0.92' : '0';
+        bootL.style.left = '45.5%'; bootL.style.top = '50%';
+        bootR.style.left = '54.5%'; bootR.style.top = '50%';
       }
       return;
     }
@@ -515,7 +679,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     elapsed += safeDt;
 
     if (prevElapsed < 0 && elapsed >= 0) {
-      startMusic();
+      startMusic(0);
       cdEl.textContent = 'GO!';
     } else if (elapsed < 0) {
       cdEl.textContent = String(Math.max(1, Math.ceil(-elapsed / 0.8)));
@@ -561,16 +725,18 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Magnetic pad snapping + silky exponential smoothing -> ZERO jitter & NEVER stuck on seams!
+      // Magnetic pad snapping + resting dead-zone -> ZERO idle wobble inside HOME!
       const rawTarget = (foot: typeof floor.left, homeX: number): [number, number] => {
+        if (elapsed < 0) return [homeX, 50]; // Stay rock-solid still during 3-2-1 countdown!
         if (foot.pad && foot.pad !== 'jump') {
           const [cx, cy] = PAD_BOOT_CENTER[foot.pad];
           if (foot.pad === 'front' || foot.pad === 'back') return [cx + (homeX < 50 ? -4.5 : 4.5), cy];
           return [cx, cy];
         }
         if (foot.pad === 'jump') return [homeX, 44];
-        // Resting softly inside HOME with gentle micro-lean (clamped cleanly inside center box!)
-        return [homeX + Math.max(-3.5, Math.min(3.5, foot.dx * 12)), 50 - Math.max(-4, Math.min(4, foot.lift * 12))];
+        // Clean dead-zone: boots sit dead-still inside HOME until an intentional step starts.
+        if (Math.abs(foot.dx) < 0.18 && foot.lift < 0.18) return [homeX, 50];
+        return [homeX + Math.max(-3.0, Math.min(3.0, foot.dx * 8)), 50 - Math.max(-3, Math.min(3, foot.lift * 8))];
       };
       const [tlx, tly] = rawTarget(floor.left, 45.5);
       const [trx, try_] = rawTarget(floor.right, 54.5);
@@ -662,11 +828,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         stopAllSfx();
       } else {
         if (reason === 'tracking') {
-          tracker.recenter();
-          onboarding = !sim;
-          calBox.hidden = !onboarding;
+          onRecenter();
         } else if (elapsed >= 0 && !ended && !onboarding) {
-          startMusic();
+          startMusic(elapsed);
         }
       }
     },
@@ -679,6 +843,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     stopAllSfx();
     window.removeEventListener('keydown', onKeyDown);
     recenterBtn.removeEventListener('click', onRecenter);
+    calGoBtn.removeEventListener('click', finishOnboarding);
     calSkipBtn.removeEventListener('click', onSkipOnboarding);
     padEls.forEach((el) => el.removeEventListener('pointerdown', onPadClick));
     noteNodes.forEach((el) => el.remove());
