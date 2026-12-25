@@ -361,13 +361,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     calCtx.strokeRect(bx, by, bw, bh);
     calCtx.setLineDash([]);
 
-    // Separate L & R footprint ovals inside bottom target zone
+    // Separate L & R footprint ovals aligned with typical living-room full-body camera height
     calCtx.fillStyle = leftReady || locked ? 'rgba(255, 77, 141, 0.34)' : 'rgba(251, 191, 36, 0.14)';
     calCtx.strokeStyle = leftReady || locked ? '#ff4d8d' : '#fbbf24';
     calCtx.lineWidth = leftReady || locked ? 4 : 3;
     calCtx.setLineDash(leftReady || locked ? [] : [6, 5]);
     calCtx.beginPath();
-    calCtx.ellipse(w * 0.44, h * 0.84, 34, 18, 0, 0, Math.PI * 2);
+    calCtx.ellipse(w * 0.44, h * 0.76, 36, 18, 0, 0, Math.PI * 2);
     calCtx.fill();
     calCtx.stroke();
 
@@ -376,7 +376,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     calCtx.lineWidth = rightReady || locked ? 4 : 3;
     calCtx.setLineDash(rightReady || locked ? [] : [6, 5]);
     calCtx.beginPath();
-    calCtx.ellipse(w * 0.56, h * 0.84, 34, 18, 0, 0, Math.PI * 2);
+    calCtx.ellipse(w * 0.56, h * 0.76, 36, 18, 0, 0, Math.PI * 2);
     calCtx.fill();
     calCtx.stroke();
     calCtx.setLineDash([]);
@@ -797,18 +797,14 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         calSubEl.textContent = 'Both feet locked · Change timer (3s / 5s / 7s) anytime before starting';
         floorBadge.dataset.ok = 'true';
         floorBadgeText.textContent = 'LOCKED';
-        // Let boots reflect live test steps right on the floor mat while locked!
-        const lx = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][0] : HOME_L_X;
-        const ly = floor.left.pad && floor.left.pad !== 'jump' ? PAD_BOOT_CENTER[floor.left.pad][1] : HOME_Y;
-        const rx = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][0] : HOME_R_X;
-        const ry = floor.right.pad && floor.right.pad !== 'jump' ? PAD_BOOT_CENTER[floor.right.pad][1] : HOME_Y;
-        const s = reduced ? 1 : 1 - Math.exp(-safeDt * 34);
-        bootLX += (lx - bootLX) * s; bootLY += (ly - bootLY) * s;
-        bootRX += (rx - bootRX) * s; bootRY += (ry - bootRY) * s;
-        bootL.style.opacity = floor.feetVisible ? '1' : '0';
-        bootR.style.opacity = floor.feetVisible ? '1' : '0';
-        placeBoot(bootL, bootLX, bootLY, floor.left.lift, false);
-        placeBoot(bootR, bootRX, bootRY, floor.right.lift, false);
+        // Hide underlying floor boots & pad highlights during onboarding so nothing peeks behind the modal!
+        bootLX = HOME_L_X; bootLY = HOME_Y; bootRX = HOME_R_X; bootRY = HOME_Y;
+        bootL.style.opacity = '0';
+        bootR.style.opacity = '0';
+        padEls.forEach((el) => {
+          el.classList.remove('active', 'hit-flash', 'miss-flash');
+          el.style.setProperty('--intent', '0');
+        });
         if (remain <= 0) {
           finishOnboarding();
         }
@@ -820,10 +816,12 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         calSubEl.textContent = 'Hold steady for 1.8s to lock your HOME stance — then start countdown';
         floorBadge.dataset.ok = String(floor.inSweetSpot);
         floorBadgeText.textContent = floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
-        bootL.style.opacity = floor.feetVisible ? '0.92' : '0';
-        bootR.style.opacity = floor.feetVisible ? '0.92' : '0';
-        placeBoot(bootL, HOME_L_X, HOME_Y, 0, false);
-        placeBoot(bootR, HOME_R_X, HOME_Y, 0, false);
+        bootL.style.opacity = '0';
+        bootR.style.opacity = '0';
+        padEls.forEach((el) => {
+          el.classList.remove('active', 'hit-flash', 'miss-flash');
+          el.style.setProperty('--intent', '0');
+        });
       }
       return;
     }

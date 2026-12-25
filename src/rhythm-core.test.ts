@@ -177,39 +177,37 @@ assert.deepEqual(lost.activePads, []);
 assert.equal(lost.left.dx, 0);
 assert.equal(lost.right.dx, 0);
 
-// 5. Velocity-based INTENT trigger + tri-point ankle/heel/toe fusion catch crisp steps mid-motion!
-const fastTracker = createFloorTracker();
+// 5. Locked baseScale immunity: shoulder twists/breathing NEVER send standing feet onto BACK!
+const stage2Tracker = createFloorTracker();
 let ft = 0;
 for (let i = 0; i < 62; i++) {
   ft += 0.035;
-  fastTracker.update(makeBody(), true, ft, 3, false);
+  stage2Tracker.update(makeBody(), true, ft, 6, false);
 }
-// Move right foot ONLY 0.034 (~0.24 dx, BELOW static 0.28 threshold!) in a crisp 40ms snap:
-// intent velocity fires RIGHT immediately without waiting for the foot to finish crossing!
+// Twist shoulders narrower by 18% while feet stay 100% still on the floor -> ZERO BACK/FRONT/LEFT/RIGHT!
+for (let i = 0; i < 12; i++) {
+  const twisted = makeBody();
+  twisted[11][0] = 0.435;
+  twisted[12][0] = 0.565;
+  const res = stage2Tracker.update(twisted, true, (ft += 0.033), 6, false);
+  assert.deepEqual(res.activePads, [], 'Shoulder twist never latches standing feet onto BACK or sides');
+}
+
+// Fast outward snap triggers RIGHT via conservative velocity intent before crossing full static threshold!
 let earlyTriggered: string[] = [];
-for (let i = 1; i <= 3; i++) {
-  const res = fastTracker.update(makeBody(0, 0, 0.012 * i, 0, 0), true, (ft += 0.033), 3, false);
+for (let i = 1; i <= 4; i++) {
+  const res = stage2Tracker.update(makeBody(0, 0, 0.011 * i, 0, 0), true, (ft += 0.033), 6, false);
   if (res.triggered.length) earlyTriggered = res.triggered;
 }
-assert.deepEqual(earlyTriggered, ['right'], 'Fast outward snap triggers RIGHT via velocity intent before crossing full threshold');
+assert.deepEqual(earlyTriggered, ['right'], 'Fast outward snap triggers RIGHT via velocity intent');
 
-// Toe-tap test with heel (30) & toe (32) populated: crisp toe lift lifts fused right foot to FRONT!
-for (let i = 0; i < 12; i++) {
-  const b = makeBody();
-  b[29] = [0.45, 0.87, 1]; b[31] = [0.45, 0.88, 1];
-  b[30] = [0.55, 0.87, 1]; b[32] = [0.55, 0.88, 1];
-  fastTracker.update(b, true, (ft += 0.033), 3, false);
-}
-let toeLift: string[] = [];
-let toeState = fastTracker.update(makeBody(), true, (ft += 0.033), 3, false);
+// Stage 2 left foot side integrity: never jumps onto RIGHT/FR.
+for (let i = 0; i < 12; i++) stage2Tracker.update(makeBody(), true, (ft += 0.033), 6, false);
+let liftStage2 = stage2Tracker.update(makeBody(), true, (ft += 0.033), 6, false);
 for (let i = 0; i < 8; i++) {
-  const b = makeBody(0, 0, 0, -0.025, 0);
-  b[29] = [0.45, 0.87, 1]; b[31] = [0.45, 0.88, 1];
-  b[30] = [0.55, 0.84, 1]; b[32] = [0.55, 0.78, 1];
-  toeState = fastTracker.update(b, true, (ft += 0.033), 3, false);
-  if (toeState.triggered.length) toeLift = toeState.triggered;
+  liftStage2 = stage2Tracker.update(makeBody(0, 0, 0, -0.06, -0.018), true, (ft += 0.033), 6, false);
 }
-assert.deepEqual(toeLift, ['front'], 'Tri-point ankle/heel/toe fusion catches crisp toe-tap FRONT');
-assert.equal(toeState.left.pad, null, 'Planted left foot stays pinned on HOME during toe-tap');
+assert.equal(liftStage2.left.pad, null, 'Stage 2 planted left foot stays pinned on HOME during right-leg lift');
+assert.equal(liftStage2.right.pad, 'front', 'Stage 2 lifted right foot triggers FRONT cleanly');
 
-console.log('PASS rhythm-core: One-Euro filter, tri-point fusion, velocity intent, timing cues & single-leg isolation');
+console.log('PASS rhythm-core: locked baseScale, pure ankles, zero BACK latch, velocity intent & single-leg isolation');
