@@ -411,6 +411,11 @@ export type HandState = {
   /** 0..1 raise strength toward this side's air target orb. */
   raise: number;
   active: boolean;
+  /** Smoothed normalized viewport coordinates (0..1) for free-flowing drumsticks / hands. */
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
 };
 
 export type FloorInputState = {
@@ -437,6 +442,8 @@ export type FloorInputState = {
   rhand: HandState;
   clap: boolean;
   jumping: boolean;
+  /** Live two-foot hop meter (0..1.5, >= 1 triggers JUMP!). */
+  jumpHeight: number;
   /** All currently active pads across feet, hands, clap & jump. */
   activePads: StepPadId[];
   /** Freshly edge-triggered pads this frame (never spam-fires when held!). */
@@ -525,18 +532,26 @@ export function createFloorTracker() {
   let bufHipY: number[] = [];
   let bufUnit: number[] = [];
 
-  // Adaptive One-Euro filters for floor ankles & hips
+  // Adaptive One-Euro filters for floor ankles, hips & responsive wrists (free-flowing drumsticks!)
   const fLX = makeOneEuro(1.6, 0.045, 1.8);
   const fRX = makeOneEuro(1.6, 0.045, 1.8);
   const fLY = makeOneEuro(1.6, 0.045, 1.8);
   const fRY = makeOneEuro(1.6, 0.045, 1.8);
-  const fHipY = makeOneEuro(1.2, 0.025, 1.2);
+  const fHipY = makeOneEuro(2.0, 0.08, 1.6);
+  const fLWX = makeOneEuro(2.8, 0.14, 2.2);
+  const fLWY = makeOneEuro(2.8, 0.14, 2.2);
+  const fRWX = makeOneEuro(2.8, 0.14, 2.2);
+  const fRWY = makeOneEuro(2.8, 0.14, 2.2);
   const clearSmooth = () => {
     fLX.reset();
     fRX.reset();
     fLY.reset();
     fRY.reset();
     fHipY.reset();
+    fLWX.reset();
+    fLWY.reset();
+    fRWX.reset();
+    fRWY.reset();
   };
 
   // Edge-trigger latch state
@@ -548,6 +563,7 @@ export function createFloorTracker() {
   let prevJump = false;
   let lastTrigger: Partial<Record<StepPadId, number>> = {};
   const REARM_SEC = 0.22;
+  const DRUM_REARM_SEC = 0.15;
 
   const clearCalBuffer = () => {
     holdElapsed = 0;
@@ -563,7 +579,8 @@ export function createFloorTracker() {
   };
 
   const fire = (pad: StepPadId, nowSec: number, out: StepPadId[]) => {
-    if (nowSec - (lastTrigger[pad] ?? -9) > REARM_SEC) {
+    const gap = pad === 'lhand' || pad === 'rhand' ? DRUM_REARM_SEC : REARM_SEC;
+    if (nowSec - (lastTrigger[pad] ?? -9) > gap) {
       out.push(pad);
       lastTrigger[pad] = nowSec;
     }
@@ -610,7 +627,8 @@ export function createFloorTracker() {
       const triggered: StepPadId[] = [];
       const safeAspect = Number.isFinite(aspect) && aspect > 0.4 ? aspect : 16 / 9;
       const neutralFoot: FootState = { dx: 0, lift: 0, vx: 0, pad: null };
-      const neutralHand: HandState = { raise: 0, active: false };
+      const neutralHandL: HandState = { raise: 0, active: false, x: 0.28, y: 0.44, vx: 0, vy: 0 };
+      const neutralHandR: HandState = { raise: 0, active: false, x: 0.72, y: 0.44, vx: 0, vy: 0 };
 
       const la = body[27];
       const ra = body[28];
@@ -680,10 +698,11 @@ export function createFloorTracker() {
           footAnchorR: anchorR,
           left: neutralFoot,
           right: neutralFoot,
-          lhand: neutralHand,
-          rhand: neutralHand,
+          lhand: neutralHandL,
+          rhand: neutralHandR,
           clap: false,
           jumping: false,
+          jumpHeight: 0,
           activePads: [],
           triggered,
           feetVisible: false,
@@ -696,14 +715,22 @@ export function createFloorTracker() {
       const rY = fRY.next(ra[1], nowSec);
       const hipY = fHipY.next(rawHipY, nowSec);
 
-      // Hand & Clap geometry (always safe to evaluate whenever shoulders & wrists are visible!)
+      // Hand & Clap geometry (responsive One-Euro smoothed wrists -> free-flowing drumsticks!)
       const activeUnit = Math.max(0.11, homeLocked ? baseUnit : frameUnit);
       const swWorld = Math.max(0.08, rawSw * safeAspect);
-      const lwOk = !!lw && (lw[2] ?? 0) >= 0.28;
-      const rwOk = !!rw && (rw[2] ?? 0) >= 0.28;
+      const lwOk = !!lw && (lw[2] ?? 0) >= 0.24;
+      const rwOk = !!rw && (rw[2] ?? 0) >= 0.24;
+      const lwX = lwOk ? fLWX.next(lw[0], nowSec) : 0.28;
+      const lwY = lwOk ? fLWY.next(lw[1], nowSec) : 0.44;
+      const rwX = rwOk ? fRWX.next(rw[0], nowSec) : 0.72;
+      const rwY = rwOk ? fRWY.next(rw[1], nowSec) : 0.44;
+      const lHandVx = lwOk ? fLWX.vel : 0;
+      const lHandVy = lwOk ? fLWY.vel : 0;
+      const rHandVx = rwOk ? fRWX.vel : 0;
+      const rHandVy = rwOk ? fRWY.vel : 0;
 
-      const wristDistWorld = lwOk && rwOk ? Math.hypot((lw[0] - rw[0]) * safeAspect, lw[1] - rw[1]) : Infinity;
-      const clapAvgY = lwOk && rwOk ? (lw[1] + rw[1]) * 0.5 : 1;
+      const wristDistWorld = lwOk && rwOk ? Math.hypot((lwX - rwX) * safeAspect, lwY - rwY) : Infinity;
+      const clapAvgY = lwOk && rwOk ? (lwY + rwY) * 0.5 : 1;
       // Clap: both wrists come close together AND raised to chest/shoulder/overhead height!
       const isClapRaw =
         lwOk &&
@@ -711,17 +738,24 @@ export function createFloorTracker() {
         wristDistWorld <= Math.max(0.075, swWorld * 0.55) &&
         clapAvgY <= rawHipY - activeUnit * 0.18;
 
-      // Air Hand Left / Right: shoulder-relative wrist lifted outward/upward (suppressed during clap!).
-      const lHandHeight = lwOk ? (ls[1] + activeUnit * 0.08 - lw[1]) / (activeUnit * 0.52) : 0;
-      const lHandOut = lwOk ? (ls[0] - lw[0]) * safeAspect / (swWorld * 0.48) : 0;
-      const lRaise = clamp(Math.max(0, lHandHeight * 0.72 + Math.max(0, lHandOut) * 0.35), 0, 1);
+      // Air Hand Left / Right: crisp non-sticky raise (small hysteresis!) + velocity strike anywhere above hips!
+      const lHandHeight = lwOk ? (ls[1] + activeUnit * 0.04 - lwY) / (activeUnit * 0.42) : 0;
+      const lHandOut = lwOk ? ((ls[0] - lwX) * safeAspect) / (swWorld * 0.6) : 0;
+      const lRaise = clamp(Math.max(0, lHandHeight * 0.8 + Math.max(0, lHandOut) * 0.2), 0, 1);
 
-      const rHandHeight = rwOk ? (rs[1] + activeUnit * 0.08 - rw[1]) / (activeUnit * 0.52) : 0;
-      const rHandOut = rwOk ? (rw[0] - rs[0]) * safeAspect / (swWorld * 0.48) : 0;
-      const rRaise = clamp(Math.max(0, rHandHeight * 0.72 + Math.max(0, rHandOut) * 0.35), 0, 1);
+      const rHandHeight = rwOk ? (rs[1] + activeUnit * 0.04 - rwY) / (activeUnit * 0.42) : 0;
+      const rHandOut = rwOk ? ((rwX - rs[0]) * safeAspect) / (swWorld * 0.6) : 0;
+      const rRaise = clamp(Math.max(0, rHandHeight * 0.8 + Math.max(0, rHandOut) * 0.2), 0, 1);
 
-      const isLHandRaw = !isClapRaw && lwOk && (lw[1] <= ls[1] - activeUnit * 0.12 || (lw[1] <= ls[1] + activeUnit * 0.12 && (ls[0] - lw[0]) * safeAspect >= swWorld * 0.36));
-      const isRHandRaw = !isClapRaw && rwOk && (rw[1] <= rs[1] - activeUnit * 0.12 || (rw[1] <= rs[1] + activeUnit * 0.12 && (rw[0] - rs[0]) * safeAspect >= swWorld * 0.36));
+      const lRaiseHit = lwOk && lwY <= ls[1] - activeUnit * (prevLHand ? 0.04 : 0.12);
+      const rRaiseHit = rwOk && rwY <= rs[1] - activeUnit * (prevRHand ? 0.04 : 0.12);
+      const lFlickHit = lwOk && lwY <= rawHipY - activeUnit * 0.05 && Math.abs(lHandVy) >= 1.25 && Math.hypot(lHandVx, lHandVy) >= 1.5;
+      const rFlickHit = rwOk && rwY <= rawHipY - activeUnit * 0.05 && Math.abs(rHandVy) >= 1.25 && Math.hypot(rHandVx, rHandVy) >= 1.5;
+
+      const isLHandRaw = !isClapRaw && (lRaiseHit || lFlickHit);
+      const isRHandRaw = !isClapRaw && (rRaiseHit || rFlickHit);
+      const lHandState = (active: boolean): HandState => ({ raise: lRaise, active, x: lwX, y: lwY, vx: lHandVx, vy: lHandVy });
+      const rHandState = (active: boolean): HandState => ({ raise: rRaise, active, x: rwX, y: rwY, vx: rHandVx, vy: rHandVy });
 
       // ---- PHASE 1: Neutral HOME Lock ----
       if (!homeLocked) {
@@ -752,10 +786,11 @@ export function createFloorTracker() {
             footAnchorR: anchorR,
             left: neutralFoot,
             right: neutralFoot,
-            lhand: neutralHand,
-            rhand: neutralHand,
+            lhand: lHandState(false),
+            rhand: rHandState(false),
             clap: false,
             jumping: false,
+            jumpHeight: 0,
             activePads: [],
             triggered,
             feetVisible: true,
@@ -787,10 +822,11 @@ export function createFloorTracker() {
             footAnchorR: anchorR,
             left: neutralFoot,
             right: neutralFoot,
-            lhand: neutralHand,
-            rhand: neutralHand,
+            lhand: lHandState(false),
+            rhand: rHandState(false),
             clap: false,
             jumping: false,
+            jumpHeight: 0,
             activePads: [],
             triggered,
             feetVisible: true,
@@ -836,10 +872,11 @@ export function createFloorTracker() {
             footAnchorR: [baseRX, baseRY],
             left: neutralFoot,
             right: neutralFoot,
-            lhand: { raise: lRaise, active: isLHandRaw },
-            rhand: { raise: rRaise, active: isRHandRaw },
+            lhand: lHandState(isLHandRaw),
+            rhand: rHandState(isRHandRaw),
             clap: isClapRaw,
             jumping: false,
+            jumpHeight: 0,
             activePads: [],
             triggered,
             feetVisible: true,
@@ -862,10 +899,11 @@ export function createFloorTracker() {
           footAnchorR: anchorR,
           left: neutralFoot,
           right: neutralFoot,
-          lhand: neutralHand,
-          rhand: neutralHand,
+          lhand: lHandState(false),
+          rhand: rHandState(false),
           clap: false,
           jumping: false,
+          jumpHeight: 0,
           activePads: [],
           triggered,
           feetVisible: true,
@@ -908,10 +946,11 @@ export function createFloorTracker() {
             footAnchorR: [baseRX, baseRY],
             left: { dx: -clamp(leftDist / leftReach, 0, 1), lift: 0, vx: 0, pad: leftDist >= minTap ? 'left' : null },
             right: neutralFoot,
-            lhand: { raise: lRaise, active: isLHandRaw },
-            rhand: { raise: rRaise, active: isRHandRaw },
+            lhand: lHandState(isLHandRaw),
+            rhand: rHandState(isRHandRaw),
             clap: isClapRaw,
             jumping: false,
+            jumpHeight: 0,
             activePads: leftDist >= minTap ? ['left'] : [],
             triggered,
             feetVisible: true,
@@ -946,10 +985,11 @@ export function createFloorTracker() {
             footAnchorR: [baseRX, baseRY],
             left: neutralFoot,
             right: { dx: clamp(rightDist / rightReach, 0, 1), lift: 0, vx: 0, pad: rightDist >= minTap ? 'right' : null },
-            lhand: { raise: lRaise, active: isLHandRaw },
-            rhand: { raise: rRaise, active: isRHandRaw },
+            lhand: lHandState(isLHandRaw),
+            rhand: rHandState(isRHandRaw),
             clap: isClapRaw,
             jumping: false,
+            jumpHeight: 0,
             activePads: rightDist >= minTap ? ['right'] : [],
             triggered,
             feetVisible: true,
@@ -980,10 +1020,11 @@ export function createFloorTracker() {
           footAnchorR: [baseRX, baseRY],
           left: neutralFoot,
           right: neutralFoot,
-          lhand: { raise: lRaise, active: isLHandRaw },
-          rhand: { raise: rRaise, active: isRHandRaw },
+          lhand: lHandState(isLHandRaw),
+          rhand: rHandState(isRHandRaw),
           clap: isClapRaw,
           jumping: false,
+          jumpHeight: 0,
           activePads: isClapRaw ? ['clap'] : [],
           triggered,
           feetVisible: true,
@@ -1000,8 +1041,9 @@ export function createFloorTracker() {
       const hipRise = (baseHipY - hipY) / yScale;
       const lAbsLift = clamp((baseLY - lY) / yScale, 0, 1);
       const rAbsLift = clamp((baseRY - rY) / yScale, 0, 1);
-      // True two-foot JUMP: BOTH ankles high above rug + hips rising together (never confused with Clap!).
-      const jumping = allowJump && hipRise > 0.34 && Math.min(lAbsLift, rAbsLift) >= 0.36;
+      // Responsive two-foot JUMP: light living-room hop triggers reliably, still requires BOTH ankles + hips rising!
+      const jumpHeight = clamp(Math.min(hipRise / 0.24, Math.min(lAbsLift, rAbsLift) / 0.22), 0, 1.5);
+      const jumping = allowJump && hipRise > 0.24 && Math.min(lAbsLift, rAbsLift) >= 0.22;
 
       // Personalized foot hit thresholds (enter 0.65 of measured tap reach, exit 0.36)
       const leftOn = !jumping && (prevLeft ? ldx <= -0.36 : ldx <= -0.65 || (ldx <= -0.45 && lvx <= -1.8));
@@ -1017,6 +1059,9 @@ export function createFloorTracker() {
       if (rHandOn && !prevRHand) fire('rhand', nowSec, triggered);
       if (clapOn && !prevClap) fire('clap', nowSec, triggered);
       if (jumping && !prevJump) fire('jump', nowSec, triggered);
+      // Extra non-sticky air-drum re-trigger on crisp flick strikes even when already held aloft!
+      if (!clapOn && lFlickHit && prevLHand) fire('lhand', nowSec, triggered);
+      if (!clapOn && rFlickHit && prevRHand) fire('rhand', nowSec, triggered);
 
       prevLeft = leftOn;
       prevRight = rightOn;
@@ -1049,10 +1094,11 @@ export function createFloorTracker() {
         footAnchorR: [baseRX, baseRY],
         left: { dx: ldx, lift: lAbsLift, vx: lvx, pad: jumping ? 'jump' : leftOn ? 'left' : null },
         right: { dx: rdx, lift: rAbsLift, vx: rvx, pad: jumping ? 'jump' : rightOn ? 'right' : null },
-        lhand: { raise: lRaise, active: lHandOn },
-        rhand: { raise: rRaise, active: rHandOn },
+        lhand: lHandState(lHandOn),
+        rhand: rHandState(rHandOn),
         clap: clapOn,
         jumping,
+        jumpHeight,
         activePads,
         triggered,
         feetVisible: true,

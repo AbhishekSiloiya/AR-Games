@@ -131,6 +131,12 @@ for (let i = 0; i < 12; i++) tracker.update(makeBody(), true, (t += 0.035), true
 const lHandRes = tracker.update(makeBody({ lw: [0.30, 0.18] }), true, (t += 0.035), true, true);
 assert.deepEqual(lHandRes.triggered, ['lhand'], 'Raised left wrist triggers L HAND');
 
+// Non-sticky release: dropping wrist slightly back to comfortable chest height releases immediately!
+let relState = lHandRes;
+for (let i = 0; i < 6; i++) relState = tracker.update(makeBody({ lw: [0.30, 0.34] }), true, (t += 0.035), true, true);
+assert.equal(relState.lhand.active, false, 'Lowering hand slightly below shoulder releases without sticking');
+assert.ok(relState.lhand.x > 0.2 && relState.lhand.x < 0.4, 'Exposes smoothed wrist X for free-flowing drumstick');
+
 // Return home, test Air R HAND only
 for (let i = 0; i < 12; i++) tracker.update(makeBody(), true, (t += 0.035), true, true);
 const rHandRes = tracker.update(makeBody({ rw: [0.70, 0.18] }), true, (t += 0.035), true, true);

@@ -13,7 +13,7 @@ import {
   type StepPadId,
 } from '../rhythm-core.ts';
 import { play as playSong } from '../song.ts';
-import { audio, blip, inputLag, sfx, stopAllSfx, type Game, type PauseChange } from '../kit.ts';
+import { audio, blip, inputLag, stopAllSfx, type Game, type PauseChange } from '../kit.ts';
 import { players, poseSamples, sim } from '../pose.ts';
 import '../step-grid.css';
 
@@ -152,8 +152,26 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           <small>R DRUM</small>
         </button>
       </div>
-      <div class="sg-stick left" aria-hidden="true">${STICK_BIG_SVG('L', '#ff4d8d')}</div>
-      <div class="sg-stick right" aria-hidden="true">${STICK_BIG_SVG('R', '#2ef2c2')}</div>
+    </div>
+
+    <div class="sg-edge-flash" aria-hidden="true"></div>
+    <div class="sg-eq left" aria-hidden="true">
+      <i style="--k:.45"></i><i style="--k:.85"></i><i style="--k:.65"></i><i style="--k:1"></i><i style="--k:.52"></i>
+    </div>
+    <div class="sg-eq right" aria-hidden="true">
+      <i style="--k:.52"></i><i style="--k:1"></i><i style="--k:.65"></i><i style="--k:.85"></i><i style="--k:.45"></i>
+    </div>
+
+    <!-- Free-flowing full-screen Drumsticks & Cursor Hands (follow your real wrists 1:1!) -->
+    <div class="sg-stick left" aria-hidden="true">${STICK_BIG_SVG('L', '#ff4d8d')}<i class="sg-stick-flash"></i></div>
+    <div class="sg-stick right" aria-hidden="true">${STICK_BIG_SVG('R', '#2ef2c2')}<i class="sg-stick-flash"></i></div>
+    <div class="sg-cursor-hand left" aria-hidden="true">${HAND_SVG('L', '#ff4d8d')}</div>
+    <div class="sg-cursor-hand right" aria-hidden="true">${HAND_SVG('R', '#2ef2c2')}</div>
+
+    <div class="sg-jump-banner" hidden aria-live="polite">
+      <span class="sg-jb-arrows">▲ ▲ ▲</span>
+      <strong>⤒ JUMP! · BOTH FEET UP</strong>
+      <span class="sg-jb-arrows">▲ ▲ ▲</span>
     </div>
 
     <div class="sg-pop" aria-live="polite"><span class="sg-pop-main"></span><small class="sg-pop-sub"></small></div>
@@ -171,6 +189,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
           <button type="button" class="sg-pad home" data-pad="jump" aria-label="HOME and jump pad">
             <span class="sg-jump-chevrons" aria-hidden="true">▲ ▲ ▲</span>
             <small>HOME</small>
+            ${spec.allowJump ? '' : '<span class="sg-home-sub">JUMP · STG 4</span>'}
+            <span class="sg-jump-meter" aria-hidden="true"><i class="sg-jump-meter-fill"></i><em class="sg-jump-meter-line"></em></span>
           </button>
           <button type="button" class="sg-pad" data-pad="right" style="--c:#2ef2c2" aria-label="Right foot pad">
             <b>→</b>
@@ -243,6 +263,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const airNotesLayer = root.querySelector<HTMLElement>('.sg-air-notes')!;
   const stickL = root.querySelector<HTMLElement>('.sg-stick.left')!;
   const stickR = root.querySelector<HTMLElement>('.sg-stick.right')!;
+  const stickFlashL = stickL.querySelector<HTMLElement>('.sg-stick-flash')!;
+  const stickFlashR = stickR.querySelector<HTMLElement>('.sg-stick-flash')!;
+  const handCurL = root.querySelector<HTMLElement>('.sg-cursor-hand.left')!;
+  const handCurR = root.querySelector<HTMLElement>('.sg-cursor-hand.right')!;
+  const edgeFlashEl = root.querySelector<HTMLElement>('.sg-edge-flash')!;
+  const jumpBannerEl = root.querySelector<HTMLElement>('.sg-jump-banner')!;
+  const jumpMeterFill = root.querySelector<HTMLElement>('.sg-jump-meter-fill')!;
   const tipEl = root.querySelector<HTMLElement>('.sg-tip')!;
   const tipTextEl = root.querySelector<HTMLElement>('.sg-tip-text')!;
   const styleToggleBtn = root.querySelector<HTMLButtonElement>('.sg-style-toggle')!;
@@ -403,6 +430,16 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   let ended = false;
   let paused = false;
   let popHideAt = 0;
+  let lastCombo = 0;
+  let lastMult = 1;
+  let stickVisLX = window.innerWidth * 0.28;
+  let stickVisLY = window.innerHeight * 0.48;
+  let stickVisRX = window.innerWidth * 0.72;
+  let stickVisRY = window.innerHeight * 0.48;
+  let stickAngleL = 12;
+  let stickAngleR = -12;
+  let simPointerL: [number, number] | null = null;
+  let simPointerR: [number, number] | null = null;
   let manualOffsetSec = 0;
 
   const setFootPill = (el: HTMLElement, textEl: HTMLElement, side: 'L' | 'R', locked: boolean, ready: boolean) => {
@@ -529,15 +566,38 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     }
   };
 
-  // Multi-sensory feedback: distinct sound for every move!
-  const kickShake = () => {
+  // Multi-sensory feedback: punchy, jazzed-up arcade juice for EVERY hit & miss!
+  const kickShake = (hard = false) => {
     if (reduced) return;
-    root.classList.remove('shake');
+    const cls = hard ? 'shake-hard' : 'shake';
+    root.classList.remove('shake', 'shake-hard');
     void root.offsetWidth;
-    root.classList.add('shake');
+    root.classList.add(cls);
   };
 
-  const spawnJuice = (padId: StepPadId, color: string, sparkCount: number) => {
+  const flashEdge = (color: string) => {
+    if (reduced) return;
+    edgeFlashEl.style.setProperty('--ec', color);
+    edgeFlashEl.classList.remove('fire');
+    void edgeFlashEl.offsetWidth;
+    edgeFlashEl.classList.add('fire');
+  };
+
+  const popStickTip = (side: 'L' | 'R') => {
+    const el = side === 'L' ? stickFlashL : stickFlashR;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  };
+
+  const bounceEl = (el: HTMLElement) => {
+    if (reduced) return;
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  };
+
+  const spawnJuice = (padId: StepPadId, color: string, sparkCount: number, doubleRing = false) => {
     const padEl = padEls.get(padId);
     if (!padEl) return;
     const ripple = document.createElement('div');
@@ -545,13 +605,22 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     ripple.style.setProperty('--rc', color);
     padEl.appendChild(ripple);
     window.setTimeout(() => ripple.remove(), 420);
+    if (doubleRing) {
+      window.setTimeout(() => {
+        const r2 = document.createElement('div');
+        r2.className = 'sg-ripple';
+        r2.style.setProperty('--rc', '#fff');
+        padEl.appendChild(r2);
+        window.setTimeout(() => r2.remove(), 420);
+      }, 65);
+    }
     if (!reduced) {
       for (let i = 0; i < sparkCount; i++) {
-        const angle = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
-        const dist = 48 + Math.random() * 48;
+        const angle = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const dist = 56 + Math.random() * 76;
         const sp = document.createElement('i');
         sp.className = 'sg-spark';
-        sp.style.setProperty('--rc', color);
+        sp.style.setProperty('--rc', i % 3 === 0 ? '#fff' : color);
         sp.style.setProperty('--sx', `${Math.round(Math.cos(angle) * dist)}px`);
         sp.style.setProperty('--sy', `${Math.round(Math.sin(angle) * dist)}px`);
         padEl.appendChild(sp);
@@ -560,25 +629,75 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     }
   };
 
+  const playDrumSfx = (side: 'lhand' | 'rhand') => {
+    try {
+      const ctx = audio();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      const base = side === 'lhand' ? 235 : 310;
+      osc.frequency.setValueAtTime(base * 1.55, now);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.65, now + 0.11);
+      g.gain.setValueAtTime(0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+      blip(side === 'lhand' ? 880 : 1046.5, 0.06, 'sine', now, 0.11);
+    } catch {
+      blip(side === 'lhand' ? 720 : 880, 0.07);
+    }
+  };
+
+  const playFootSfx = (side: 'left' | 'right') => {
+    try {
+      const ctx = audio();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(side === 'left' ? 140 : 165, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.12);
+      g.gain.setValueAtTime(0.30, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+      blip(side === 'left' ? 523.25 : 659.25, 0.06, 'triangle', now + 0.01, 0.11);
+    } catch {
+      blip(440, 0.06);
+    }
+  };
+
+  const playComboTierSfx = () => {
+    try {
+      const ctx = audio();
+      const t = ctx.currentTime;
+      [659.25, 783.99, 1046.5].forEach((f, i) => blip(f, 0.08, 'triangle', t + i * 0.045, 0.11));
+    } catch {}
+  };
+
   const playClapSfx = () => {
     try {
       const ctx = audio();
       const now = ctx.currentTime;
-      const bufLen = Math.floor(ctx.sampleRate * 0.09);
+      const bufLen = Math.floor(ctx.sampleRate * 0.11);
       const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 2.2);
+      for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.9);
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1400, now);
-      bp.Q.setValueAtTime(1.1, now);
+      bp.frequency.setValueAtTime(1450, now);
+      bp.Q.setValueAtTime(1.0, now);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.28, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      g.gain.setValueAtTime(0.34, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
       src.connect(bp).connect(g).connect(ctx.destination);
       src.start(now);
+      blip(1174.7, 0.09, 'sine', now + 0.015, 0.12);
     } catch {
       blip(920, 0.06);
     }
@@ -591,14 +710,14 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(160, now);
-      osc.frequency.exponentialRampToValueAtTime(60, now + 0.2);
-      g.gain.setValueAtTime(0.26, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.frequency.setValueAtTime(170, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.24);
+      g.gain.setValueAtTime(0.32, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
       osc.connect(g).connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.23);
-      blip(880, 0.09, 'triangle', now + 0.02, 0.14);
+      osc.stop(now + 0.27);
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => blip(f, 0.1, 'triangle', now + i * 0.03, 0.13));
     } catch {
       blip(520, 0.08);
     }
@@ -608,16 +727,18 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     try {
       const ctx = audio();
       const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(140, now);
-      osc.frequency.exponentialRampToValueAtTime(76, now + 0.16);
-      g.gain.setValueAtTime(0.18, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-      osc.connect(g).connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.19);
+      [0, 0.09].forEach((offset, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(i === 0 ? 155 : 112, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(68, now + offset + 0.11);
+        g.gain.setValueAtTime(0.20, now + offset);
+        g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+        osc.connect(g).connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.14);
+      });
     } catch {
       blip(150, 0.12);
     }
@@ -660,39 +781,51 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
   const handleFeedback = (fb: HitFeedback) => {
     const color = JUDGEMENT_COLOR[fb.judgement];
+    const s = session.stats;
     const pts = fb.points > 0 ? ` +${fb.points}` : '';
     const cue = fb.judgement === 'great' || fb.judgement === 'good' ? timingCue(fb.deltaSec) : 'spot';
-    const sub = cue === 'early' ? 'EARLY' : cue === 'late' ? 'LATE' : '';
-    const prefix = fb.pad === 'jump' && fb.judgement !== 'miss' ? '⤒ JUMP! ' : fb.pad === 'clap' && fb.judgement !== 'miss' ? 'CLAP! ' : '';
-    showPop(`${prefix}${JUDGEMENT_LABEL[fb.judgement]}${pts}`, fb.pad === 'jump' && fb.judgement !== 'miss' ? '#fbbf24' : color, sub);
+    let sub = cue === 'early' ? 'EARLY' : cue === 'late' ? 'LATE' : '';
+    const prefix = fb.pad === 'jump' && fb.judgement !== 'miss' ? '⤒ AIR TIME! ' : fb.pad === 'clap' && fb.judgement !== 'miss' ? 'CLAP BOOM! ' : '';
     if (fb.judgement === 'miss') {
-      padMissUntil[fb.pad] = elapsed + 0.24;
-      kickShake();
+      sub = lastCombo >= 3 ? `COMBO BROKEN (${lastCombo})` : 'KEEP THE BEAT!';
+      showPop(`${JUDGEMENT_LABEL[fb.judgement]}`, '#ff4d6d', sub);
+      padMissUntil[fb.pad] = elapsed + 0.28;
+      flashEdge('#ff3b63');
+      kickShake(true);
       playMissBuzzer();
     } else {
-      padFlashUntil[fb.pad] = elapsed + 0.24;
-      spawnJuice(fb.pad, fb.pad === 'jump' ? '#fbbf24' : color, fb.judgement === 'perfect' ? 12 : 7);
-      if (fb.pad === 'clap') playClapSfx();
-      else if (fb.pad === 'jump') playJumpSfx();
-      else if (fb.judgement === 'perfect') {
-        kickShake();
-        try {
-          const t = audio().currentTime;
-          blip(784, 0.08, 'triangle', t, 0.14);
-          blip(1046.5, 0.11, 'sine', t + 0.025, 0.11);
-        } catch {
-          sfx('hit', { priority: 'normal', vol: 0.55 });
-        }
-      } else {
-        blip(fb.pad === 'lhand' || fb.pad === 'rhand' ? 880 : 620, 0.06, 'triangle', undefined, 0.12);
+      if (s.combo >= 16) sub = `⚡ OVERDRIVE ×${s.multiplier}!`;
+      else if (s.combo >= 10) sub = `🔥 ${s.combo} STREAK!`;
+      else if (s.combo >= 6) sub = `ON FIRE · ${s.combo}!`;
+      else if (s.combo === 3) sub = 'NICE ×3!';
+      const hitColor = fb.pad === 'jump' ? '#fbbf24' : fb.pad === 'clap' ? '#fde047' : color;
+      showPop(`${prefix}${JUDGEMENT_LABEL[fb.judgement]}${pts}`, hitColor, sub);
+      padFlashUntil[fb.pad] = elapsed + 0.26;
+      const isPerf = fb.judgement === 'perfect';
+      spawnJuice(fb.pad, hitColor, isPerf ? 18 : fb.judgement === 'great' ? 11 : 6, isPerf);
+      flashEdge(hitColor);
+      bounceEl(scoreEl);
+      if (s.multiplier > lastMult) {
+        bounceEl(multEl);
+        playComboTierSfx();
       }
+      if (fb.pad === 'lhand') popStickTip('L');
+      if (fb.pad === 'rhand') popStickTip('R');
+      if (fb.pad === 'clap') { popStickTip('L'); popStickTip('R'); playClapSfx(); kickShake(false); }
+      else if (fb.pad === 'jump') { playJumpSfx(); kickShake(true); }
+      else if (fb.pad === 'lhand' || fb.pad === 'rhand') { playDrumSfx(fb.pad); if (isPerf) kickShake(false); }
+      else { playFootSfx(fb.pad === 'left' ? 'left' : 'right'); if (isPerf) kickShake(false); }
     }
+    lastCombo = s.combo;
+    lastMult = s.multiplier;
     syncHud();
   };
 
   const triggerPad = (pad: StepPadId, nowSec = currentSongSec() - inputLag()) => {
     if (ended || paused || onboarding) return null;
-    padFlashUntil[pad] = elapsed + 0.16;
+    padFlashUntil[pad] = elapsed + 0.18;
+    if (pad === 'lhand') popStickTip('L');
+    if (pad === 'rhand') popStickTip('R');
     if (elapsed < 0) {
       blip(280, 0.035, 'triangle', undefined, 0.08);
       return null;
@@ -700,10 +833,11 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const fb = session.hit(pad, nowSec);
     if (fb) handleFeedback(fb);
     else {
-      spawnJuice(pad, padSpec(pad).color, 3);
+      spawnJuice(pad, padSpec(pad).color, 5);
       if (pad === 'clap') playClapSfx();
       else if (pad === 'jump') playJumpSfx();
-      else blip(pad === 'lhand' || pad === 'rhand' ? 660 : 250, 0.035, 'triangle', undefined, 0.07);
+      else if (pad === 'lhand' || pad === 'rhand') playDrumSfx(pad);
+      else playFootSfx(pad === 'left' ? 'left' : 'right');
     }
     return fb;
   };
@@ -717,6 +851,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     grooveLabelEl.textContent = g.label;
     grooveLabelEl.style.color = g.color;
     grooveFillEl.style.width = `${Math.round(s.groove)}%`;
+    root.classList.toggle('overdrive', s.groove >= 80 || s.multiplier >= 6);
+    root.style.setProperty('--energy', (0.42 + (s.groove / 100) * 0.58).toFixed(2));
     const left = Math.max(0, Math.ceil(durationSec - Math.max(0, currentSongSec())));
     timeEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   };
@@ -839,6 +975,11 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   calGoBtn.addEventListener('click', finishOnboarding);
   calSkipBtn.addEventListener('click', onSkipOnboarding);
 
+  const onPointerMove = (e: PointerEvent) => {
+    if (!sim) return;
+    if (e.clientX < window.innerWidth * 0.5) simPointerL = [e.clientX, e.clientY];
+    else simPointerR = [e.clientX, e.clientY];
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
     if (e.key.toLowerCase() === 'r') {
@@ -849,9 +990,17 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const id = KEY_TO_PAD[e.key.toLowerCase()];
     if (id) {
       e.preventDefault();
+      if (sim && (id === 'lhand' || id === 'rhand')) {
+        const padRect = padEls.get(id)?.getBoundingClientRect();
+        if (padRect) {
+          if (id === 'lhand') simPointerL = [padRect.left + padRect.width * 0.5, padRect.top + padRect.height * 0.5];
+          else simPointerR = [padRect.left + padRect.width * 0.5, padRect.top + padRect.height * 0.5];
+        }
+      }
       triggerPad(id, currentSongSec());
     }
   };
+  window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('keydown', onKeyDown);
 
   const renderNotes = (nowSec: number) => {
@@ -901,7 +1050,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         els[0].style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
       } else {
         activeFloor.add(ev.id);
-        if (ev.pad === 'jump' && timeUntil < 0.9) jumpSoon = true;
+        if (ev.pad === 'jump' && timeUntil < 1.25) jumpSoon = true;
         let el = floorNotes.get(ev.id);
         if (!el) {
           el = document.createElement('div');
@@ -927,6 +1076,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
     padEls.forEach((el, id) => el.style.setProperty('--approach', (padApproach[id] ?? 0).toFixed(3)));
     padEls.get('jump')?.classList.toggle('jump-cue', jumpSoon);
+    jumpBannerEl.hidden = !jumpSoon;
     root.classList.toggle('jump-live', jumpSoon);
   };
 
@@ -965,6 +1115,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     }
 
     // ---- ONBOARDING: HOME lock -> 3-tap personal reach -> LOCKED & LOADED countdown ----
+    root.classList.toggle('calibrating', onboarding);
     if (onboarding) {
       calBox.hidden = false;
       drawCalCam(body, floor);
@@ -1113,6 +1264,53 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     });
     stickL.classList.toggle('strike', floor.activePads.includes('lhand') || (padFlashUntil.lhand ?? -1) > elapsed);
     stickR.classList.toggle('strike', floor.activePads.includes('rhand') || (padFlashUntil.rhand ?? -1) > elapsed);
+    handCurL.classList.toggle('strike', floor.activePads.includes('lhand') || (padFlashUntil.lhand ?? -1) > elapsed);
+    handCurR.classList.toggle('strike', floor.activePads.includes('rhand') || (padFlashUntil.rhand ?? -1) > elapsed);
+
+    // Update live Jump lift meter inside HOME pad
+    jumpMeterFill.style.setProperty('--jh', Math.max(0, Math.min(1, (floor.jumpHeight ?? 0) * 0.66)).toFixed(3));
+
+    // Free-flowing 1:1 full-screen Drumsticks & Cursor Hands (follow your real wrists anywhere on screen!)
+    const vw = window.innerWidth || 1440;
+    const vh = window.innerHeight || 900;
+    const padX = 36;
+    const padY = airStyle === 'drums' ? 92 : 36;
+    const lTargetX = sim && simPointerL ? simPointerL[0] : Math.max(padX, Math.min(vw - padX, floor.lhand.x * vw));
+    const lTargetY = sim && simPointerL ? simPointerL[1] : Math.max(padY, Math.min(vh - 48, floor.lhand.y * vh));
+    const rTargetX = sim && simPointerR ? simPointerR[0] : Math.max(padX, Math.min(vw - padX, floor.rhand.x * vw));
+    const rTargetY = sim && simPointerR ? simPointerR[1] : Math.max(padY, Math.min(vh - 48, floor.rhand.y * vh));
+    const follow = reduced ? 1 : 1 - Math.exp(-safeDt * 28);
+    stickVisLX += (lTargetX - stickVisLX) * follow;
+    stickVisLY += (lTargetY - stickVisLY) * follow;
+    stickVisRX += (rTargetX - stickVisRX) * follow;
+    stickVisRY += (rTargetY - stickVisRY) * follow;
+
+    // Tilt sticks naturally from forearm vector (elbow -> wrist) blended with brisk hit velocity!
+    const lElb = body[13];
+    const rElb = body[14];
+    const lwPt = body[15];
+    const rwPt = body[16];
+    const lRawAngle = lElb && lwPt && lElb[2] >= 0.25 && lwPt[2] >= 0.25
+      ? Math.max(-42, Math.min(48, (Math.atan2(lwPt[0] - lElb[0], -(lwPt[1] - lElb[1])) * 180) / Math.PI))
+      : 14 + floor.lhand.vx * 12;
+    const rRawAngle = rElb && rwPt && rElb[2] >= 0.25 && rwPt[2] >= 0.25
+      ? Math.max(-48, Math.min(42, (Math.atan2(rwPt[0] - rElb[0], -(rwPt[1] - rElb[1])) * 180) / Math.PI))
+      : -14 + floor.rhand.vx * 12;
+    const lHitKick = (padFlashUntil.lhand ?? -1) > elapsed ? 18 : 0;
+    const rHitKick = (padFlashUntil.rhand ?? -1) > elapsed ? -18 : 0;
+    stickAngleL += (lRawAngle + lHitKick - stickAngleL) * follow;
+    stickAngleR += (rRawAngle + rHitKick - stickAngleR) * follow;
+
+    const showSticks = !onboarding && (sim || floor.handsReady || floor.feetVisible);
+    stickL.classList.toggle('live', showSticks);
+    stickR.classList.toggle('live', showSticks);
+    handCurL.classList.toggle('live', showSticks);
+    handCurR.classList.toggle('live', showSticks);
+
+    stickL.style.transform = `translate3d(${stickVisLX.toFixed(1)}px, ${stickVisLY.toFixed(1)}px, 0) rotate(${stickAngleL.toFixed(1)}deg)`;
+    stickR.style.transform = `translate3d(${stickVisRX.toFixed(1)}px, ${stickVisRY.toFixed(1)}px, 0) rotate(${stickAngleR.toFixed(1)}deg)`;
+    handCurL.style.transform = `translate3d(${stickVisLX.toFixed(1)}px, ${stickVisLY.toFixed(1)}px, 0)`;
+    handCurR.style.transform = `translate3d(${stickVisRX.toFixed(1)}px, ${stickVisRY.toFixed(1)}px, 0)`;
 
     if (elapsed >= 0) {
       const misses = session.sweepMisses(nowSec);
@@ -1167,6 +1365,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     musicCtrl?.stop();
     musicCtrl = null;
     stopAllSfx();
+    window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('keydown', onKeyDown);
     calBox.removeEventListener('click', stopBubble);
     calBox.removeEventListener('pointerdown', stopBubble);
