@@ -494,14 +494,15 @@ function makeOneEuro(minCutoff = 1.4, beta = 0.038, dCutoff = 1.4) {
  * - Adaptive One-Euro filter (calm on HOME, snappy on real steps) + conservative velocity intent.
  */
 export function createFloorTracker() {
-  let baseLRelX = -0.22;
-  let baseRRelX = 0.22;
+  // Floor-anchored baselines locked during calm sweet-spot onboarding.
+  // Measuring directly against the room floor (NOT the moving hip!) ensures stepping left/right
+  // tracks the stepping leg 1:1 while the planted leg stays glued at 0.00 on HOME!
   let baseLX = 0.45;
   let baseRX = 0.55;
   let baseLY = 0.86;
   let baseRY = 0.86;
   let baseHipY = 0.58;
-  let baseScale = 0.16;
+  let baseUnit = 0.22; // aspect-corrected torso height/shoulder span
 
   // Calibration buffer (median-averaged across calm sweet-spot frames)
   const HOLD_SEC = 1.8;
@@ -509,24 +510,22 @@ export function createFloorTracker() {
   let lastHoldSec = NaN;
   let lastMidX = NaN;
   let lastMidY = NaN;
-  let bufLRelX: number[] = [];
-  let bufRRelX: number[] = [];
   let bufLX: number[] = [];
   let bufRX: number[] = [];
   let bufLY: number[] = [];
   let bufRY: number[] = [];
   let bufHipY: number[] = [];
-  let bufScale: number[] = [];
+  let bufUnit: number[] = [];
 
-  // Adaptive One-Euro filters: rock-solid still on HOME, snappy when feet genuinely move.
-  const fLRelX = makeOneEuro(1.2, 0.028, 1.3);
-  const fRRelX = makeOneEuro(1.2, 0.028, 1.3);
-  const fLY = makeOneEuro(1.2, 0.032, 1.4);
-  const fRY = makeOneEuro(1.2, 0.032, 1.4);
-  const fHipY = makeOneEuro(1.0, 0.02, 1.1);
+  // Adaptive One-Euro filters: calm at rest, near-zero lag during genuine leg motion.
+  const fLX = makeOneEuro(1.6, 0.045, 1.8);
+  const fRX = makeOneEuro(1.6, 0.045, 1.8);
+  const fLY = makeOneEuro(1.6, 0.045, 1.8);
+  const fRY = makeOneEuro(1.6, 0.045, 1.8);
+  const fHipY = makeOneEuro(1.1, 0.02, 1.2);
   const clearSmooth = () => {
-    fLRelX.reset();
-    fRRelX.reset();
+    fLX.reset();
+    fRX.reset();
     fLY.reset();
     fRY.reset();
     fHipY.reset();
@@ -544,14 +543,12 @@ export function createFloorTracker() {
     holdElapsed = 0;
     lastHoldSec = NaN;
     lastMidX = lastMidY = NaN;
-    bufLRelX = [];
-    bufRRelX = [];
     bufLX = [];
     bufRX = [];
     bufLY = [];
     bufRY = [];
     bufHipY = [];
-    bufScale = [];
+    bufUnit = [];
   };
 
   const classifyWithHysteresis = (
@@ -564,18 +561,18 @@ export function createFloorTracker() {
     prev: StepPadId | null,
     padCount: 3 | 6,
   ): StepPadId | null => {
-    // Locked-scale thresholds + conservative velocity intent (zero phantom triggers!).
-    const enterX = 0.30;
+    // Aspect-corrected, floor-anchored thresholds (feel natural from ~2.5–3.5 m on a living-room rug!).
+    const enterX = 0.32;
     const exitX = 0.16;
-    const intentX = 0.20;
-    const fastX = 1.35;
+    const intentX = 0.22;
+    const fastX = 1.45;
 
-    const enterBack = 0.34;
-    const exitBack = 0.18;
-    const enterLift = 0.30;
-    const exitLift = 0.15;
-    const intentLift = 0.19;
-    const fastLift = 1.45;
+    const enterBack = 0.38;
+    const exitBack = 0.20;
+    const enterLift = 0.28;
+    const exitLift = 0.14;
+    const intentLift = 0.18;
+    const fastLift = 1.35;
 
     if (padCount === 3) {
       // Keep anatomical side clarity: L hits LEFT/FRONT, R hits RIGHT/FRONT!
@@ -593,7 +590,7 @@ export function createFloorTracker() {
       return fHit ? 'front' : null;
     }
 
-    // 6-pad Option A matrix with locked-scale side integrity (L never jumps onto RIGHT/FR, R never jumps onto LEFT/FL!)
+    // 6-pad Option A matrix with strict side integrity (L never jumps onto RIGHT/FR, R never jumps onto LEFT/FL!)
     const inFront = prev === 'front' || prev === 'fl' || prev === 'fr' ? lift >= exitLift : lift >= enterLift || (lift >= intentLift && vlift >= fastLift);
     const inBack = prev === 'back' ? dz <= -exitBack : dz <= -enterBack;
     if (side === 'left') {
@@ -632,13 +629,11 @@ export function createFloorTracker() {
 
   return {
     reset() {
-      baseLRelX = -0.22;
-      baseRRelX = 0.22;
       baseLX = 0.45;
       baseRX = 0.55;
       baseLY = baseRY = 0.86;
       baseHipY = 0.58;
-      baseScale = 0.16;
+      baseUnit = 0.22;
       clearCalBuffer();
       clearSmooth();
       calibrated = false;
@@ -658,6 +653,7 @@ export function createFloorTracker() {
       nowSec: number,
       padCount: 3 | 6 = 6,
       allowJump = true,
+      aspect = 16 / 9,
     ): FloorInputState {
       const triggered: StepPadId[] = [];
       const neutral: FootState = { dx: 0, dz: 0, lift: 0, vx: 0, vlift: 0, intentPad: null, intentStrength: 0, pad: null };
@@ -672,9 +668,13 @@ export function createFloorTracker() {
       const hasUpper = present && !!lh && !!rh && !!ls && !!rs && lh[2] >= 0.25 && rh[2] >= 0.25;
       const rawSw = hasUpper ? Math.abs(ls[0] - rs[0]) : 0;
       const rawHipX = hasUpper ? (lh[0] + rh[0]) * 0.5 : 0.5;
-      const rawTorso = hasUpper ? Math.hypot((ls[0] + rs[0]) * 0.5 - rawHipX, (ls[1] + rs[1]) * 0.5 - (lh[1] + rh[1]) * 0.5) : 0;
-      const frameScale = Math.max(rawSw, rawTorso * 0.55);
-      const framed = hasUpper && frameScale >= 0.065 && frameScale <= 0.30 && rawHipX >= 0.24 && rawHipX <= 0.76;
+      const rawHipY = hasUpper ? (lh[1] + rh[1]) * 0.5 : 0.5;
+      const shX = hasUpper ? (ls[0] + rs[0]) * 0.5 : 0.5;
+      const shY = hasUpper ? (ls[1] + rs[1]) * 0.5 : 0.3;
+      const safeAspect = Number.isFinite(aspect) && aspect > 0.4 ? aspect : 16 / 9;
+      // Real isotropic torso height (aspect-corrected!) — invariant to shoulder twists and frame ratio!
+      const frameUnit = hasUpper ? Math.max(rawSw * safeAspect, Math.hypot((shX - rawHipX) * safeAspect, shY - rawHipY)) : 0;
+      const framed = hasUpper && frameUnit >= 0.11 && frameUnit <= 0.56 && rawHipX >= 0.22 && rawHipX <= 0.78;
 
       // Per-foot readiness for live onboarding badges (L FOOT coral-pink / R FOOT cyber-mint).
       const footReadyVis = calibrated ? 0.2 : 0.30;
@@ -721,46 +721,40 @@ export function createFloorTracker() {
         };
       }
 
-      const scaleNow = Math.max(0.05, calibrated ? baseScale : frameScale);
       const hipX = (lh[0] + rh[0]) * 0.5;
-      const rawHipY = (lh[1] + rh[1]) * 0.5;
-      // Measure ankle X relative to hip using LOCKED baseScale -> zero twist drift!
-      const rawLRelX = (la[0] - hipX) / scaleNow;
-      const rawRRelX = (ra[0] - hipX) / scaleNow;
-
-      // Adaptive One-Euro filter: silky-still at rest, instant response on genuine steps!
-      const lRelX = fLRelX.next(rawLRelX, nowSec);
-      const rRelX = fRRelX.next(rawRRelX, nowSec);
+      // Adaptive One-Euro filter directly on floor-space ankle positions!
+      const lX = fLX.next(la[0], nowSec);
+      const rX = fRX.next(ra[0], nowSec);
       const lY = fLY.next(la[1], nowSec);
       const rY = fRY.next(ra[1], nowSec);
       const hipY = fHipY.next(rawHipY, nowSec);
 
       // Sweet-spot framing checks (like Table Tennis!)
       if (!calibrated) {
-        if (frameScale < 0.065) {
+        if (frameUnit < 0.11) {
           clearCalBuffer();
           return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Come a little closer', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
-        if (frameScale > 0.30) {
+        if (frameUnit > 0.56) {
           clearCalBuffer();
           return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Step back slightly for full-body view', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
-        if (hipX < 0.24) {
+        if (hipX < 0.22) {
           clearCalBuffer();
           return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your right', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
-        if (hipX > 0.76) {
+        if (hipX > 0.78) {
           clearCalBuffer();
           return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your left', inSweetSpot: false, leftInSpot: false, rightInSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
 
         const dt = Number.isFinite(lastHoldSec) ? Math.max(0, Math.min(0.1, nowSec - lastHoldSec)) : 0.033;
         lastHoldSec = nowSec;
-        const move = Number.isFinite(lastMidX) ? Math.hypot(hipX - lastMidX, (la[1] + ra[1]) * 0.5 - lastMidY) : 0;
+        const move = Number.isFinite(lastMidX) ? Math.hypot((hipX - lastMidX) * safeAspect, (la[1] + ra[1]) * 0.5 - lastMidY) : 0;
         lastMidX = hipX;
         lastMidY = (la[1] + ra[1]) * 0.5;
 
-        if (move > frameScale * 0.22) {
+        if (move > frameUnit * 0.22) {
           holdElapsed = Math.max(0, holdElapsed - dt * 1.5);
           return {
             calibrated: false,
@@ -781,21 +775,17 @@ export function createFloorTracker() {
         }
 
         holdElapsed += dt;
-        bufLRelX.push(rawLRelX);
-        bufRRelX.push(rawRRelX);
-        bufLX.push(la[0]);
-        bufRX.push(ra[0]);
+        bufLX.push(lX);
+        bufRX.push(rX);
         bufLY.push(lY);
         bufRY.push(rY);
         bufHipY.push(hipY);
-        bufScale.push(frameScale);
+        bufUnit.push(frameUnit);
 
-        if (holdElapsed >= HOLD_SEC && bufLRelX.length >= 6) {
-          baseScale = Math.max(0.065, median(bufScale));
+        if (holdElapsed >= HOLD_SEC && bufLX.length >= 6) {
+          baseUnit = Math.max(0.11, median(bufUnit));
           baseLX = median(bufLX);
           baseRX = median(bufRX);
-          baseLRelX = median(bufLRelX);
-          baseRRelX = median(bufRRelX);
           baseLY = median(bufLY);
           baseRY = median(bufRY);
           baseHipY = median(bufHipY);
@@ -837,30 +827,32 @@ export function createFloorTracker() {
         };
       }
 
-      // Rock-solid LOCKED-SCALE displacements — completely immune to shoulder twists & breathing!
+      // TRUE ROOM-FLOOR ANCHORED DISPLACEMENTS (aspect-corrected, zero hip-transfer crosstalk!):
+      // Full horizontal step ≈ 0.50 * torsoLen; full upward foot lift ≈ 0.30 * torsoLen.
       const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-      const ldx = clamp((lRelX - baseLRelX) * 1.15, -1.0, 1.0);
-      const rdx = clamp((rRelX - baseRRelX) * 1.15, -1.0, 1.0);
-      const lvx = clamp(fLRelX.vel * 1.15, -6, 6);
-      const rvx = clamp(fRRelX.vel * 1.15, -6, 6);
+      const xScale = Math.max(0.06, baseUnit * 0.50);
+      const yScale = Math.max(0.05, baseUnit * 0.30);
+
+      const ldx = clamp(((lX - baseLX) * safeAspect) / xScale, -1.0, 1.0);
+      const rdx = clamp(((rX - baseRX) * safeAspect) / xScale, -1.0, 1.0);
+      const lvx = clamp((fLX.vel * safeAspect) / xScale, -6, 6);
+      const rvx = clamp((fRX.vel * safeAspect) / xScale, -6, 6);
 
       // Upward lift (FRONT): ankle moves clearly UP above locked floor baseline.
-      // Downward drop (BACK): ankle moves clearly BELOW locked floor baseline (zero sign collision with FRONT!).
-      const lFloorLift = clamp(((baseLY - lY) / baseScale) * 2.6, 0, 1);
-      const rFloorLift = clamp(((baseRY - rY) / baseScale) * 2.6, 0, 1);
-      const lBackDrop = clamp(((lY - baseLY) / baseScale) * 2.6, 0, 1);
-      const rBackDrop = clamp(((rY - baseRY) / baseScale) * 2.6, 0, 1);
-      const lvlift = clamp((-fLY.vel / baseScale) * 2.6, -6, 6);
-      const rvlift = clamp((-fRY.vel / baseScale) * 2.6, -6, 6);
+      // Downward drop (BACK): ankle moves clearly BELOW locked floor baseline (zero sign collision!).
+      const lFloorLift = clamp((baseLY - lY) / yScale, 0, 1);
+      const rFloorLift = clamp((baseRY - rY) / yScale, 0, 1);
+      const lBackDrop = clamp((lY - baseLY) / yScale, 0, 1);
+      const rBackDrop = clamp((rY - baseRY) / yScale, 0, 1);
+      const lvlift = clamp(-fLY.vel / yScale, -6, 6);
+      const rvlift = clamp(-fRY.vel / yScale, -6, 6);
 
       const ldz = lFloorLift > lBackDrop ? lFloorLift : -lBackDrop;
       const rdz = rFloorLift > rBackDrop ? rFloorLift : -rBackDrop;
-      void baseLX;
-      void baseRX;
 
-      const hipRise = (baseHipY - hipY) / baseScale;
+      const hipRise = (baseHipY - hipY) / yScale;
       // Require BOTH ankles genuinely airborne AND torso hip rise for a jump.
-      const bothRise = hipRise > 0.26 && Math.min(lFloorLift, rFloorLift) >= 0.32;
+      const bothRise = hipRise > 0.32 && Math.min(lFloorLift, rFloorLift) >= 0.36;
 
       if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
         triggered.push('jump');

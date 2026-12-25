@@ -759,8 +759,9 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         lastPoseSeq = sample.sequence;
         lastFrameAgeMs = Math.max(0, Math.min(220, sample.receivedAt - sample.capturedAt));
       }
-      const trackerSec = hasRealPose && sample.capturedAt > 0 ? sample.capturedAt / 1000 : (onboarding ? calTime : elapsed);
-      floor = tracker.update(body, pl.present, trackerSec, spec.padCount, spec.allowJump);
+      const trackerSec = hasRealPose ? performance.now() / 1000 : (onboarding ? calTime : elapsed);
+      const aspect = pl.frame?.aspect > 0.4 ? pl.frame.aspect : 16 / 9;
+      floor = tracker.update(body, pl.present, trackerSec, spec.padCount, spec.allowJump, aspect);
       lastFloor = floor;
     }
     floor = floor!;
@@ -874,23 +875,29 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Magnetic pad snapping + resting dead-zone flanking HOME label cleanly!
+      // Continuous 1:1 leg tracking across the entire 3x3 mat (soft dead-zone at HOME + gentle pad blend!).
       const rawTarget = (foot: typeof floor.left, homeX: number): [number, number] => {
         if (elapsed < 0) return [homeX, HOME_Y]; // Stay rock-solid still during 3-2-1 countdown!
-        if (foot.pad && foot.pad !== 'jump') {
+        if (foot.pad === 'jump') return [homeX, 42];
+        const clampedX = Math.max(-1, Math.min(1, foot.dx));
+        const clampedZ = Math.max(-1, Math.min(1, foot.dz));
+        // Dead-zone absorbs micro standing tremor so boots rest cleanly flanking HOME.
+        const deadX = Math.abs(clampedX) < 0.09 ? 0 : clampedX;
+        const deadZ = Math.abs(clampedZ) < 0.09 ? 0 : clampedZ;
+        const analogX = Math.max(14, Math.min(86, homeX + deadX * 22));
+        const analogY = Math.max(14, Math.min(86, HOME_Y - deadZ * 33));
+        if (foot.pad) {
           const [cx, cy] = PAD_BOOT_CENTER[foot.pad];
-          if (foot.pad === 'front' || foot.pad === 'back') return [cx + (homeX < 50 ? -5.0 : 5.0), cy];
-          return [cx, cy];
+          const targetCX = foot.pad === 'front' || foot.pad === 'back' ? cx + (homeX < 50 ? -5.0 : 5.0) : cx;
+          // Blend 65% pad center + 35% analog so boots both hug real leg position AND snap cleanly onto lit pads!
+          return [targetCX * 0.65 + analogX * 0.35, cy * 0.65 + analogY * 0.35];
         }
-        if (foot.pad === 'jump') return [homeX, 43];
-        // Clean dead-zone: boots sit flanking HOME until an intentional step starts.
-        if (Math.abs(foot.dx) < 0.16 && foot.lift < 0.14) return [homeX, HOME_Y];
-        return [homeX + Math.max(-4.5, Math.min(4.5, foot.dx * 12)), HOME_Y - Math.max(-4, Math.min(5, foot.lift * 12))];
+        return [analogX, analogY];
       };
       const [tlx, tly] = rawTarget(floor.left, HOME_L_X);
       const [trx, try_] = rawTarget(floor.right, HOME_R_X);
-      // Snappy arcade damping (~29ms): hugs fast footwork tightly with zero jitter!
-      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 34);
+      // Responsive arcade damping (~26ms): follows real legs smoothly with zero teleport lag!
+      const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 38);
       bootLX += (tlx - bootLX) * smooth;
       bootLY += (tly - bootLY) * smooth;
       bootRX += (trx - bootRX) * smooth;

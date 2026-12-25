@@ -152,21 +152,19 @@ for (let i = 0; i < 10; i++) {
 }
 assert.deepEqual(jump.triggered, ['jump'], 'Sharp upward rise triggers jump cue');
 
-// Shift player sideways on the rug: hip-relative boots stay near HOME instead of flying away!
-tracker.update(makeBody(0.05, 0, 0.05, 0, 0), true, (t += 0.3), 6, true);
-const shifted = tracker.update(
-  (() => {
-    const b = makeBody(0.08, 0, 0.08, 0, 0);
-    b[11][0] += 0.08; b[12][0] += 0.08;
-    b[23][0] += 0.08; b[24][0] += 0.08;
-    return b;
-  })(),
-  true,
-  (t += 0.3),
-  6,
-  true,
-);
-assert.ok(Math.abs(shifted.left.dx) < 0.35 && Math.abs(shifted.right.dx) < 0.35, 'Shifting body stays centered instead of flinging boots apart');
+// Real human weight-transfer side step: stepping LEFT shifts hips left while right foot stays planted.
+// Floor-anchored tracking MUST move ONLY L -> LEFT and keep planted R pinned at HOME (0.00)!
+for (let i = 0; i < 12; i++) tracker.update(makeBody(), true, (t += 0.04), 6, true);
+let weightShiftLeft = still;
+for (let i = 0; i < 10; i++) {
+  const b = makeBody(-0.06, 0, 0, 0, 0);
+  b[11][0] -= 0.04; b[12][0] -= 0.04;
+  b[23][0] -= 0.04; b[24][0] -= 0.04;
+  weightShiftLeft = tracker.update(b, true, (t += 0.04), 6, true);
+}
+assert.equal(weightShiftLeft.left.pad, 'left', 'Stepping LEFT with natural hip transfer tracks L -> LEFT');
+assert.equal(weightShiftLeft.right.pad, null, 'Planted right foot stays glued on HOME during hip-transfer step');
+assert.ok(Math.abs(weightShiftLeft.right.dx) < 0.12, 'Planted right foot reports near-zero dx');
 
 // When feet leave camera view, boots reset cleanly to neutral (never stuck on far pads).
 const lostBody = makeBody();
