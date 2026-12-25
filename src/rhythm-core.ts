@@ -749,8 +749,8 @@ export function createFloorTracker() {
 
       const lRaiseHit = lwOk && lwY <= ls[1] - activeUnit * (prevLHand ? 0.04 : 0.12);
       const rRaiseHit = rwOk && rwY <= rs[1] - activeUnit * (prevRHand ? 0.04 : 0.12);
-      const lFlickHit = lwOk && lwY <= rawHipY - activeUnit * 0.05 && Math.abs(lHandVy) >= 1.25 && Math.hypot(lHandVx, lHandVy) >= 1.5;
-      const rFlickHit = rwOk && rwY <= rawHipY - activeUnit * 0.05 && Math.abs(rHandVy) >= 1.25 && Math.hypot(rHandVx, rHandVy) >= 1.5;
+      const lFlickHit = lwOk && lwY <= rawHipY - activeUnit * 0.02 && Math.abs(lHandVy) >= 1.0 && Math.hypot(lHandVx, lHandVy) >= 1.2;
+      const rFlickHit = rwOk && rwY <= rawHipY - activeUnit * 0.02 && Math.abs(rHandVy) >= 1.0 && Math.hypot(rHandVx, rHandVy) >= 1.2;
 
       const isLHandRaw = !isClapRaw && (lRaiseHit || lFlickHit);
       const isRHandRaw = !isClapRaw && (rRaiseHit || rFlickHit);

@@ -319,6 +319,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   let airW = airZoneEl.offsetWidth || 820;
   let airH = airZoneEl.offsetHeight || 300;
   let airPadH = 112;
+  let airRect = { left: 290, right: 1150, top: 66, bottom: 464, width: 860, height: 398 };
   let airColX: Record<'lhand' | 'clap' | 'rhand', number> = {
     lhand: airW / 6,
     clap: airW / 2,
@@ -329,6 +330,8 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     runwayH = runwayEl.offsetHeight || runwayH;
     airW = airZoneEl.offsetWidth || airW;
     airH = airZoneEl.offsetHeight || airH;
+    const br = airZoneEl.getBoundingClientRect();
+    if (br.width > 0 && br.height > 0) airRect = { left: br.left, right: br.right, top: br.top, bottom: br.bottom, width: br.width, height: br.height };
     const lPad = padEls.get('lhand');
     const cPad = padEls.get('clap');
     const rPad = padEls.get('rhand');
@@ -776,7 +779,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     popSubEl.hidden = !sub;
     popEl.style.setProperty('--pc', color);
     popEl.classList.add('show');
-    popHideAt = elapsed + 0.54;
+    popHideAt = elapsed + 0.68;
   };
 
   const handleFeedback = (fb: HitFeedback) => {
@@ -898,7 +901,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       showPop('RESUMING!', '#2ef2c2');
     } else {
       elapsed = -0.35;
-      showPop('GO!', '#deff75');
+      popEl.classList.remove('show');
     }
   };
 
@@ -1220,9 +1223,14 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       floorBadgeText.textContent = 'FLOOR OK';
       bootL.style.opacity = '1';
       bootR.style.opacity = '1';
-      // Continuous 1:1 floor motion left/right + crisp jump lift!
-      const lxTarget = floor.jumping ? HOME_L_X : floor.left.pad === 'left' ? 11.5 : HOME_L_X + (Math.abs(floor.left.dx) < 0.10 ? 0 : floor.left.dx * 24);
-      const rxTarget = floor.jumping ? HOME_R_X : floor.right.pad === 'right' ? 88.5 : HOME_R_X + (Math.abs(floor.right.dx) < 0.10 ? 0 : floor.right.dx * 24);
+      // Continuous 1:1 floor motion left/right + crisp jump lift! (keep L boot strictly left of R at HOME)
+      let lxTarget = floor.jumping ? HOME_L_X : floor.left.pad === 'left' ? 11.5 : HOME_L_X + (Math.abs(floor.left.dx) < 0.10 ? 0 : floor.left.dx * 24);
+      let rxTarget = floor.jumping ? HOME_R_X : floor.right.pad === 'right' ? 88.5 : HOME_R_X + (Math.abs(floor.right.dx) < 0.10 ? 0 : floor.right.dx * 24);
+      if (lxTarget > rxTarget - 8) {
+        const mid = (lxTarget + rxTarget) * 0.5;
+        lxTarget = mid - 4;
+        rxTarget = mid + 4;
+      }
       const yTarget = floor.jumping ? FLOOR_HOME_Y - 24 : FLOOR_HOME_Y;
       const smooth = reduced ? 1 : 1 - Math.exp(-safeDt * 36);
       bootLX += (lxTarget - bootLX) * smooth;
@@ -1252,52 +1260,72 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     padEls.forEach((el, id) => {
       const flash = (padFlashUntil[id] ?? -1) > elapsed;
       const missFlash = (padMissUntil[id] ?? -1) > elapsed;
-      el.classList.toggle('active', floor.activePads.includes(id));
+      // Don't leave L/R DRUM pads stuck solid-lit just because arms are held up — flash crisply on strikes!
+      const isHeldPad = id === 'lhand' || id === 'rhand' ? false : floor.activePads.includes(id);
+      el.classList.toggle('active', isHeldPad);
       el.classList.toggle('hit-flash', flash);
       el.classList.toggle('miss-flash', missFlash);
       const intent =
-        id === 'lhand' ? floor.lhand.raise :
-        id === 'rhand' ? floor.rhand.raise :
+        id === 'lhand' ? floor.lhand.raise * 0.55 :
+        id === 'rhand' ? floor.rhand.raise * 0.55 :
         id === 'left' ? Math.max(0, -floor.left.dx) :
         id === 'right' ? Math.max(0, floor.right.dx) : 0;
       el.style.setProperty('--intent', intent.toFixed(2));
     });
-    stickL.classList.toggle('strike', floor.activePads.includes('lhand') || (padFlashUntil.lhand ?? -1) > elapsed);
-    stickR.classList.toggle('strike', floor.activePads.includes('rhand') || (padFlashUntil.rhand ?? -1) > elapsed);
-    handCurL.classList.toggle('strike', floor.activePads.includes('lhand') || (padFlashUntil.lhand ?? -1) > elapsed);
-    handCurR.classList.toggle('strike', floor.activePads.includes('rhand') || (padFlashUntil.rhand ?? -1) > elapsed);
+    const lStrike = (padFlashUntil.lhand ?? -1) > elapsed;
+    const rStrike = (padFlashUntil.rhand ?? -1) > elapsed;
+    stickL.classList.toggle('strike', lStrike);
+    stickR.classList.toggle('strike', rStrike);
+    handCurL.classList.toggle('strike', lStrike);
+    handCurR.classList.toggle('strike', rStrike);
 
     // Update live Jump lift meter inside HOME pad
     jumpMeterFill.style.setProperty('--jh', Math.max(0, Math.min(1, (floor.jumpHeight ?? 0) * 0.66)).toFixed(3));
 
-    // Free-flowing 1:1 full-screen Drumsticks & Cursor Hands (follow your real wrists anywhere on screen!)
+    // Map free-flowing Drumsticks / Cursor Hands directly onto the Air Drum Zone (shoulder-relative, never hits top HUD!)
     const vw = window.innerWidth || 1440;
     const vh = window.innerHeight || 900;
-    const padX = 36;
-    const padY = airStyle === 'drums' ? 92 : 36;
-    const lTargetX = sim && simPointerL ? simPointerL[0] : Math.max(padX, Math.min(vw - padX, floor.lhand.x * vw));
-    const lTargetY = sim && simPointerL ? simPointerL[1] : Math.max(padY, Math.min(vh - 48, floor.lhand.y * vh));
-    const rTargetX = sim && simPointerR ? simPointerR[0] : Math.max(padX, Math.min(vw - padX, floor.rhand.x * vw));
-    const rTargetY = sim && simPointerR ? simPointerR[1] : Math.max(padY, Math.min(vh - 48, floor.rhand.y * vh));
+    const zoneCx = airRect.left + airRect.width * 0.5;
+    const zoneW = airRect.width > 0 ? airRect.width : Math.min(860, vw * 0.88);
+    const padCenterY = airRect.height > 0 ? airRect.bottom - airPadH * 0.5 : vh * 0.45;
+    const minStickY = Math.max(airRect.top + 42, 118);
+    const maxStickY = Math.min(vh - 70, padCenterY + 135);
+    const minStickX = Math.max(54, airRect.left - 80);
+    const maxStickX = Math.min(vw - 54, airRect.right + 80);
+
+    const lsPt = body[11];
+    const rsPt = body[12];
+    const hasSh = lsPt && rsPt && lsPt[2] >= 0.25 && rsPt[2] >= 0.25;
+    const shCx = hasSh ? (lsPt[0] + rsPt[0]) * 0.5 : 0.5;
+    const shY = hasSh ? (lsPt[1] + rsPt[1]) * 0.5 : 0.30;
+    const shSpan = hasSh ? Math.max(0.11, Math.abs(rsPt[0] - lsPt[0])) : 0.16;
+
+    const mapHandX = (nx: number) => Math.max(minStickX, Math.min(maxStickX, zoneCx + ((nx - shCx) / (shSpan * 1.15)) * (zoneW * 0.38)));
+    const mapHandY = (ny: number) => Math.max(minStickY, Math.min(maxStickY, padCenterY + ((ny - shY) / (shSpan * 1.05)) * 125));
+
+    const lTargetX = sim && simPointerL ? simPointerL[0] : mapHandX(floor.lhand.x);
+    const lTargetY = sim && simPointerL ? simPointerL[1] : mapHandY(floor.lhand.y);
+    const rTargetX = sim && simPointerR ? simPointerR[0] : mapHandX(floor.rhand.x);
+    const rTargetY = sim && simPointerR ? simPointerR[1] : mapHandY(floor.rhand.y);
     const follow = reduced ? 1 : 1 - Math.exp(-safeDt * 28);
     stickVisLX += (lTargetX - stickVisLX) * follow;
     stickVisLY += (lTargetY - stickVisLY) * follow;
     stickVisRX += (rTargetX - stickVisRX) * follow;
     stickVisRY += (rTargetY - stickVisRY) * follow;
 
-    // Tilt sticks naturally from forearm vector (elbow -> wrist) blended with brisk hit velocity!
+    // Tilt sticks naturally from forearm vector (elbow -> wrist) blended with brisk hit kick!
     const lElb = body[13];
     const rElb = body[14];
     const lwPt = body[15];
     const rwPt = body[16];
     const lRawAngle = lElb && lwPt && lElb[2] >= 0.25 && lwPt[2] >= 0.25
-      ? Math.max(-42, Math.min(48, (Math.atan2(lwPt[0] - lElb[0], -(lwPt[1] - lElb[1])) * 180) / Math.PI))
-      : 14 + floor.lhand.vx * 12;
+      ? Math.max(-32, Math.min(34, (Math.atan2(lwPt[0] - lElb[0], -(lwPt[1] - lElb[1])) * 180) / Math.PI))
+      : 14 + floor.lhand.vx * 10;
     const rRawAngle = rElb && rwPt && rElb[2] >= 0.25 && rwPt[2] >= 0.25
-      ? Math.max(-48, Math.min(42, (Math.atan2(rwPt[0] - rElb[0], -(rwPt[1] - rElb[1])) * 180) / Math.PI))
-      : -14 + floor.rhand.vx * 12;
-    const lHitKick = (padFlashUntil.lhand ?? -1) > elapsed ? 18 : 0;
-    const rHitKick = (padFlashUntil.rhand ?? -1) > elapsed ? -18 : 0;
+      ? Math.max(-34, Math.min(32, (Math.atan2(rwPt[0] - rElb[0], -(rwPt[1] - rElb[1])) * 180) / Math.PI))
+      : -14 + floor.rhand.vx * 10;
+    const lHitKick = lStrike ? 18 : 0;
+    const rHitKick = rStrike ? -18 : 0;
     stickAngleL += (lRawAngle + lHitKick - stickAngleL) * follow;
     stickAngleR += (rRawAngle + rHitKick - stickAngleR) * follow;
 
