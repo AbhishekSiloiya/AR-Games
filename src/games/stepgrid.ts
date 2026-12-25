@@ -167,6 +167,19 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
     <div class="sg-pop" aria-live="polite"></div>
     <div class="sg-countdown" aria-live="assertive"></div>
+    <div class="sg-calibrate" ${sim ? 'hidden' : ''} role="status" aria-live="polite">
+      <div class="sg-cal-ring">
+        <svg viewBox="0 0 72 72">
+          <circle class="track" cx="36" cy="36" r="30" />
+          <circle class="fill" cx="36" cy="36" r="30" pathLength="100" />
+        </svg>
+        <span aria-hidden="true">👟</span>
+      </div>
+      <h2>LOCK YOUR FEET</h2>
+      <p class="sg-cal-cue">Stand centered with both feet in view</p>
+      <small>Music &amp; 3-2-1 start automatically once your HOME stance locks.</small>
+      <button type="button" class="sg-cal-skip">Start now (keys / tap)</button>
+    </div>
     <div class="sg-tip">${sim ? 'Keys: Q W E · A S D · Space jump (or click pads)' : 'Step L/R onto lit pads · Lift foot for FRONT · R to re-center'}</div>
   `;
 
@@ -183,6 +196,10 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const floorBadge = root.querySelector<HTMLElement>('.sg-floor-badge')!;
   const floorBadgeText = floorBadge.querySelector('span')!;
   const recenterBtn = root.querySelector<HTMLButtonElement>('.sg-recenter')!;
+  const calBox = root.querySelector<HTMLElement>('.sg-calibrate')!;
+  const calCueEl = root.querySelector<HTMLElement>('.sg-cal-cue')!;
+  const calRingFill = root.querySelector<SVGCircleElement>('.sg-cal-ring circle.fill')!;
+  const calSkipBtn = root.querySelector<HTMLButtonElement>('.sg-cal-skip')!;
   const bootL = root.querySelector<HTMLElement>('.sg-boot.left')!;
   const bootR = root.querySelector<HTMLElement>('.sg-boot.right')!;
   const padEls = new Map<StepPadId, HTMLButtonElement>();
@@ -193,6 +210,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   // Pre-create DOM nodes only for visible notes (pooled cleanly).
   const noteNodes = new Map<string, HTMLElement>();
   const padFlashUntil: Partial<Record<StepPadId, number>> = {};
+  const padMissUntil: Partial<Record<StepPadId, number>> = {};
 
   const showDebug = location.search.includes('debug=1');
   const debugEl = document.createElement('div');
@@ -202,11 +220,70 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   let musicCtrl: ReturnType<typeof playSong> | null = null;
   let lastFloor: ReturnType<typeof tracker.update> | null = null;
   let bootLX = 45.5, bootLY = 50, bootRX = 54.5, bootRY = 50;
+  let onboarding = !sim;
+  let calTime = 0;
   let elapsed = -2.4; // crisp 3-2-1-GO lead-in
   let ended = false;
   let paused = false;
   let popHideAt = 0;
   let manualOffsetSec = 0;
+
+  // Multi-sensory feedback: expanding neon ripple + radial sparks + micro screen shake + distinct SFX/buzzer!
+  const kickShake = () => {
+    if (reduced) return;
+    root.classList.remove('shake');
+    void root.offsetWidth;
+    root.classList.add('shake');
+  };
+  const spawnPadJuice = (padId: StepPadId, color: string, sparkCount: number) => {
+    const padEl = padEls.get(padId);
+    if (!padEl) return;
+    const ripple = document.createElement('div');
+    ripple.className = 'sg-ripple';
+    ripple.style.setProperty('--rc', color);
+    padEl.appendChild(ripple);
+    window.setTimeout(() => ripple.remove(), 420);
+    if (!reduced) {
+      for (let i = 0; i < sparkCount; i++) {
+        const angle = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+        const dist = 46 + Math.random() * 44;
+        const sp = document.createElement('i');
+        sp.className = 'sg-spark';
+        sp.style.setProperty('--rc', color);
+        sp.style.setProperty('--sx', `${Math.round(Math.cos(angle) * dist)}px`);
+        sp.style.setProperty('--sy', `${Math.round(Math.sin(angle) * dist)}px`);
+        padEl.appendChild(sp);
+        window.setTimeout(() => sp.remove(), 460);
+      }
+    }
+  };
+  const playMissBuzzer = () => {
+    try {
+      const ctx = audio();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(76, now + 0.16);
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } catch {
+      blip(150, 0.12);
+    }
+  };
+  const playLockChime = () => {
+    try {
+      const ctx = audio();
+      const t = ctx.currentTime;
+      [523.25, 659.25, 783.99].forEach((f, i) => blip(f, 0.12, 'triangle', t + i * 0.06, 0.14));
+    } catch {
+      // Ignore audio errors on locked headless tabs.
+    }
+  };
 
   const currentSongSec = () => {
     if (elapsed < 0) return elapsed;
@@ -226,22 +303,42 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     const pts = fb.points > 0 ? ` +${fb.points}` : '';
     showPop(`${JUDGEMENT_LABEL[fb.judgement]}${pts}`, color);
     if (fb.judgement === 'miss') {
-      sfx('miss', { priority: 'high', vol: 0.55 }) || blip(190, 0.08);
+      padMissUntil[fb.pad] = elapsed + 0.24;
+      kickShake();
+      playMissBuzzer();
     } else {
-      padFlashUntil[fb.pad] = elapsed + 0.16;
-      const pitch = fb.judgement === 'perfect' ? 780 : fb.judgement === 'great' ? 620 : 500;
-      sfx('hit', { priority: 'normal', vol: 0.55 }) || blip(pitch, 0.055);
+      padFlashUntil[fb.pad] = elapsed + 0.22;
+      spawnPadJuice(fb.pad, color, fb.judgement === 'perfect' ? 12 : fb.judgement === 'great' ? 8 : 5);
+      if (fb.judgement === 'perfect') {
+        kickShake();
+        try {
+          const t = audio().currentTime;
+          blip(784, 0.08, 'triangle', t, 0.14);
+          blip(1046.5, 0.11, 'sine', t + 0.025, 0.11);
+        } catch {
+          sfx('hit', { priority: 'normal', vol: 0.55 });
+        }
+      } else {
+        blip(fb.judgement === 'great' ? 659.25 : 523.25, 0.07, 'triangle', undefined, 0.12);
+      }
     }
     syncHud();
   };
 
   const triggerPad = (pad: StepPadId, nowSec = currentSongSec() - inputLag()) => {
-    if (ended || paused) return null;
+    if (ended || paused || onboarding) return null;
     padFlashUntil[pad] = elapsed + 0.14;
-    if (elapsed < 0) return null;
+    if (elapsed < 0) {
+      blip(260, 0.035, 'triangle', undefined, 0.08);
+      return null;
+    }
     const fb = session.hit(pad, nowSec);
     if (fb) handleFeedback(fb);
-    else blip(280, 0.03);
+    else {
+      // Tactile floor tap feedback even between notes so the floor always feels alive!
+      spawnPadJuice(pad, padSpec(pad).color, 3);
+      blip(240, 0.035, 'triangle', undefined, 0.07);
+    }
     return fb;
   };
 
@@ -296,9 +393,25 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
 
   const onRecenter = () => {
     tracker.recenter();
-    showPop('RE-CENTERED!', '#2ef2c2');
+    onboarding = !sim;
+    calBox.hidden = !onboarding;
+    if (onboarding) {
+      musicCtrl?.stop();
+      musicCtrl = null;
+      cdEl.textContent = '';
+      calRingFill.style.strokeDashoffset = '100';
+      calCueEl.textContent = 'Hold still inside HOME…';
+    } else {
+      showPop('RE-CENTERED!', '#2ef2c2');
+    }
+  };
+  const onSkipOnboarding = () => {
+    onboarding = false;
+    calBox.hidden = true;
+    showPop('TAP / KEYS READY!', '#2ef2c2');
   };
   recenterBtn.addEventListener('click', onRecenter);
+  calSkipBtn.addEventListener('click', onSkipOnboarding);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
@@ -365,6 +478,39 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
   const step = (dt: number) => {
     if (ended || paused) return;
     const safeDt = Math.max(0, Math.min(0.05, dt));
+
+    // Track player feet on camera first (drives BOTH sweet-spot onboarding AND active gameplay!)
+    const pl = players[0];
+    const body = pl.body.map((pt) => [pt[0], pt[1], pt[2] ?? 1]);
+    calTime += safeDt;
+    const floor = tracker.update(body, pl.present, onboarding ? calTime : elapsed, spec.padCount, spec.allowJump);
+    lastFloor = floor;
+    if (showDebug) {
+      debugEl.textContent = `cal:${floor.calibrated ? 'Y' : 'N'} (${Math.round(floor.calibrationProgress * 100)}%) vis:${floor.feetVisible ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.dz.toFixed(2)}/${floor.left.lift.toFixed(2)} R:${floor.right.dx.toFixed(2)}/${floor.right.dz.toFixed(2)}/${floor.right.lift.toFixed(2)} pad:${floor.activePads.join(',') || 'HOME'}`;
+    }
+
+    // Sweet-spot calibration gate: hold music & 3-2-1 until HOME stance is solidly locked!
+    if (onboarding) {
+      calBox.hidden = false;
+      calCueEl.textContent = floor.calibrationCue;
+      calRingFill.style.strokeDashoffset = String(100 * (1 - floor.calibrationProgress));
+      floorBadge.dataset.ok = String(floor.inSweetSpot);
+      floorBadgeText.textContent = floor.inSweetSpot ? `${Math.round(floor.calibrationProgress * 100)}% LOCK` : 'SHOW FEET';
+      bootL.style.opacity = floor.feetVisible ? '0.92' : '0';
+      bootR.style.opacity = floor.feetVisible ? '0.92' : '0';
+      bootL.style.left = '45.5%'; bootL.style.top = '50%';
+      bootR.style.left = '54.5%'; bootR.style.top = '50%';
+      cdEl.textContent = '';
+      if (floor.calibrated) {
+        onboarding = false;
+        calBox.hidden = true;
+        playLockChime();
+        spawnPadJuice('jump', '#deff75', 10);
+        showPop('FEET LOCKED!', '#deff75');
+      }
+      return;
+    }
+
     const prevElapsed = elapsed;
     elapsed += safeDt;
 
@@ -387,15 +533,6 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       const pulse = Math.pow(1 - beatFrac, 3);
       root.style.setProperty('--beat', pulse.toFixed(3));
       root.style.setProperty('--scroll-px', `${Math.round(Math.max(0, nowSec) * song.bpm * 1.4) % 96}px`);
-    }
-
-    // Track player feet on camera & trigger newly entered 3x3 pads
-    const pl = players[0];
-    const body = pl.body.map((pt) => [pt[0], pt[1], pt[2] ?? 1]);
-    const floor = tracker.update(body, pl.present, elapsed, spec.padCount, spec.allowJump);
-    lastFloor = floor;
-    if (showDebug) {
-      debugEl.textContent = `cal:${floor.calibrated ? 'Y' : 'N'} vis:${floor.feetVisible ? 'Y' : 'N'} L:${floor.left.dx.toFixed(2)}/${floor.left.dz.toFixed(2)}/${floor.left.lift.toFixed(2)} R:${floor.right.dx.toFixed(2)}/${floor.right.dz.toFixed(2)}/${floor.right.lift.toFixed(2)} pad:${floor.activePads.join(',') || 'HOME'}`;
     }
 
     if (sim) {
@@ -473,11 +610,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       }
     }
 
-    // Highlight ALL pads currently touched by either boot & flashing hit pads
+    // Highlight ALL pads currently touched by either boot, flashing hits & red miss flashes
     padEls.forEach((el, id) => {
       const flash = (padFlashUntil[id] ?? -1) > elapsed;
+      const missFlash = (padMissUntil[id] ?? -1) > elapsed;
       el.classList.toggle('active', floor.activePads.includes(id));
       el.classList.toggle('hit-flash', flash);
+      el.classList.toggle('miss-flash', missFlash);
     });
 
     if (elapsed >= 0) {
@@ -500,6 +639,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
       elapsed,
       nowSec: currentSongSec(),
       padCount: spec.padCount,
+      onboarding,
       floor: lastFloor,
       upcoming: events.filter((e) => !session.resolved.has(e.id)).slice(0, 5),
       stats: { ...session.stats },
@@ -521,8 +661,13 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
         musicCtrl = null;
         stopAllSfx();
       } else {
-        if (reason === 'tracking') tracker.recenter();
-        if (elapsed >= 0 && !ended) startMusic();
+        if (reason === 'tracking') {
+          tracker.recenter();
+          onboarding = !sim;
+          calBox.hidden = !onboarding;
+        } else if (elapsed >= 0 && !ended && !onboarding) {
+          startMusic();
+        }
       }
     },
   });
@@ -534,6 +679,7 @@ export default function stepGrid({ stage, onEnd, scene, cleanup }: Game) {
     stopAllSfx();
     window.removeEventListener('keydown', onKeyDown);
     recenterBtn.removeEventListener('click', onRecenter);
+    calSkipBtn.removeEventListener('click', onSkipOnboarding);
     padEls.forEach((el) => el.removeEventListener('pointerdown', onPadClick));
     noteNodes.forEach((el) => el.remove());
     noteNodes.clear();

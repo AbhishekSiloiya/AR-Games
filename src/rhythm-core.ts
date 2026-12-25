@@ -402,6 +402,12 @@ export type FootState = {
 
 export type FloorInputState = {
   calibrated: boolean;
+  /** Smooth 0..1 progress while holding steady in the sweet spot. */
+  calibrationProgress: number;
+  /** Plain-English onboarding instruction ("Step back", "Hold steady...", "READY!"). */
+  calibrationCue: string;
+  /** True when the player is framed cleanly in the camera sweet spot (feet visible & centered). */
+  inSweetSpot: boolean;
   /** Combined midpoint offset for legacy consumers. */
   dx: number;
   dz: number;
@@ -418,55 +424,95 @@ export type FloorInputState = {
   feetVisible: boolean;
 };
 
+const median = (arr: number[]) => {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) * 0.5;
+};
+
 /**
- * Body-relative two-foot MediaPipe tracker mapped onto the Option A 3x3 floor matrix.
- * Measures each ankle RELATIVE to the player's own hip center and neutral leg length,
- * so standing slightly left/right on the rug or closer/farther from the camera NEVER
- * throws the L/R boots far away across the floor!
+ * Sweet-spot calibrated two-foot tracker (modeled on Table Tennis's calm onboarding lock).
+ * - Waits until feet are visible, centered, and steady for ~1.0s before locking a median baseline.
+ * - Uses strict enter/exit hysteresis & ZERO hip-drag on the standing foot so idle feet stay
+ *   rock-solid on HOME with zero phantom triggers.
+ * - In Stage 1 (3-pad mode), keeps anatomical side integrity (L -> LEFT/FRONT, R -> RIGHT/FRONT).
  */
 export function createFloorTracker() {
   let baseLRelX = -0.22;
   let baseRRelX = 0.22;
   let baseLLeg = 1.65;
   let baseRLeg = 1.65;
-  let baseHipX = 0.5;
   let baseHipY = 0.58;
-  let lastHipX = NaN;
-  let lastHipY = NaN;
-  let samples = 0;
+
+  // Calibration buffer (median-averaged across calm sweet-spot frames)
+  const HOLD_SEC = 1.0;
+  let holdElapsed = 0;
+  let lastHoldSec = NaN;
+  let lastMidX = NaN;
+  let lastMidY = NaN;
+  let bufLRelX: number[] = [];
+  let bufRRelX: number[] = [];
+  let bufLLeg: number[] = [];
+  let bufRLeg: number[] = [];
+  let bufHipY: number[] = [];
+
   let calibrated = false;
   let leftPad: StepPadId | null = null;
   let rightPad: StepPadId | null = null;
   let lastTrigger: Partial<Record<StepPadId, number>> = {};
   let prevJump = false;
 
-  const REARM_SEC = 0.20;
+  const REARM_SEC = 0.24;
 
-  const classifyFoot = (
+  const clearCalBuffer = () => {
+    holdElapsed = 0;
+    lastHoldSec = NaN;
+    lastMidX = lastMidY = NaN;
+    bufLRelX = [];
+    bufRRelX = [];
+    bufLLeg = [];
+    bufRLeg = [];
+    bufHipY = [];
+  };
+
+  const classifyWithHysteresis = (
     dx: number,
     dz: number,
     lift: number,
     side: 'left' | 'right',
+    prev: StepPadId | null,
     padCount: 3 | 6,
   ): StepPadId | null => {
-    const enterX = 0.22;
-    const enterZ = 0.16;
+    const enterX = 0.34;
+    const exitX = 0.18;
+    const enterZ = 0.28;
+    const exitZ = 0.14;
+    const enterLift = 0.30;
+    const exitLift = 0.16;
+
     if (padCount === 3) {
-      // Natural light side tap OR knee/foot lift OR forward step hits reliably from living-room distance!
-      if (dx <= -enterX) return 'left';
-      if (dx >= enterX) return 'right';
-      if (dz >= enterZ || lift >= 0.16) return 'front';
-      if (lift >= 0.12 && Math.abs(dx) >= enterX * 0.65) return side === 'left' ? 'left' : 'right';
-      return null;
+      // Keep anatomical side clarity: L hits LEFT/FRONT, R hits RIGHT/FRONT!
+      if (side === 'left') {
+        const xHit = prev === 'left' ? dx <= -exitX : dx <= -enterX;
+        if (xHit) return 'left';
+      } else {
+        const xHit = prev === 'right' ? dx >= exitX : dx >= enterX;
+        if (xHit) return 'right';
+      }
+      const fHit = prev === 'front' ? dz >= exitZ || lift >= exitLift : dz >= enterZ || lift >= enterLift;
+      return fHit ? 'front' : null;
     }
-    if (dz >= enterZ) {
-      if (dx <= -enterX * 0.8) return 'fl';
-      if (dx >= enterX * 0.8) return 'fr';
-      return 'front';
-    }
-    if (dz <= -enterZ) return 'back';
-    if (dx <= -enterX) return 'left';
-    if (dx >= enterX) return 'right';
+
+    // 6-pad Option A matrix with hysteresis
+    const inFront = prev === 'front' || prev === 'fl' || prev === 'fr' ? dz >= exitZ : dz >= enterZ;
+    const inBack = prev === 'back' ? dz <= -exitZ : dz <= -enterZ;
+    const inLeft = prev === 'left' || prev === 'fl' ? dx <= -exitX : dx <= -enterX;
+    const inRight = prev === 'right' || prev === 'fr' ? dx >= exitX : dx >= enterX;
+    if (inFront) return inLeft ? 'fl' : inRight ? 'fr' : 'front';
+    if (inBack) return 'back';
+    if (inLeft) return 'left';
+    if (inRight) return 'right';
     return null;
   };
 
@@ -475,18 +521,15 @@ export function createFloorTracker() {
       baseLRelX = -0.22;
       baseRRelX = 0.22;
       baseLLeg = baseRLeg = 1.65;
-      baseHipX = 0.5;
       baseHipY = 0.58;
-      lastHipX = lastHipY = NaN;
-      samples = 0;
+      clearCalBuffer();
       calibrated = false;
       leftPad = rightPad = null;
       lastTrigger = {};
       prevJump = false;
     },
     recenter() {
-      lastHipX = lastHipY = NaN;
-      samples = 0;
+      clearCalBuffer();
       calibrated = false;
       leftPad = rightPad = null;
     },
@@ -505,8 +548,8 @@ export function createFloorTracker() {
       const rh = body[24];
       const ls = body[11];
       const rs = body[12];
-      // Forgiving visibility hysteresis: require 0.25 to acquire, tolerate 0.16 mid-step on patterned rugs.
-      const minVis = calibrated ? 0.16 : 0.25;
+
+      const minVis = calibrated ? 0.2 : 0.35;
       const feetVisible =
         present &&
         !!la &&
@@ -519,13 +562,17 @@ export function createFloorTracker() {
         ra[2] >= minVis &&
         lh[2] >= minVis &&
         rh[2] >= minVis &&
-        la[1] <= 1.05 &&
-        ra[1] <= 1.05;
+        la[1] <= 0.99 &&
+        ra[1] <= 0.99;
 
       if (!feetVisible) {
+        if (!calibrated) clearCalBuffer();
         leftPad = rightPad = null;
         return {
           calibrated,
+          calibrationProgress: calibrated ? 1 : 0,
+          calibrationCue: present ? 'Step back or tilt camera to show both feet' : 'Step into view of the camera',
+          inSweetSpot: false,
           dx: 0,
           dz: 0,
           left: neutral,
@@ -537,34 +584,93 @@ export function createFloorTracker() {
         };
       }
 
-      const sw = Math.max(0.06, Math.abs(ls[0] - rs[0]));
+      const sw = Math.max(0.05, Math.abs(ls[0] - rs[0]));
       const hipX = (lh[0] + rh[0]) * 0.5;
       const hipY = (lh[1] + rh[1]) * 0.5;
-      // Body-relative ankle positions (in shoulder widths) — invariant to camera distance & rug position!
       const lRelX = (la[0] - hipX) / sw;
       const rRelX = (ra[0] - hipX) / sw;
       const lLeg = (la[1] - hipY) / sw;
       const rLeg = (ra[1] - hipY) / sw;
 
+      // Sweet-spot framing checks (like Table Tennis!)
       if (!calibrated) {
-        const move = Number.isFinite(lastHipX) ? Math.hypot(hipX - lastHipX, hipY - lastHipY) : 0;
-        lastHipX = hipX;
-        lastHipY = hipY;
-        // Ignore only large walking bursts; normal webcam jitter never blocks HOME lock-in!
-        if (samples > 0 && move > sw * 0.55) {
-          samples = 0;
+        if (sw < 0.065) {
+          clearCalBuffer();
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Come a little closer', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
         }
-        const k = 1 / (samples + 1);
-        baseLRelX = samples === 0 ? lRelX : baseLRelX + (lRelX - baseLRelX) * k;
-        baseRRelX = samples === 0 ? rRelX : baseRRelX + (rRelX - baseRRelX) * k;
-        baseLLeg = samples === 0 ? lLeg : baseLLeg + (lLeg - baseLLeg) * k;
-        baseRLeg = samples === 0 ? rLeg : baseRLeg + (rLeg - baseRLeg) * k;
-        baseHipX = samples === 0 ? hipX : baseHipX + (hipX - baseHipX) * k;
-        baseHipY = samples === 0 ? hipY : baseHipY + (hipY - baseHipY) * k;
-        samples++;
-        if (samples >= 6) calibrated = true;
+        if (sw > 0.30) {
+          clearCalBuffer();
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Step back slightly for full-body view', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+        }
+        if (hipX < 0.28) {
+          clearCalBuffer();
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your right', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+        }
+        if (hipX > 0.72) {
+          clearCalBuffer();
+          return { calibrated: false, calibrationProgress: 0, calibrationCue: 'Move a little to your left', inSweetSpot: false, dx: 0, dz: 0, left: neutral, right: neutral, activePad: null, activePads: [], triggered, feetVisible: true };
+        }
+
+        const dt = Number.isFinite(lastHoldSec) ? Math.max(0, Math.min(0.1, nowSec - lastHoldSec)) : 0.033;
+        lastHoldSec = nowSec;
+        const move = Number.isFinite(lastMidX) ? Math.hypot(hipX - lastMidX, (la[1] + ra[1]) * 0.5 - lastMidY) : 0;
+        lastMidX = hipX;
+        lastMidY = (la[1] + ra[1]) * 0.5;
+
+        if (move > sw * 0.22) {
+          holdElapsed = Math.max(0, holdElapsed - dt * 1.5);
+          return {
+            calibrated: false,
+            calibrationProgress: holdElapsed / HOLD_SEC,
+            calibrationCue: 'Hold still inside HOME…',
+            inSweetSpot: true,
+            dx: 0,
+            dz: 0,
+            left: neutral,
+            right: neutral,
+            activePad: null,
+            activePads: [],
+            triggered,
+            feetVisible: true,
+          };
+        }
+
+        holdElapsed += dt;
+        bufLRelX.push(lRelX);
+        bufRRelX.push(rRelX);
+        bufLLeg.push(lLeg);
+        bufRLeg.push(rLeg);
+        bufHipY.push(hipY);
+
+        if (holdElapsed >= HOLD_SEC && bufLRelX.length >= 6) {
+          baseLRelX = median(bufLRelX);
+          baseRRelX = median(bufRRelX);
+          baseLLeg = Math.max(0.8, median(bufLLeg));
+          baseRLeg = Math.max(0.8, median(bufRLeg));
+          baseHipY = median(bufHipY);
+          calibrated = true;
+          clearCalBuffer();
+          return {
+            calibrated: true,
+            calibrationProgress: 1,
+            calibrationCue: 'READY!',
+            inSweetSpot: true,
+            dx: 0,
+            dz: 0,
+            left: neutral,
+            right: neutral,
+            activePad: null,
+            activePads: [],
+            triggered,
+            feetVisible: true,
+          };
+        }
+
         return {
-          calibrated,
+          calibrated: false,
+          calibrationProgress: Math.min(0.99, holdElapsed / HOLD_SEC),
+          calibrationCue: 'Sweet spot! Hold steady…',
+          inSweetSpot: true,
           dx: 0,
           dz: 0,
           left: neutral,
@@ -576,33 +682,20 @@ export function createFloorTracker() {
         };
       }
 
-      // Compute clean, bounded step offsets relative to each foot's resting hip-relative anchor.
+      // Rock-solid hip-relative displacements (NO hipShift dragging the anchor foot off HOME!)
       const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-      const hipShiftX = clamp((hipX - baseHipX) / sw, -0.5, 0.5);
-      // Responsive gain: even a casual 15-20 cm tap swings the boot cleanly onto LEFT/RIGHT!
-      const ldx = clamp((lRelX - baseLRelX) * 1.45 + hipShiftX * 0.65, -1.0, 1.0);
-      const rdx = clamp((rRelX - baseRRelX) * 1.45 + hipShiftX * 0.65, -1.0, 1.0);
+      const ldx = clamp((lRelX - baseLRelX) * 1.15, -1.0, 1.0);
+      const rdx = clamp((rRelX - baseRRelX) * 1.15, -1.0, 1.0);
 
-      // Leg shortening (knee lift / tap forward) vs extension (step forward closer to camera)
-      const lLegRatio = (baseLLeg - lLeg) / Math.max(0.5, baseLLeg);
-      const rLegRatio = (baseRLeg - rLeg) / Math.max(0.5, baseRLeg);
-      const lLift = clamp(lLegRatio * 3.0, 0, 1);
-      const rLift = clamp(rLegRatio * 3.0, 0, 1);
+      const lLegRatio = (baseLLeg - lLeg) / baseLLeg;
+      const rLegRatio = (baseRLeg - rLeg) / baseRLeg;
+      const lLift = clamp(lLegRatio * 2.4, 0, 1);
+      const rLift = clamp(rLegRatio * 2.4, 0, 1);
 
-      // Pure ankle forward/back shift relative to hipY delta (suppressed during whole-body jump!).
       const hipRise = (baseHipY - hipY) / sw;
-      const bothRise = hipRise > 0.26 && lLegRatio > 0.07 && rLegRatio > 0.07;
-      const ldz = clamp(((la[1] - hipY) / sw - baseLLeg) * 2.8, -0.95, 0.95);
-      const rdz = clamp(((ra[1] - hipY) / sw - baseRLeg) * 2.8, -0.95, 0.95);
-
-      // Slow drift absorption so shifting 10-15 cm across the rug gradually recenters HOME.
-      if (!bothRise && Math.abs(ldx) < 0.22 && Math.abs(rdx) < 0.22 && lLift < 0.14 && rLift < 0.14) {
-        const g = 0.015;
-        baseHipX += (hipX - baseHipX) * g;
-        baseHipY += (hipY - baseHipY) * g;
-        baseLLeg += (lLeg - baseLLeg) * (g * 0.5);
-        baseRLeg += (rLeg - baseRLeg) * (g * 0.5);
-      }
+      const bothRise = hipRise > 0.30 && lLegRatio > 0.09 && rLegRatio > 0.09;
+      const ldz = clamp(((la[1] - hipY) / sw - baseLLeg) * 2.2, -0.95, 0.95);
+      const rdz = clamp(((ra[1] - hipY) / sw - baseRLeg) * 2.2, -0.95, 0.95);
 
       if (allowJump && bothRise && !prevJump && nowSec - (lastTrigger.jump ?? -9) > REARM_SEC) {
         triggered.push('jump');
@@ -610,8 +703,8 @@ export function createFloorTracker() {
       }
       prevJump = bothRise;
 
-      const nextLeft: StepPadId | null = bothRise ? 'jump' : classifyFoot(ldx, ldz, lLift, 'left', padCount);
-      const nextRight: StepPadId | null = bothRise ? 'jump' : classifyFoot(rdx, rdz, rLift, 'right', padCount);
+      const nextLeft: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(ldx, ldz, lLift, 'left', leftPad, padCount);
+      const nextRight: StepPadId | null = bothRise ? 'jump' : classifyWithHysteresis(rdx, rdz, rLift, 'right', rightPad, padCount);
 
       for (const [prev, next] of [
         [leftPad, nextLeft],
@@ -630,7 +723,10 @@ export function createFloorTracker() {
       const dz = Math.abs(ldz) > Math.abs(rdz) ? ldz : rdz;
 
       return {
-        calibrated,
+        calibrated: true,
+        calibrationProgress: 1,
+        calibrationCue: 'READY!',
+        inSweetSpot: true,
         dx,
         dz,
         left: { dx: ldx, dz: ldz, lift: lLift, pad: leftPad },

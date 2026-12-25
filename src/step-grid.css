@@ -612,8 +612,164 @@
   pointer-events: none;
 }
 
+/* Micro screen shake on PERFECT hits & MISS buzzes (disabled under prefers-reduced-motion) */
+@keyframes sg-shake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-4px, 3px); }
+  50% { transform: translate(4px, -2px); }
+  75% { transform: translate(-2px, 2px); }
+}
+
+.sg-root.shake {
+  animation: sg-shake 150ms ease-out;
+}
+
+/* Pad shockwave ripple & red miss flash */
+@keyframes sg-ripple {
+  0% { transform: scale(0.55); opacity: 0.95; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+.sg-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  border: 4px solid var(--rc, #deff75);
+  box-shadow: 0 0 26px var(--rc, #deff75);
+  pointer-events: none;
+  animation: sg-ripple 380ms ease-out forwards;
+}
+
+@keyframes sg-spark {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px))) scale(0.2); opacity: 0; }
+}
+
+.sg-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--rc, #deff75);
+  box-shadow: 0 0 12px var(--rc, #deff75);
+  pointer-events: none;
+  z-index: 12;
+  animation: sg-spark 420ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+.sg-pad.miss-flash {
+  border-color: #ff4d6d !important;
+  background: rgba(255, 77, 109, 0.28) !important;
+  box-shadow: 0 0 36px rgba(255, 77, 109, 0.75), inset 0 0 24px rgba(255, 77, 109, 0.45) !important;
+}
+
+/* Table-Tennis-style Sweet-Spot Feet Onboarding Overlay (before music & 3-2-1 start!) */
+.sg-calibrate {
+  position: absolute;
+  left: 50%;
+  top: 29%;
+  transform: translate(-50%, -50%);
+  z-index: 32;
+  min-width: min(440px, 88vw);
+  padding: 20px 26px;
+  border-radius: 22px;
+  background: rgba(12, 9, 24, 0.96);
+  border: 2px solid rgba(222, 255, 117, 0.45);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.sg-calibrate[hidden] {
+  display: none;
+}
+
+.sg-cal-ring {
+  position: relative;
+  width: 78px;
+  height: 78px;
+}
+
+.sg-cal-ring svg {
+  width: 78px;
+  height: 78px;
+  transform: rotate(-90deg);
+}
+
+.sg-cal-ring circle.track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 7;
+}
+
+.sg-cal-ring circle.fill {
+  fill: none;
+  stroke: #deff75;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 80ms linear;
+}
+
+.sg-cal-ring span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: 24px;
+}
+
+.sg-calibrate h2 {
+  font-family: "Barlow Condensed", "Avenir Next Condensed", sans-serif;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  letter-spacing: 0.02em;
+}
+
+.sg-calibrate p {
+  font-size: 14px;
+  font-weight: 700;
+  color: #deff75;
+}
+
+.sg-calibrate small {
+  font-size: 12px;
+  color: #cfc8ee;
+}
+
+.sg-cal-skip {
+  appearance: none;
+  margin-top: 2px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f6f7fb;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sg-cal-skip:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 /* Reduced motion keeps all state clear without pulsing */
 @media (prefers-reduced-motion: reduce) {
+  .sg-root.shake,
+  .sg-ripple,
+  .sg-spark {
+    animation: none;
+  }
   .sg-pulse-rings,
   .sg-sun {
     transform: translateX(-50%);
