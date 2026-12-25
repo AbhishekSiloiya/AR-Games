@@ -183,7 +183,11 @@ function App() {
       <video className="mirror" ref={video} muted playsInline />
 
       {screen.at === 'lobby' && (
-        <main className="screen lt-lobby" data-surface={settings.surface}>
+        <main
+          className="screen lt-lobby"
+          data-surface={settings.surface}
+          style={{ ['--lt-hero-art' as string]: `url(${activeSurface.cardUrl})` }}
+        >
           <header className="moon-masthead">
             <a className="logo" href="/">AIR GAMES</a>
             <span className="moon-eyebrow">RACKET CLUB · LAWN TENNIS</span>
@@ -209,9 +213,11 @@ function App() {
                       aria-pressed={settings.surface === surf.id}
                       onClick={() => update({ surface: surf.id as TennisSurfaceId })}
                     >
-                      <span className="lt-swatch" style={{ background: `linear-gradient(135deg, ${surf.courtHex}, ${surf.apronHex})`, borderColor: surf.ballTrailHex }} />
-                      <strong>{surf.shortName}</strong>
-                      <small>{surf.stats.speedLabel} · {surf.stats.bounceLabel} bounce</small>
+                      <img className="lt-court-thumb" src={surf.cardUrl} alt={surf.name} />
+                      <span className="lt-court-meta">
+                        <strong>{surf.shortName}</strong>
+                        <small>{surf.stats.speedLabel} · {surf.stats.bounceLabel}</small>
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -230,7 +236,7 @@ function App() {
                       aria-pressed={settings.hero === a.id}
                       onClick={() => chooseHero(a.id)}
                     >
-                      <span className="lt-avatar" style={{ background: a.shirtHex, borderColor: a.trimHex }}>{a.name[0]}</span>
+                      <img className="lt-avatar-img" src={a.portraitUrl} alt={a.name} style={{ borderColor: a.trimHex }} />
                       <div>
                         <strong>{a.name}</strong>
                         <small>{a.gender === 'boy' ? 'Boy' : 'Girl'} · {a.styleTag}</small>

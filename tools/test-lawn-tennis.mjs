@@ -48,6 +48,7 @@ async function startCourtInSim(page, opts) {
   await page.getByRole('button', { name: 'Play in Simulator', exact: true }).click();
   await page.locator('.lt-hud').waitFor({ timeout: 10000 });
   await page.waitForFunction(() => !!window.__tennis);
+  await page.waitForTimeout(350);
   await page.evaluate(() => window.__tennis.advance(400));
 }
 

@@ -17,11 +17,11 @@ import { dominantHandIndex, tennisSettings } from './tennis-settings.ts';
 import { TENNIS_SURFACES } from './tennis-surfaces.ts';
 
 export const view = {
-  position: [0, 4.9, 17.6] as [number, number, number],
-  fov: 50,
+  position: [0, 3.8, 18.8] as [number, number, number],
+  fov: 46,
   near: 0.2,
   far: 160,
-  lookAt: [0, 0.7, -4.0] as [number, number, number],
+  lookAt: [0, 0.9, -2.5] as [number, number, number],
 };
 
 export type TennisGameOptions = {
@@ -55,8 +55,8 @@ export default async function lawnTennis({
   if (coop) setPlayers(2);
   else setPlayers(1);
 
-  const arena = createTennisArena(scene, cfg.surface, doubles);
-  if (disposed) return () => {};
+  const arena = await createTennisArena(scene, cfg.surface, doubles, view);
+  if (disposed || !arena) return () => {};
 
   const heroRig = createTennisAthlete(scene, heroProfile, skin, hand, true, surface.racketTrailHex);
   const rivalRig = createTennisAthlete(scene, rivalProfile, skin, rivalProfile.handDefault, false, surface.racketTrailHex);

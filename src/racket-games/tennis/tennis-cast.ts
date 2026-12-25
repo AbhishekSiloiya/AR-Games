@@ -18,6 +18,7 @@ export type TennisAthleteProfile = {
   shoeHex: string;
   racketHex: string;
   trailHex: string;
+  portraitUrl: string;
   /** Slot for future high-detail rigged GLB upgrade without changing gameplay code. */
   glbUrl: string | null;
 };
@@ -40,6 +41,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     shoeHex: '#f8fafc',
     racketHex: '#84cc16',
     trailHex: '#fde047',
+    portraitUrl: '/assets/racket-games/tennis/portrait-leo.jpg',
     glbUrl: null,
   },
   {
@@ -59,6 +61,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     shoeHex: '#fdf2f8',
     racketHex: '#f472b6',
     trailHex: '#facc15',
+    portraitUrl: '/assets/racket-games/tennis/portrait-maya.jpg',
     glbUrl: null,
   },
   {
@@ -78,6 +81,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     shoeHex: '#f8fafc',
     racketHex: '#22d3ee',
     trailHex: '#38bdf8',
+    portraitUrl: '/assets/racket-games/tennis/portrait-kai.jpg',
     glbUrl: null,
   },
   {
@@ -97,6 +101,7 @@ export const TENNIS_CAST: readonly TennisAthleteProfile[] = [
     shoeHex: '#fefce8',
     racketHex: '#facc15',
     trailHex: '#fbbf24',
+    portraitUrl: '/assets/racket-games/tennis/portrait-zoe.jpg',
     glbUrl: null,
   },
 ] as const;

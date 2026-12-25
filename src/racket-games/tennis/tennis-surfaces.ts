@@ -32,6 +32,8 @@ export type TennisSurfaceSpec = {
   musicMode: 'procedural-grass' | 'funky-disco' | 'city-loop' | 'ascend-loop';
   bounceSfxRate: number;
   bounceSfxFamily: string;
+  backdropUrl: string;
+  cardUrl: string;
   stats: { speedLabel: string; speedPct: number; bounceLabel: string; bouncePct: number; spinLabel: string; spinPct: number };
 };
 
@@ -66,6 +68,8 @@ export const TENNIS_SURFACES: Record<TennisSurfaceId, TennisSurfaceSpec> = {
     musicMode: 'procedural-grass',
     bounceSfxRate: 0.92,
     bounceSfxFamily: 'impactSoft_medium',
+    backdropUrl: '/assets/racket-games/tennis/stadium-grass.jpg',
+    cardUrl: '/assets/racket-games/tennis/card-grass.jpg',
     stats: { speedLabel: 'Fast', speedPct: 90, bounceLabel: 'Low', bouncePct: 45, spinLabel: '0.85×', spinPct: 65 },
   },
   clay: {
@@ -96,6 +100,8 @@ export const TENNIS_SURFACES: Record<TennisSurfaceId, TennisSurfaceSpec> = {
     musicMode: 'funky-disco',
     bounceSfxRate: 0.78,
     bounceSfxFamily: 'impactWood_medium',
+    backdropUrl: '/assets/racket-games/tennis/stadium-clay.jpg',
+    cardUrl: '/assets/racket-games/tennis/card-clay.jpg',
     stats: { speedLabel: 'Med-Slow', speedPct: 55, bounceLabel: 'High', bouncePct: 92, spinLabel: '1.30×', spinPct: 95 },
   },
   hard: {
@@ -126,6 +132,8 @@ export const TENNIS_SURFACES: Record<TennisSurfaceId, TennisSurfaceSpec> = {
     musicMode: 'city-loop',
     bounceSfxRate: 1.22,
     bounceSfxFamily: 'impactWood_medium',
+    backdropUrl: '/assets/racket-games/tennis/stadium-hard.jpg',
+    cardUrl: '/assets/racket-games/tennis/card-hard.jpg',
     stats: { speedLabel: 'Med-Fast', speedPct: 76, bounceLabel: 'True', bouncePct: 72, spinLabel: '1.00×', spinPct: 74 },
   },
   night: {
@@ -156,6 +164,8 @@ export const TENNIS_SURFACES: Record<TennisSurfaceId, TennisSurfaceSpec> = {
     musicMode: 'ascend-loop',
     bounceSfxRate: 1.32,
     bounceSfxFamily: 'impactWood_heavy',
+    backdropUrl: '/assets/racket-games/tennis/stadium-night.jpg',
+    cardUrl: '/assets/racket-games/tennis/card-night.jpg',
     stats: { speedLabel: 'Fast', speedPct: 86, bounceLabel: 'Snappy', bouncePct: 78, spinLabel: '1.12×', spinPct: 84 },
   },
 };
