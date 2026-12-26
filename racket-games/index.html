@@ -1,28 +1,1166 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#153e35"><meta name="description" content="Air Games racket club. Play camera-controlled table tennis and discover our next courts: lawn tennis, squash and golf.">
-<title>Air Games — The Racket Club</title><link rel="icon" href="/icon.svg">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101211">
+<meta name="description" content="Air Games Racket Club. Play camera-controlled table tennis and lawn tennis, and preview squash and golf.">
+<title>Air Games — The Racket Club</title>
+<link rel="icon" href="/icon.svg">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-:root{font-family:'DM Sans',sans-serif;color:#193f36;background:#f4f2e9;font-synthesis:none}*{box-sizing:border-box}body{margin:0}a{color:inherit}header,main,footer{max-width:1320px;margin:auto;padding:28px 48px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cdd3c7}.brand{text-decoration:none;font-weight:800;letter-spacing:-1px;font-size:23px}.brand span{color:#6e8670}.edition{font-size:11px;letter-spacing:2px;text-transform:uppercase}.hero{display:grid;grid-template-columns:1.2fr 1fr;gap:48px;align-items:center;padding:55px 0 48px}.eyebrow{font-size:11px;letter-spacing:2px;font-weight:700;text-transform:uppercase}h1{font:500 clamp(52px,6.8vw,92px)/.98 'Space Grotesk',sans-serif;letter-spacing:-5px;margin:22px 0}h1 em{font-family:Georgia,serif;font-weight:400;color:#597558}.intro{line-height:1.7;max-width:425px;color:#5b6e60}.cta{display:inline-flex;text-decoration:none;padding:16px 22px;gap:25px;background:#193f36;color:#f5f4ea;border-radius:4px;font-weight:600;margin-top:18px}.cta:focus-visible,a:focus-visible{outline:3px solid #b75b32;outline-offset:5px}.court{width:100%;background:#dbe2ce;border-radius:50% 50% 4px 4px;aspect-ratio:1.1}.section-title{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #cdd3c7;padding-top:28px}.section-title h2{font:500 28px 'Space Grotesk',sans-serif;letter-spacing:-1px}.section-title span{font-size:12px;color:#687a69}.games{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:15px 0 40px}.game{border:1px solid #cdd3c7;padding:24px 22px;border-radius:5px;display:flex;flex-direction:column}.game.live{background:#e8eddd;border-color:#9aaf8c}.num{font:500 12px 'Space Grotesk';color:#6d826a}.symbol{font-size:46px;margin:27px 0 16px}.game h3{font:500 24px 'Space Grotesk';letter-spacing:-1px;margin:0 0 12px}.game p{font-size:13px;color:#60705f;line-height:1.6;margin:0 0 22px}.status{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:20px}.status b{color:#32734c}.game a{font-weight:700;font-size:13px;margin-top:auto;text-underline-offset:5px}.soon{font-size:12px;color:#6e7a69;margin-top:auto}.note{display:grid;grid-template-columns:1fr 2fr;gap:40px;padding:26px 0;border-top:1px solid #cdd3c7}.note h3{margin:0;font-size:17px}.note p{margin:0;font-size:13px;line-height:1.8;color:#60705f}footer{display:flex;justify-content:space-between;font-size:11px;color:#6e7a69;border-top:1px solid #cdd3c7;margin-top:28px;padding-top:22px;padding-bottom:25px}@media(max-width:800px){header,main,footer{padding-left:24px;padding-right:24px}.hero{grid-template-columns:1fr;gap:20px;padding:32px 0}.court{max-height:300px}.games{grid-template-columns:repeat(2,1fr)}h1{letter-spacing:-3px}.note{grid-template-columns:1fr;gap:12px}}@media(max-width:420px){.games{grid-template-columns:1fr}.edition{letter-spacing:1px}.section-title{align-items:start;flex-direction:column}.game{padding:22px}.symbol{margin:12px 0}}
+@font-face{font-family:'Barlow Condensed';src:url('/fonts/moon/barlow-condensed-700.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:'Barlow Condensed';src:url('/fonts/moon/barlow-condensed-800.ttf') format('truetype');font-style:normal;font-weight:800;font-display:swap}
+@font-face{font-family:'Space Grotesk';src:url('/fonts/moon/space-grotesk-400.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:'Space Grotesk';src:url('/fonts/moon/space-grotesk-600.ttf') format('truetype');font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:'Space Grotesk';src:url('/fonts/moon/space-grotesk-700.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
+
+:root{
+  --face:'Space Grotesk',sans-serif;
+  --display:'Barlow Condensed',sans-serif;
+  --carbon:#101211;
+  --card:#181c1a;
+  --card-elev:#1f2522;
+  --stroke:rgba(255,255,255,.14);
+  --chalk:#f3f1e8;
+  --secondary:#b4bdb4;
+  --acid:#deff75;
+  --ink:#101211;
+  --mint:#7ef7df;
+  --orange:#ff934a;
+  --gold:#ffd644;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--carbon);color:var(--chalk);font-family:var(--face);-webkit-font-smoothing:antialiased}
+body{
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse 68% 50% at 8% -4%, rgba(222,255,117,.08), transparent 60%),
+    radial-gradient(ellipse 56% 45% at 96% 104%, rgba(126,247,223,.07), transparent 58%),
+    var(--carbon);
+}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;color:inherit}
+
+/* 3-row full-viewport playroom shell */
+.shell{
+  height:100dvh;
+  max-height:100dvh;
+  padding:16px 32px 18px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  overflow:hidden;
+}
+
+/* Header */
+.masthead{
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:10px;
+  border-bottom:1px solid var(--stroke);
+}
+.brand-group{display:flex;align-items:center;gap:18px;min-width:0}
+.logo{
+  font-family:var(--display);
+  font-weight:800;
+  font-size:34px;
+  line-height:1;
+  letter-spacing:-.04em;
+  text-transform:uppercase;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+}
+.logo-mark{
+  display:inline-grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  border-radius:9px;
+  background:var(--acid);
+  color:var(--ink);
+  font-size:18px;
+  font-weight:800;
+  letter-spacing:-.05em;
+  box-shadow:0 2px 12px rgba(222,255,117,.22);
+  transform:rotate(-4deg);
+}
+.logo-sub{
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+  color:var(--secondary);
+  padding:5px 9px;
+  border-radius:999px;
+  border:1px solid var(--stroke);
+  background:rgba(255,255,255,.03);
+  white-space:nowrap;
+}
+.hero-copy{
+  display:flex;
+  align-items:baseline;
+  gap:14px;
+  min-width:0;
+  padding-left:18px;
+  border-left:1px solid var(--stroke);
+}
+.hero-copy h1{
+  margin:0;
+  font-family:var(--display);
+  font-weight:800;
+  font-size:clamp(24px,2.2vw,34px);
+  line-height:1;
+  letter-spacing:-.015em;
+  white-space:nowrap;
+}
+.hero-copy h1 em{font-style:normal;color:var(--acid)}
+.hero-copy p{
+  margin:0;
+  font-size:13px;
+  color:var(--secondary);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.head-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.quick-cta{
+  min-height:42px;
+  padding:0 18px;
+  border-radius:12px;
+  background:var(--acid);
+  color:var(--ink);
+  font-size:13px;
+  font-weight:700;
+  letter-spacing:.02em;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+  transition:transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.quick-cta:hover{transform:translateY(-1px);background:#eaff9c;box-shadow:0 6px 20px rgba(222,255,117,.2)}
+.quick-cta span{font-size:15px;line-height:1}
+
+/* Deck wrapper */
+.deck{
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+/* Row 1: Category tabs + controls */
+.deck-toolbar{
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+}
+.cat-tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cat-tabs button{
+  min-height:46px;
+  padding:0 20px;
+  border-radius:14px;
+  border:1.5px solid var(--stroke);
+  background:var(--card);
+  color:var(--chalk);
+  font-size:14px;
+  font-weight:700;
+  letter-spacing:.01em;
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  cursor:pointer;
+  transition:border-color 140ms ease, background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.cat-tabs button:hover{border-color:var(--acid);transform:translateY(-1px)}
+.cat-tabs button[aria-pressed='true']{
+  background:var(--acid);
+  color:var(--ink);
+  border-color:var(--acid);
+}
+.cat-tabs button small{
+  font-size:12px;
+  font-weight:700;
+  padding:3px 8px;
+  border-radius:999px;
+  background:rgba(255,255,255,.1);
+  font-variant-numeric:tabular-nums;
+}
+.cat-tabs button[aria-pressed='true'] small{background:rgba(16,18,17,.16);color:var(--ink)}
+
+.toolbar-right{display:flex;align-items:center;gap:12px}
+.tips-btn{
+  min-height:46px;
+  padding:0 16px;
+  border-radius:14px;
+  border:1.5px solid var(--stroke);
+  background:var(--card);
+  color:var(--secondary);
+  font-size:13px;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  cursor:pointer;
+  transition:border-color 140ms ease, color 140ms ease;
+}
+.tips-btn:hover,.tips-btn[aria-expanded='true']{border-color:var(--acid);color:var(--chalk)}
+.tips-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+
+.step-group{display:flex;align-items:center;gap:8px}
+.step-btn{
+  width:54px;
+  height:46px;
+  padding:0;
+  border-radius:14px;
+  border:1.5px solid var(--stroke);
+  background:var(--card);
+  color:var(--chalk);
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+  transition:background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease, opacity 140ms ease;
+}
+.step-btn svg{
+  width:21px;
+  height:21px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2.6;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.step-btn:hover:not(:disabled){
+  background:var(--acid);
+  border-color:var(--acid);
+  color:var(--ink);
+  transform:translateY(-1px);
+}
+.step-btn:disabled{opacity:.28;cursor:not-allowed}
+
+/* Row 2: Wide horizontal scrolling poster cards */
+.deck-track{
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  align-items:stretch;
+  gap:22px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scroll-snap-type:x mandatory;
+  scroll-behavior:smooth;
+  scrollbar-width:none;
+  padding:2px 0;
+  cursor:grab;
+}
+.deck-track::-webkit-scrollbar{display:none}
+.deck-track.dragging,.deck-track.scrubbing{
+  cursor:grabbing;
+  scroll-behavior:auto;
+  scroll-snap-type:none;
+}
+
+.game{
+  position:relative;
+  flex:0 0 calc((100% - 28px) / 2.22);
+  min-width:340px;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  background:var(--card);
+  border:1.5px solid var(--stroke);
+  border-radius:20px;
+  overflow:hidden;
+  scroll-snap-align:start;
+  user-select:none;
+  transition:border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.deck-track[data-visible='2'] .game{
+  flex:1 1 calc(50% - 11px);
+}
+.game[hidden]{display:none}
+.game.live{cursor:pointer}
+.game.live:hover,
+.game.live:focus-visible{
+  border-color:var(--world,var(--acid));
+  box-shadow:0 0 0 1px var(--world,var(--acid)) inset, 0 16px 38px rgba(0,0,0,.42);
+}
+.game.soon:hover{
+  border-color:color-mix(in srgb, var(--world) 55%, var(--stroke));
+}
+.game.live:active{transform:scale(.992)}
+
+.poster-art{
+  position:relative;
+  flex:1;
+  min-height:0;
+  width:100%;
+  overflow:hidden;
+  background:#141816;
+}
+.poster-art img,
+.poster-art svg{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  pointer-events:none;
+  transition:transform 420ms cubic-bezier(.2,.8,.2,1);
+}
+.game[data-game='tabletennis'] .poster-art img{object-position:62% 26%}
+.game[data-game='lawntennis'] .poster-art img{object-position:55% 42%}
+.game:hover .poster-art img,
+.game:hover .poster-art svg{transform:scale(1.035)}
+
+.poster-art::after{
+  content:'';
+  position:absolute;
+  inset:0;
+  background:linear-gradient(0deg, rgba(12,14,13,.88) 0%, rgba(12,14,13,.22) 44%, transparent 76%);
+  pointer-events:none;
+}
+.game.soon .poster-art::after{
+  background:linear-gradient(0deg, rgba(12,14,13,.9) 0%, rgba(12,14,13,.16) 45%, rgba(12,14,13,.12) 100%);
+}
+
+.poster-top{
+  position:absolute;
+  top:16px;
+  left:18px;
+  right:18px;
+  z-index:2;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  pointer-events:none;
+}
+.poster-index{
+  font-size:13px;
+  font-weight:700;
+  letter-spacing:.06em;
+  padding:5px 11px;
+  border-radius:999px;
+  background:rgba(16,18,17,.74);
+  border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(8px);
+  font-variant-numeric:tabular-nums;
+}
+.poster-badge{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  padding:5px 11px;
+  border-radius:999px;
+  background:rgba(16,18,17,.78);
+  border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(8px);
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.game.live .poster-badge{color:var(--world);border-color:color-mix(in srgb, var(--world) 50%, transparent)}
+.game.live .poster-badge::before{
+  content:'';
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--world);
+  box-shadow:0 0 8px var(--world);
+}
+.game.soon .poster-badge{color:#d5dbd4}
+
+.poster-world{
+  position:absolute;
+  left:22px;
+  bottom:16px;
+  z-index:2;
+  font-family:var(--display);
+  font-weight:800;
+  font-size:clamp(30px,3vw,48px);
+  line-height:.92;
+  letter-spacing:.01em;
+  text-transform:uppercase;
+  color:var(--world,var(--acid));
+  text-shadow:0 4px 20px rgba(0,0,0,.55);
+  pointer-events:none;
+}
+
+.poster-copy{
+  flex-shrink:0;
+  padding:16px 22px 18px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  background:var(--card);
+}
+.poster-copy-main{min-width:0}
+.poster-copy-main h2{
+  margin:0;
+  font-family:var(--display);
+  font-weight:800;
+  font-size:clamp(28px,2.4vw,40px);
+  line-height:.98;
+  letter-spacing:.005em;
+  text-transform:uppercase;
+}
+.poster-copy-main p{
+  margin:6px 0 0;
+  font-size:13px;
+  line-height:1.4;
+  color:var(--secondary);
+}
+.poster-cta{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  flex-shrink:0;
+}
+.poster-meta{
+  font-size:12px;
+  font-weight:700;
+  text-align:right;
+  line-height:1.25;
+  white-space:nowrap;
+}
+.poster-meta small{
+  display:block;
+  font-size:11px;
+  font-weight:400;
+  color:var(--secondary);
+  margin-top:3px;
+}
+.play-chip{
+  padding:11px 18px;
+  border-radius:12px;
+  background:var(--world,var(--acid));
+  color:var(--ink);
+  font-family:var(--display);
+  font-weight:800;
+  font-size:16px;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  transition:transform 160ms ease;
+}
+.game.live:hover .play-chip{transform:translateX(3px)}
+.play-chip.soon-chip{
+  background:rgba(255,255,255,.07);
+  color:var(--world);
+  border:1px solid color-mix(in srgb, var(--world) 38%, transparent);
+}
+
+/* Row 3: Thick tactile grab-and-drag scroller rail */
+.rail-wrap{
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  min-height:48px;
+  padding-top:2px;
+}
+.rail-wrap.summary-only{
+  justify-content:space-between;
+  border-top:1px solid var(--stroke);
+  padding-top:10px;
+}
+.deck-count{
+  font-size:13px;
+  font-weight:700;
+  color:var(--chalk);
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  min-width:72px;
+}
+.grab-rail{
+  position:relative;
+  flex:1;
+  height:48px;
+  border-radius:14px;
+  background:var(--card);
+  border:1.5px solid var(--stroke);
+  overflow:hidden;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  transition:border-color 140ms ease, box-shadow 140ms ease;
+}
+.grab-rail:hover,.grab-rail.active{
+  border-color:var(--acid);
+  box-shadow:0 0 0 2px rgba(222,255,117,.22);
+}
+.grab-rail.active{cursor:grabbing}
+.grab-thumb{
+  position:absolute;
+  top:4px;
+  bottom:4px;
+  border-radius:10px;
+  background:var(--acid);
+  border:1px solid rgba(0,0,0,.2);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  box-shadow:0 2px 10px rgba(222,255,117,.22);
+  transition:left 80ms linear;
+}
+.grab-rail.active .grab-thumb{transition:none;background:#eeff99}
+.grab-thumb i{
+  width:3px;
+  height:16px;
+  border-radius:99px;
+  background:rgba(16,18,17,.45);
+  display:block;
+}
+.rail-tip{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  color:var(--secondary);
+  white-space:nowrap;
+}
+
+/* Camera tips drawer */
+.tips-drawer{
+  position:fixed;
+  right:32px;
+  top:126px;
+  z-index:30;
+  width:min(420px,calc(100vw - 32px));
+  padding:20px 22px;
+  border-radius:18px;
+  background:var(--card-elev);
+  border:1.5px solid var(--acid);
+  box-shadow:0 22px 56px rgba(0,0,0,.62);
+}
+.tips-drawer[hidden]{display:none}
+.tips-drawer-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.tips-drawer h3{margin:0;font-family:var(--display);font-size:24px;text-transform:uppercase;letter-spacing:.01em;color:var(--acid)}
+.tips-close{
+  width:36px;height:36px;border-radius:10px;border:1px solid var(--stroke);
+  background:rgba(255,255,255,.04);color:var(--chalk);font-size:18px;cursor:pointer;
+}
+.tips-close:hover{border-color:var(--acid)}
+.tips-drawer p{margin:0 0 10px;font-size:13px;line-height:1.55;color:#d6ddd6}
+.tips-drawer p:last-child{margin:0;color:var(--secondary);font-size:12px}
+
+/* Focus states */
+a:focus-visible,button:focus-visible,.grab-rail:focus-visible{
+  outline:3px solid var(--acid);
+  outline-offset:3px;
+}
+
+/* Responsive */
+@media(max-width:1180px){
+  .hero-copy p,.logo-sub{display:none}
+  .poster-meta{display:none}
+  .game{flex:0 0 calc((100% - 22px) / 1.55);min-width:300px}
+}
+@media(max-width:860px){
+  .shell{padding:14px 20px 16px}
+  .hero-copy{display:none}
+  .mobile-hero{display:block}
+}
+@media(min-width:861px){
+  .mobile-hero{display:none}
+}
+@media(max-width:767px){
+  body{overflow-y:auto;overflow-x:hidden}
+  .shell{height:auto;min-height:100dvh;max-height:none;overflow:visible;padding:14px 16px 24px;gap:14px}
+  .masthead{padding-bottom:10px}
+  .logo{font-size:28px}
+  .logo-mark{width:28px;height:28px;font-size:16px}
+  .quick-cta{min-height:38px;padding:0 13px;font-size:12px}
+  .mobile-hero{margin:0}
+  .mobile-hero h1{margin:0;font-family:var(--display);font-size:32px;line-height:.98;font-weight:800}
+  .mobile-hero h1 em{font-style:normal;color:var(--acid)}
+  .mobile-hero p{margin:4px 0 0;font-size:13px;color:var(--secondary)}
+  .cat-tabs{gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+  .cat-tabs::-webkit-scrollbar{display:none}
+  .cat-tabs button{min-height:38px;padding:0 11px;font-size:12px;gap:6px;white-space:nowrap;border-radius:11px}
+  .cat-tabs button small{padding:2px 6px;font-size:11px}
+  .deck-toolbar{flex-wrap:nowrap;gap:8px;align-items:center}
+  .toolbar-right{gap:6px;flex-shrink:0}
+  .tips-btn{display:none}
+  .step-btn{width:38px;height:38px;border-radius:11px}
+  .step-btn svg{width:18px;height:18px}
+  .step-group{gap:5px}
+  .deck-track{min-height:390px;gap:14px;padding:2px 0 4px}
+  .game,.deck-track[data-visible='2'] .game{flex:0 0 86vw;min-width:260px;height:390px}
+  .poster-top{top:12px;left:12px;right:12px}
+  .poster-world{left:16px;bottom:12px;font-size:30px}
+  .poster-copy{padding:14px 16px 16px;gap:10px}
+  .poster-copy-main h2{font-size:28px}
+  .poster-copy-main p{font-size:12px}
+  .play-chip{padding:9px 14px;font-size:14px}
+  .grab-rail{height:38px}
+  .rail-tip{display:none}
+  .tips-drawer{right:16px;top:auto;bottom:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .deck-track{scroll-behavior:auto}
+  .poster-art img,.poster-art svg,.play-chip,.cat-tabs button,.step-btn,.game,.grab-thumb{transition:none}
+}
 </style>
 </head>
 <body>
-<header><a class="brand" href="/">AIR <span>GAMES</span></a><span class="edition">The Racket Club · Vol. 01</span></header>
-<main>
-<section class="hero"><div><p class="eyebrow">A little movement. A lot of play.</p><h1>Your room.<br>Your <em>court.</em></h1><p class="intro">Four sports. One place to play. Step into the camera, choose your hand, and find your next great rally.</p><a class="cta" href="/racket-games/table-tennis.html">Play table tennis <span>↗</span></a></div>
-<svg class="court" viewBox="0 0 500 450" role="img" aria-label="Illustrated green table-tennis court with a paddle and ball"><ellipse cx="254" cy="362" rx="190" ry="35" fill="#c5ceb8"/><path d="M105 263v94m290-94v94M149 170v124m204-124v124" stroke="#36584a" stroke-width="12"/><path d="M151 133h202l86 166H65z" fill="#47785f" stroke="#f6f3dc" stroke-width="5"/><path d="M251 134v164M111 215h282" stroke="#f6f3dc" stroke-width="3"/><path d="M105 213v-40h294v40" fill="#c1ceb0" fill-opacity=".7" stroke="#f6f3dc" stroke-width="4"/><path d="M105 186h294m-294 14h294" stroke="#f6f3dc" stroke-width="1"/><path d="M321 298l32 53" stroke="#bd8d60" stroke-width="17" stroke-linecap="round"/><ellipse cx="307" cy="273" rx="38" ry="49" fill="#d5774c" transform="rotate(-30 307 273)" stroke="#f3dfb3" stroke-width="5"/><circle cx="193" cy="111" r="12" fill="#fff9e7"/><path d="M172 91q-33-24-28-56" fill="none" stroke="#8b9e7c" stroke-width="2" stroke-dasharray="5 6"/></svg>
-</section>
-<div class="section-title"><h2>Choose your court</h2><span>Two playable prototypes · two on the drawing board</span></div>
-<section class="games" aria-label="Game catalog">
-<article class="game live"><span class="num">01 / FIRST ON COURT</span><div class="symbol" aria-hidden="true">🏓</div><span class="status"><b>● Playable prototype</b></span><h3>Table tennis</h3><p>Find your rhythm. Serve, spin, and rally through five rivals using your hand or an experimental physical-racket tracker.</p><a href="/racket-games/table-tennis.html">Enter the club ↗</a></article>
-<article class="game live"><span class="num">02 / CENTRE COURT</span><div class="symbol" aria-hidden="true">🎾</div><span class="status"><b>● Playable prototype</b></span><h3>Lawn tennis</h3><p>Full-body arcade tennis with 4 courts, 4 athletes, singles &amp; doubles, 3/5-set scoring, and Pro mode.</p><a href="/racket-games/tennis.html">Step on court ↗</a></article>
-<article class="game"><span class="num">03 / ON THE WALL</span><div class="symbol" aria-hidden="true">◈</div><span class="status">Planned</span><h3>Squash</h3><p>Quick reactions, satisfying rebounds. Keep the rally alive against the front wall.</p><span class="soon">Court in planning</span></article>
-<article class="game"><span class="num">04 / ON THE GREEN</span><div class="symbol" aria-hidden="true">⛳</div><span class="status">Planned</span><h3>Golf</h3><p>Start with the short game. Find your touch in a putting and chipping challenge.</p><span class="soon">Green in planning</span></article>
-</section>
-<section class="note"><h3>The camera is your controller.</h3><p>Table tennis offers hand controls and experimental colored-face racket tracking. For racket mode, calibrate a bright racket face in camera setup and keep it visible. Play in a clear space, with room for a comfortable swing. Camera permission is requested only when you open a game’s camera setup.</p></section>
-</main>
-<footer><span>AIR GAMES / RACKET CLUB</span><span>Made for the joy of movement.</span></footer>
-</body></html>
+<div class="shell">
+  <header class="masthead">
+    <div class="brand-group">
+      <a class="logo" href="/">
+        <span class="logo-mark" aria-hidden="true">A</span>
+        <span>AIR GAMES</span>
+      </a>
+      <span class="logo-sub">Racket Club · Vol. 01</span>
+      <div class="hero-copy">
+        <h1>Your room. Your <em>court.</em></h1>
+        <p>Step in front of your camera · pick a sport · rally.</p>
+      </div>
+    </div>
+    <div class="head-actions">
+      <a class="quick-cta" href="/racket-games/table-tennis.html">Play table tennis <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <div class="mobile-hero">
+    <h1>Your room. Your <em>court.</em></h1>
+    <p>Four sports, one camera. Swipe to pick your court.</p>
+  </div>
+
+  <main class="deck" aria-label="Racket Club game library">
+    <!-- Row 1: Category filter pills + controls -->
+    <div class="deck-toolbar">
+      <div class="cat-tabs" role="tablist" aria-label="Filter games by status">
+        <button type="button" role="tab" data-filter="all" aria-selected="true" aria-pressed="true">
+          <span>All</span><small data-count-for="all">4</small>
+        </button>
+        <button type="button" role="tab" data-filter="playable" aria-selected="false" aria-pressed="false">
+          <span>Playable</span><small data-count-for="playable">2</small>
+        </button>
+        <button type="button" role="tab" data-filter="soon" aria-selected="false" aria-pressed="false">
+          <span>Soon</span><small data-count-for="soon">2</small>
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <button type="button" class="tips-btn" id="tipsBtn" aria-expanded="false" aria-controls="tipsDrawer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+          <span>Camera tips</span>
+        </button>
+        <div class="step-group" role="group" aria-label="Scroll games">
+          <button type="button" class="step-btn" id="prevBtn" aria-label="Previous games" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <button type="button" class="step-btn" id="nextBtn" aria-label="Next games">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: Big bold horizontal scrolling showcase cards -->
+    <section class="deck-track" id="deckTrack" data-visible="4" aria-label="Game catalog">
+      <!-- 01 Table Tennis -->
+      <a class="game live" data-game="tabletennis" data-status="playable" href="/racket-games/table-tennis.html" draggable="false" style="--world:var(--mint)">
+        <div class="poster-art">
+          <img src="/assets/moon/cards/tabletennis-v1.webp" alt="" loading="eager" draggable="false">
+          <div class="poster-top">
+            <span class="poster-index">01</span>
+            <span class="poster-badge">Live</span>
+          </div>
+          <span class="poster-world">Club Room</span>
+        </div>
+        <div class="poster-copy">
+          <div class="poster-copy-main">
+            <h2>Table Tennis</h2>
+            <p>Serve, spin &amp; rally through five rivals with your hand or real racket.</p>
+          </div>
+          <div class="poster-cta">
+            <span class="poster-meta">Hand + Racket<small>5 stages · Set to 5</small></span>
+            <span class="play-chip" aria-hidden="true">PLAY ↗</span>
+          </div>
+        </div>
+      </a>
+
+      <!-- 02 Lawn Tennis -->
+      <a class="game live" data-game="lawntennis" data-status="playable" href="/racket-games/tennis.html" draggable="false" style="--world:var(--acid)">
+        <div class="poster-art">
+          <img src="/assets/racket-games/tennis/card-grass.jpg" alt="" loading="eager" draggable="false">
+          <div class="poster-top">
+            <span class="poster-index">02</span>
+            <span class="poster-badge">Live</span>
+          </div>
+          <span class="poster-world">Centre Court</span>
+        </div>
+        <div class="poster-copy">
+          <div class="poster-copy-main">
+            <h2>Lawn Tennis</h2>
+            <p>4 stadiums, singles &amp; doubles, 3/5 sets &amp; Pro mode.</p>
+          </div>
+          <div class="poster-cta">
+            <span class="poster-meta">Full body<small>1–2 players · Pro</small></span>
+            <span class="play-chip">Step on court <span aria-hidden="true">↗</span></span>
+          </div>
+        </div>
+      </a>
+
+      <!-- 03 Squash -->
+      <article class="game soon" data-game="squash" data-status="soon" style="--world:var(--orange)">
+        <div class="poster-art">
+          <svg viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrated glass-walled squash court with rebounding orange ball">
+            <defs>
+              <linearGradient id="sqBg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#1a2430"/>
+                <stop offset="55%" stop-color="#261d2b"/>
+                <stop offset="100%" stop-color="#3c1e16"/>
+              </linearGradient>
+              <linearGradient id="sqFront" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f7efe4"/>
+                <stop offset="100%" stop-color="#dfd3c4"/>
+              </linearGradient>
+              <linearGradient id="sqFloor" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d79658"/>
+                <stop offset="100%" stop-color="#8b4d22"/>
+              </linearGradient>
+              <linearGradient id="sqGlow" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ff934a" stop-opacity=".95"/>
+                <stop offset="100%" stop-color="#ffcf54" stop-opacity="0"/>
+              </linearGradient>
+              <radialGradient id="sqSpot" cx="50%" cy="22%" r="60%">
+                <stop offset="0%" stop-color="#fff4d6" stop-opacity=".42"/>
+                <stop offset="100%" stop-color="#fff4d6" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="800" height="560" fill="url(#sqBg)"/>
+            <!-- Side walls -->
+            <polygon points="0,0 190,62 190,342 0,480" fill="#2c3e50" opacity=".88"/>
+            <polygon points="800,0 610,62 610,342 800,480" fill="#22303f" opacity=".92"/>
+            <!-- Glass reflections -->
+            <polygon points="28,45 88,64 42,418 0,442" fill="#9be4ff" opacity=".08"/>
+            <polygon points="738,32 778,20 792,438 746,406" fill="#9be4ff" opacity=".07"/>
+            <!-- Front wall -->
+            <rect x="190" y="62" width="420" height="280" fill="url(#sqFront)"/>
+            <!-- Warm court spotlight -->
+            <ellipse cx="400" cy="140" rx="230" ry="130" fill="url(#sqSpot)"/>
+            <!-- Front wall out line, service line, red tin -->
+            <line x1="190" y1="74" x2="610" y2="74" stroke="#d8402e" stroke-width="6"/>
+            <line x1="190" y1="192" x2="610" y2="192" stroke="#d8402e" stroke-width="5"/>
+            <rect x="190" y="302" width="420" height="40" fill="#d8402e"/>
+            <line x1="190" y1="302" x2="610" y2="302" stroke="#f7f2e8" stroke-width="3"/>
+            <!-- Slanted side red lines -->
+            <line x1="0" y1="0" x2="190" y2="74" stroke="#d8402e" stroke-width="5"/>
+            <line x1="800" y1="0" x2="610" y2="74" stroke="#d8402e" stroke-width="5"/>
+            <!-- Floor -->
+            <polygon points="0,480 190,342 610,342 800,480 800,560 0,560" fill="url(#sqFloor)"/>
+            <!-- Floor wood plank lines -->
+            <g stroke="#5e2e10" stroke-width="1.5" opacity=".28">
+              <line x1="250" y1="342" x2="120" y2="560"/>
+              <line x1="315" y1="342" x2="255" y2="560"/>
+              <line x1="380" y1="342" x2="365" y2="560"/>
+              <line x1="445" y1="342" x2="480" y2="560"/>
+              <line x1="510" y1="342" x2="600" y2="560"/>
+              <line x1="560" y1="342" x2="725" y2="560"/>
+            </g>
+            <!-- Red court floor markings (short line, half-court, service boxes) -->
+            <line x1="100" y1="408" x2="700" y2="408" stroke="#d8402e" stroke-width="6"/>
+            <line x1="400" y1="408" x2="400" y2="560" stroke="#d8402e" stroke-width="6"/>
+            <polygon points="168,408 262,408 214,478 92,478" fill="none" stroke="#d8402e" stroke-width="5"/>
+            <polygon points="632,408 538,408 586,478 708,478" fill="none" stroke="#d8402e" stroke-width="5"/>
+            <!-- Impact starburst on front wall -->
+            <g transform="translate(468 150)">
+              <circle r="34" fill="#ff934a" opacity=".22"/>
+              <circle r="18" fill="#ffcf54" opacity=".45"/>
+              <path d="M-28,0 L28,0 M0,-28 L0,28 M-20,-20 L20,20 M-20,20 L20,-20" stroke="#ff934a" stroke-width="4" stroke-linecap="round"/>
+            </g>
+            <!-- Dynamic rebound trail -->
+            <path d="M238,370 Q340,220 468,150" fill="none" stroke="#ff934a" stroke-width="11" stroke-linecap="round" opacity=".28"/>
+            <path d="M468,150 Q555,212 608,358" fill="none" stroke="url(#sqGlow)" stroke-width="16" stroke-linecap="round"/>
+            <path d="M468,150 Q555,212 608,358" fill="none" stroke="#ffdf7a" stroke-width="5" stroke-linecap="round" stroke-dasharray="14 14"/>
+            <!-- Squash ball -->
+            <circle cx="598" cy="312" r="22" fill="#1b1f22" stroke="#ff934a" stroke-width="3"/>
+            <circle cx="592" cy="306" r="5" fill="#ffd644"/>
+            <circle cx="604" cy="310" r="3.5" fill="#ffd644"/>
+            <!-- Stylized squash racket silhouette -->
+            <g transform="translate(525 368) rotate(-28)">
+              <rect x="-8" y="64" width="16" height="92" rx="7" fill="#101211" stroke="#ff934a" stroke-width="3"/>
+              <path d="M-10,64 L-26,0 L26,0 L10,64 Z" fill="none" stroke="#f3f1e8" stroke-width="7"/>
+              <ellipse cx="0" cy="-42" rx="46" ry="62" fill="rgba(255,147,74,.14)" stroke="#f3f1e8" stroke-width="11"/>
+              <g stroke="rgba(255,255,255,.55)" stroke-width="1.8">
+                <line x1="-26" y1="-88" x2="-26" y2="4"/>
+                <line x1="-13" y1="-100" x2="-13" y2="16"/>
+                <line x1="0" y1="-103" x2="0" y2="19"/>
+                <line x1="13" y1="-100" x2="13" y2="16"/>
+                <line x1="26" y1="-88" x2="26" y2="4"/>
+                <line x1="-42" y1="-64" x2="42" y2="-64"/>
+                <line x1="-45" y1="-42" x2="45" y2="-42"/>
+                <line x1="-42" y1="-20" x2="42" y2="-20"/>
+              </g>
+            </g>
+          </svg>
+          <div class="poster-top">
+            <span class="poster-index">03</span>
+            <span class="poster-badge">In planning</span>
+          </div>
+          <span class="poster-world">Glass Wall</span>
+        </div>
+        <div class="poster-copy">
+          <div class="poster-copy-main">
+            <h2>Squash</h2>
+            <p>Fast wall rebounds &amp; tight angles. Keep the rally alive.</p>
+          </div>
+          <div class="poster-cta">
+            <span class="poster-meta">Next up<small>3-wall arena</small></span>
+            <span class="play-chip soon-chip">Soon</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 04 Golf -->
+      <article class="game soon" data-game="golf" data-status="soon" style="--world:var(--gold)">
+        <div class="poster-art">
+          <svg viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrated sunlit putting green with rolling hills, sand bunker, waving red flag, and curving shot trail">
+            <defs>
+              <linearGradient id="gfSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#194f56"/>
+                <stop offset="52%" stop-color="#48a89a"/>
+                <stop offset="100%" stop-color="#e5f2c4"/>
+              </linearGradient>
+              <linearGradient id="gfHill1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#308e5a"/>
+                <stop offset="100%" stop-color="#1b593c"/>
+              </linearGradient>
+              <linearGradient id="gfGreen" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#87dc56"/>
+                <stop offset="58%" stop-color="#4eb848"/>
+                <stop offset="100%" stop-color="#2a8641"/>
+              </linearGradient>
+              <linearGradient id="gfSand" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f8e8b0"/>
+                <stop offset="100%" stop-color="#d2b166"/>
+              </linearGradient>
+              <radialGradient id="gfSun" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fff4b0" stop-opacity=".95"/>
+                <stop offset="45%" stop-color="#ffd644" stop-opacity=".35"/>
+                <stop offset="100%" stop-color="#ffd644" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="800" height="560" fill="url(#gfSky)"/>
+            <!-- Glowing golden sun -->
+            <circle cx="600" cy="112" r="140" fill="url(#gfSun)"/>
+            <circle cx="600" cy="112" r="46" fill="#fff5bf"/>
+            <!-- Soft clouds -->
+            <g fill="#f6fbe8" opacity=".42">
+              <ellipse cx="180" cy="108" rx="92" ry="24"/>
+              <ellipse cx="220" cy="94" rx="54" ry="22"/>
+              <ellipse cx="420" cy="146" rx="70" ry="18"/>
+            </g>
+            <!-- Distant pine silhouettes -->
+            <g fill="#195948" opacity=".7">
+              <path d="M58,286 L88,196 L118,286 Z"/>
+              <path d="M98,292 L134,174 L170,292 Z"/>
+              <path d="M680,276 L712,188 L744,276 Z"/>
+              <path d="M718,282 L754,168 L790,282 Z"/>
+            </g>
+            <!-- Rolling background hills -->
+            <path d="M0,295 Q190,210 390,272 T800,248 L800,560 L0,560 Z" fill="url(#gfHill1)"/>
+            <path d="M0,348 Q260,268 510,336 T800,308 L800,560 L0,560 Z" fill="#236b3e"/>
+            <!-- Main mowed putting green -->
+            <ellipse cx="420" cy="432" rx="430" ry="175" fill="url(#gfGreen)"/>
+            <!-- Subtle alternating mowing stripes -->
+            <g opacity=".12" fill="#e9ff8a">
+              <polygon points="100,290 190,290 120,560 10,560"/>
+              <polygon points="280,260 370,260 330,560 220,560"/>
+              <polygon points="460,260 550,260 540,560 430,560"/>
+              <polygon points="640,280 730,280 760,560 645,560"/>
+            </g>
+            <!-- Sculpted sand bunker -->
+            <ellipse cx="182" cy="422" rx="112" ry="44" fill="#9a7d3e" transform="rotate(-12 182 422)"/>
+            <ellipse cx="186" cy="426" rx="104" ry="38" fill="url(#gfSand)" transform="rotate(-12 186 426)"/>
+            <!-- Cup & glowing target ring -->
+            <ellipse cx="520" cy="378" rx="46" ry="16" fill="none" stroke="#ffd644" stroke-width="4" opacity=".68"/>
+            <ellipse cx="520" cy="378" rx="22" ry="8" fill="#101812"/>
+            <!-- Flagpole & waving coral-red pennant -->
+            <line x1="520" y1="378" x2="520" y2="152" stroke="#f5f3ea" stroke-width="7" stroke-linecap="round"/>
+            <path d="M523,156 Q584,142 642,172 Q584,198 523,218 Z" fill="#ff5a45"/>
+            <circle cx="520" cy="149" r="7" fill="#ffd644"/>
+            <!-- Golden parabolic chip/putt shot arc -->
+            <path d="M278,392 Q390,170 510,356" fill="none" stroke="#ffd644" stroke-width="14" stroke-linecap="round" opacity=".24"/>
+            <path d="M278,392 Q390,170 510,356" fill="none" stroke="#ffe46b" stroke-width="5" stroke-linecap="round" stroke-dasharray="14 13"/>
+            <!-- Golf ball with shadow -->
+            <ellipse cx="278" cy="412" rx="22" ry="7" fill="#102516" opacity=".42"/>
+            <circle cx="278" cy="392" r="21" fill="#ffffff"/>
+            <g fill="#c9d3cb">
+              <circle cx="271" cy="386" r="2.6"/>
+              <circle cx="282" cy="384" r="2.4"/>
+              <circle cx="289" cy="392" r="2.2"/>
+              <circle cx="274" cy="396" r="2.4"/>
+              <circle cx="284" cy="398" r="2"/>
+            </g>
+            <!-- Soft rim light -->
+            <circle cx="270" cy="383" r="6" fill="#fff" opacity=".65"/>
+          </svg>
+          <div class="poster-top">
+            <span class="poster-index">04</span>
+            <span class="poster-badge">In planning</span>
+          </div>
+          <span class="poster-world">The Green</span>
+        </div>
+        <div class="poster-copy">
+          <div class="poster-copy-main">
+            <h2>Golf</h2>
+            <p>Find your touch in a putting and chipping short-game challenge.</p>
+          </div>
+          <div class="poster-cta">
+            <span class="poster-meta">Short game<small>Calm swing</small></span>
+            <span class="play-chip soon-chip">Soon</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Row 3: Chunky tactile grab-and-drag scroller rail -->
+    <div class="rail-wrap" id="railWrap">
+      <span class="deck-count" id="rangeLabel">1–2 of 4</span>
+      <div
+        class="grab-rail"
+        id="grabRail"
+        role="slider"
+        tabindex="0"
+        aria-label="Grab and drag to scroll games"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <div class="grab-thumb" id="grabThumb" style="width:45%;left:0%">
+          <i aria-hidden="true"></i>
+          <i aria-hidden="true"></i>
+          <i aria-hidden="true"></i>
+        </div>
+      </div>
+      <span class="rail-tip" id="railTip" aria-hidden="true">Drag to browse</span>
+    </div>
+  </main>
+</div>
+
+<aside class="tips-drawer" id="tipsDrawer" role="dialog" aria-labelledby="tipsTitle" hidden>
+  <div class="tips-drawer-head">
+    <h3 id="tipsTitle">The camera is your controller</h3>
+    <button type="button" class="tips-close" id="tipsClose" aria-label="Close camera tips">×</button>
+  </div>
+  <p>Table tennis offers hand controls and experimental dual-face physical racket tracking. Lawn tennis maps your whole body—from kids to adults—for singles or doubles rallies.</p>
+  <p>Play in a bright, clear space with room to swing. Camera access is requested only after you enter a game’s setup screen.</p>
+</aside>
+
+<script>
+(() => {
+  const track = document.getElementById('deckTrack');
+  const cards = [...track.querySelectorAll('.game')];
+  const tabs = [...document.querySelectorAll('.cat-tabs button')];
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const railWrap = document.getElementById('railWrap');
+  const rail = document.getElementById('grabRail');
+  const thumb = document.getElementById('grabThumb');
+  const rangeLabel = document.getElementById('rangeLabel');
+  const railTip = document.getElementById('railTip');
+  const tipsBtn = document.getElementById('tipsBtn');
+  const tipsDrawer = document.getElementById('tipsDrawer');
+  const tipsClose = document.getElementById('tipsClose');
+
+  let filter = 'all';
+  let thumbPct = 45;
+  const drag = { down: false, startX: 0, startLeft: 0, moved: false };
+  const scrub = { down: false };
+
+  const visibleCards = () => cards.filter((c) => !c.hidden);
+
+  function getStep() {
+    const first = visibleCards()[0];
+    if (!first) return 520;
+    const gap = parseFloat(getComputedStyle(track).gap) || 22;
+    return first.offsetWidth + gap;
+  }
+
+  function syncControls() {
+    const vis = visibleCards();
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    const left = track.scrollLeft;
+    const pct = maxScroll > 0 ? Math.max(0, Math.min(1, left / maxScroll)) : 0;
+    thumbPct = track.scrollWidth > 0 ? Math.max(18, Math.min(100, (track.clientWidth / track.scrollWidth) * 100)) : 100;
+    const canPrev = left > 4;
+    const canNext = left < maxScroll - 4;
+    const overflows = maxScroll > 6;
+
+    prevBtn.disabled = !canPrev;
+    nextBtn.disabled = !canNext;
+
+    thumb.style.width = `${thumbPct}%`;
+    thumb.style.left = `${pct * (100 - thumbPct)}%`;
+    rail.setAttribute('aria-valuenow', String(Math.round(pct * 100)));
+
+    const step = getStep();
+    const perView = Math.max(1, Math.round(track.clientWidth / step));
+    const count = vis.length;
+    const first = count ? Math.min(Math.max(1, count - perView + 1), Math.round(left / step) + 1) : 0;
+    const last = Math.min(count, first + perView - 1);
+    rangeLabel.textContent = count <= perView ? `1–${count} of ${count}` : `${first}–${last} of ${count}`;
+
+    rail.hidden = !overflows;
+    railWrap.classList.toggle('summary-only', !overflows);
+    railTip.textContent = overflows ? 'Drag to browse' : 'All matching courts shown';
+  }
+
+  function applyFilter(next) {
+    filter = next;
+    let shown = 0;
+    for (const card of cards) {
+      const match = next === 'all' || card.dataset.status === next;
+      card.hidden = !match;
+      if (match) shown++;
+    }
+    track.dataset.visible = String(shown);
+    for (const tab of tabs) {
+      const active = tab.dataset.filter === next;
+      tab.setAttribute('aria-selected', String(active));
+      tab.setAttribute('aria-pressed', String(active));
+    }
+    track.scrollLeft = 0;
+    requestAnimationFrame(syncControls);
+  }
+
+  function scrollByStep(dir) {
+    track.scrollBy({ left: getStep() * dir, behavior: 'smooth' });
+    setTimeout(syncControls, 460);
+  }
+
+  tabs.forEach((tab) => tab.addEventListener('click', () => applyFilter(tab.dataset.filter)));
+  prevBtn.addEventListener('click', () => scrollByStep(-1));
+  nextBtn.addEventListener('click', () => scrollByStep(1));
+  track.addEventListener('scroll', syncControls, { passive: true });
+  track.addEventListener('scrollend', syncControls);
+  window.addEventListener('resize', syncControls);
+
+  // Convert vertical mouse wheel inside the deck into smooth horizontal browsing on desktop.
+  track.addEventListener('wheel', (e) => {
+    if (window.innerWidth <= 767) return;
+    const maxScroll = track.scrollWidth - track.clientWidth;
+    if (maxScroll <= 4) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      track.scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
+
+  // Prevent native browser link/image drag so grabbing anywhere on a card scrolls the deck.
+  track.addEventListener('dragstart', (e) => e.preventDefault());
+
+  // Direct grab-and-drag on the card track (mouse/pen; touch uses native momentum swipe).
+  track.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    drag.down = true;
+    drag.startX = e.clientX;
+    drag.startLeft = track.scrollLeft;
+    drag.moved = false;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag.down) return;
+    const dx = e.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true;
+      track.classList.add('dragging');
+    }
+    if (drag.moved) track.scrollLeft = drag.startLeft - dx;
+  });
+  function endDrag() {
+    if (!drag.down) return;
+    drag.down = false;
+    track.classList.remove('dragging');
+    setTimeout(() => { drag.moved = false; }, 0);
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  // Suppress link navigation when the user actually dragged the track.
+  track.addEventListener('click', (e) => {
+    if (drag.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  // Grab-and-drag chunky bottom scroller rail synced 1:1 with scrollLeft.
+  function applyRail(clientX) {
+    const rect = rail.getBoundingClientRect();
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    if (maxScroll <= 0) return;
+    const thumbPx = (thumbPct / 100) * rect.width;
+    const travel = Math.max(1, rect.width - thumbPx);
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - thumbPx / 2) / travel));
+    track.scrollLeft = ratio * maxScroll;
+    syncControls();
+  }
+  rail.addEventListener('pointerdown', (e) => {
+    if (rail.hidden) return;
+    scrub.down = true;
+    rail.classList.add('active');
+    track.classList.add('scrubbing');
+    rail.setPointerCapture(e.pointerId);
+    applyRail(e.clientX);
+  });
+  rail.addEventListener('pointermove', (e) => {
+    if (!scrub.down) return;
+    applyRail(e.clientX);
+  });
+  function endScrub() {
+    if (!scrub.down) return;
+    scrub.down = false;
+    rail.classList.remove('active');
+    track.classList.remove('scrubbing');
+    syncControls();
+  }
+  rail.addEventListener('pointerup', endScrub);
+  rail.addEventListener('pointercancel', endScrub);
+  rail.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); scrollByStep(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); scrollByStep(-1); }
+  });
+
+  // Camera tips drawer toggle.
+  function setTips(open) {
+    tipsDrawer.hidden = !open;
+    tipsBtn.setAttribute('aria-expanded', String(open));
+  }
+  tipsBtn.addEventListener('click', () => setTips(tipsDrawer.hidden));
+  tipsClose.addEventListener('click', () => setTips(false));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !tipsDrawer.hidden) setTips(false);
+  });
+
+  // Sync counts dynamically & initialize layout after fonts settle.
+  document.querySelector('[data-count-for="all"]').textContent = String(cards.length);
+  document.querySelector('[data-count-for="playable"]').textContent = String(cards.filter((c) => c.dataset.status === 'playable').length);
+  document.querySelector('[data-count-for="soon"]').textContent = String(cards.filter((c) => c.dataset.status === 'soon').length);
+  applyFilter('all');
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncControls);
+})();
+</script>
+</body>
+</html>
