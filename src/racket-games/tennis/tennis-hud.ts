@@ -27,6 +27,7 @@ export function createTennisHud(
         <span class="lt-venue">GRASS</span>
         <span class="lt-format">QUICK · CLUB</span>
       </div>
+      <div class="lt-row lt-column-labels" aria-hidden="true"><b>PLAYER</b><span>S</span><span>G</span><span>PTS</span></div>
       <div class="lt-row lt-row-you">
         <b class="lt-name">${heroName}</b>
         <span class="lt-sets">0</span>
@@ -46,6 +47,7 @@ export function createTennisHud(
       <span>Toss &amp; swing</span>
       <div class="lt-power"><i></i><i></i><i></i></div>
     </div>
+    <div class="lt-warmup" hidden><b>WARM-UP</b><span>0 / 3 legal returns</span><button type="button">Skip warm-up</button></div>
     <div class="lt-tools">
       <span class="lt-call">LOVE ALL</span>
       <button type="button" class="lt-fs" aria-label="Toggle fullscreen">⛶</button>
@@ -103,6 +105,12 @@ export function createTennisHud(
 
   return {
     root,
+    setWarmupSkip(callback: () => void) { root.querySelector('.lt-warmup button')?.addEventListener('click',callback); },
+    setWarmup(active: boolean, hits: number) {
+      const el = root.querySelector<HTMLElement>('.lt-warmup')!;
+      el.hidden = !active;
+      put(el.querySelector('span')!, `${Math.min(3,hits)} / 3 legal returns`);
+    },
     flash(title: string, sub: string, kind: 'hit' | 'power' | 'point' | 'fault' = 'hit', dur = 1.0) {
       toastTitle = title;
       toastSub = sub;
@@ -122,15 +130,15 @@ export function createTennisHud(
       data(root, 'power', String(s.powerReady));
 
       put(venueEl, surface.shortName.toUpperCase());
-      const fmt = m.format === 'practice' ? 'PRACTICE' : m.format === 'quick' ? '1 SET' : m.format === 'bo3' ? 'BEST OF 3' : 'BEST OF 5';
+      const fmt = m.format === 'practice' ? 'PRACTICE' : m.format === 'rally' ? 'FIRST TO 7' : m.format === 'quick' ? '1 SET' : m.format === 'bo3' ? 'BEST OF 3' : 'BEST OF 5';
       put(formatEl, `${fmt} · ${s.pace.toUpperCase()}`);
 
       put(pSets, String(m.setsWon[0]));
       put(pGames, String(m.games[0]));
-      put(pPts, m.format === 'practice' ? String(s.practiceHits) : ptText(m.points[0], m.points[1], m.inTiebreak));
+      put(pPts, m.format === 'practice' ? String(s.practiceHits) : ptText(m.points[0], m.points[1], m.inTiebreak || m.format === 'rally'));
       put(oSets, String(m.setsWon[1]));
       put(oGames, String(m.games[1]));
-      put(oPts, m.format === 'practice' ? '—' : ptText(m.points[1], m.points[0], m.inTiebreak));
+      put(oPts, m.format === 'practice' ? '—' : ptText(m.points[1], m.points[0], m.inTiebreak || m.format === 'rally'));
 
       const call = formatTennisGameCall(m);
       const bigPt = isSetOrMatchPoint(m);
@@ -153,18 +161,18 @@ export function createTennisHud(
         put(cueTitle, toastTitle);
         put(cueHint, toastSub);
       } else if (s.phase === 'serveHold') {
-        const srv = m.server === 'player' || m.format === 'practice';
+        const srv = m.server === 'player' && m.format !== 'practice';
         put(cueLabel, `${s.serveCourt.toUpperCase()} COURT`);
         put(cueTitle, srv ? 'TOSS TO SERVE!' : 'READY TO RETURN');
         put(cueHint, srv ? 'Lean/step to aim · swing or raise hand' : 'Watch the ball toss');
       } else if (s.phase === 'tossFlight') {
         put(cueLabel, s.serveQuality === 'perfect' ? 'GOLDEN PEAK' : 'BALL IN THE AIR');
         put(cueTitle, s.serveQuality === 'perfect' ? 'SWING NOW!' : 'GET READY…');
-        put(cueHint, s.serveQuality === 'perfect' ? 'Swing hard for a big ace!' : 'Wait for the golden ring');
+        put(cueHint, s.serveQuality === 'perfect' ? 'Swing smoothly at the peak' : 'Wait for the golden ring');
       } else if (s.phase === 'toStrike') {
         put(cueLabel, `RALLY ${s.rallyHits}`);
-        put(cueTitle, s.powerReady ? 'POWER SHOT!' : 'SWING!');
-        put(cueHint, 'Forehand, backhand, slice or topspin');
+        put(cueTitle, s.contactReady ? 'SWING NOW!' : 'GET READY');
+        put(cueHint, s.contactReady ? 'Meet the ball with the racket head' : 'Let the ball come to you');
       } else if (s.phase === 'toOpponent') {
         put(cueLabel, `RALLY ${s.rallyHits} · ${s.lastShotDirLabel}`);
         put(cueTitle, s.lastOutcome || 'IN PLAY');

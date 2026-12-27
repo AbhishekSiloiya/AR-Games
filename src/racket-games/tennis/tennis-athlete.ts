@@ -289,6 +289,7 @@ export async function createTennisAthlete(
 
   return {
     root,
+    racketHead() { const p = headCenter.getPosition(); return { x: p.x, y: p.y, z: p.z }; },
     reset() {
       trailPrimed = false;
       show(trail.entity, false);
@@ -301,7 +302,7 @@ export async function createTennisAthlete(
       const runMag = Math.min(1, Math.abs(st.running ?? smoothVelX) / 3.8);
 
       // Smoothly mirror live hand coordinates (screen-right positive!).
-      const handBlend = Math.min(1, dt * 18);
+      const handBlend = Math.min(1, dt * 35);
       const targetHx = Number.isFinite(st.liveHx) ? clamp(st.liveHx!, -1.25, 1.25) : handedness === 'left' ? -0.45 : 0.45;
       const targetHy = Number.isFinite(st.liveHy) ? clamp(st.liveHy!, -1.0, 1.25) : 0.08;
       const targetOffHy = Number.isFinite(st.liveOffHy) ? clamp(st.liveOffHy!, -0.8, 1.3) : -0.3;
@@ -358,7 +359,9 @@ export async function createTennisAthlete(
         torsoLeanDeg = -6;
       } else if (st.swing > 0.01) {
         // === FULL 3-PHASE WII-SPORTS SWING ARC (p: 0 -> 1 over 0.62s) ===
-        const p = clamp(1 - st.swing, 0, 1);
+        // The contact has just happened; render the through-swing and finish,
+        // rather than a conspicuous new backswing after the ball has left.
+        const p = clamp(0.30 + (1 - st.swing) * 0.70, 0, 1);
         const wing = st.swingWing ?? 'forehand';
         const shot = st.swingShot ?? 'flat';
         const pwr = clamp(st.swingPower ?? 0.65, 0.35, 1);
@@ -541,14 +544,14 @@ export async function createTennisAthlete(
         // === LIVE 1:1 HAND, TORSO & OFF-HAND MIRRORING (clear athletic silhouette!) ===
         // Softly clamp extreme down-at-desk wrists so the athlete keeps a natural tennis ready posture (never scarecrow T-pose!).
         const handSide = clamp(mHx * (handedness === 'left' ? -1 : 1), -0.82, 0.88);
-        const hY = clamp(mHy, -0.45, 1.05);
+        const hY = clamp(mHy, -1.0, 1.05);
         torsoTwistDeg = clamp(handSide * 22, -22, 22);
         torsoLeanDeg = 12 + runMag * 8;
 
         upperDir = [clamp(0.46 + handSide * 0.34, -0.42, 0.82), clamp(-0.56 + hY * 0.65, -0.78, 0.82), clamp(0.62 - Math.abs(handSide) * 0.14, 0.32, 0.85)];
-        lowerDir = [clamp(0.38 + handSide * 0.42, -0.62, 0.84), clamp(-0.14 + hY * 0.72, -0.42, 0.9), clamp(0.78 - Math.abs(handSide) * 0.14, 0.36, 0.94)];
+        lowerDir = [clamp(0.38 + handSide * 0.42, -0.62, 0.84), clamp(-0.14 + hY * 0.72, -0.88, 0.9), clamp(0.78 - Math.abs(handSide) * 0.14, 0.36, 0.94)];
         // Natural laid-back tennis wrist angle pointing racket hoop outward/up cleanly!
-        racketDir = [clamp(0.42 + handSide * 0.44, -0.75, 0.88), clamp(0.72 + hY * 0.24, 0.32, 0.98), 0.42];
+        racketDir = [clamp(0.42 + handSide * 0.44, -0.75, 0.88), clamp(0.48 + hY * 0.72, -0.42, 0.98), 0.42];
 
         const offLift = clamp(mOffHy + 0.12, 0, 1.15);
         offUpperDir = [-0.34, lerp(-0.72, 0.82, Math.min(1, offLift)), lerp(0.52, 0.36, Math.min(1, offLift))];

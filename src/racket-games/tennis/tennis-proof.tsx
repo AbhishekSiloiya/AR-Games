@@ -53,7 +53,7 @@ function App() {
   const equipSkin = (id: RacketSkinId) => setProgress(selectTennisSkin(id));
 
   useEffect(() => {
-    void LawnTennisPlay.warm();
+    void import('../../engine.ts').then(() => import('./tennis.ts')).catch(() => {});
     if (sim && video.current) void startPose(video.current);
   }, []);
 
@@ -85,16 +85,27 @@ function App() {
     return () => removeEventListener('keydown', onKey);
   }, [screen.at, shell]);
 
-  const startPlay = () => {
-    if (!settings.hand) return;
-    setPaused(false);
-    void setAudioPaused(false);
-    setPlayers(settings.teamMode === 'coop-doubles' ? 2 : 1);
-    setScreen({ at: 'play', roundId: ++roundCounter.current });
+  const starting = useRef(false);
+  const startPlay = async (chosen = settings) => {
+    if (starting.current || !chosen.hand) return;
+    starting.current = true;
+    try {
+      await import('../../engine.ts');
+      setError('');
+      setPaused(false);
+      void setAudioPaused(false);
+      setPlayers(chosen.teamMode === 'coop-doubles' ? 2 : 1);
+      setScreen({ at: 'play', roundId: ++roundCounter.current });
+    } catch {
+      setError('3D graphics could not start. Enable hardware acceleration in a WebGL2-capable browser and retry.');
+      setScreen({ at: 'lobby' });
+    } finally { starting.current = false; }
   };
 
-  const openSetup = async () => {
+  const openSetup = async (quick = false) => {
     setError('');
+    const chosen = quick ? saveTennisSettings({format: 'rally', teamMode: 'singles', pace:'chill'}) : settings;
+    if (quick) setSettings(chosen);
     void setAudioPaused(false);
     void loadAudio();
     if (!cameraReady) {
@@ -106,8 +117,9 @@ function App() {
         return;
       }
     }
-    setPlayers(settings.teamMode === 'coop-doubles' ? 2 : 1);
-    setScreen({ at: 'setup' });
+    setPlayers(chosen.teamMode === 'coop-doubles' ? 2 : 1);
+    if (quick && chosen.hand) void startPlay(chosen);
+    else setScreen({ at: 'setup' });
   };
 
   useEffect(() => {
@@ -201,6 +213,11 @@ function App() {
                 Hands, arms, body, and legs control your 3D athlete across four championship courts — solo or 2v2 doubles, from kids Chill to fast Pro mode.
               </p>
 
+              <div className="lt-quick">
+                <button type="button" className="primary giant" onClick={() => void openSetup(true)}>Quick Play ↗</button>
+                <span>Singles · Chill · 3 warm-up returns · first to 7</span>
+              </div>
+              {error && <p className="error" role="alert">{error}</p>}
               <fieldset className="lt-group">
                 <legend>Choose your court</legend>
                 <div className="lt-court-grid">
@@ -271,16 +288,16 @@ function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!settings.hand) update({ hand: 'right' });
-                      setPaused(false);
-                      setScreen({ at: 'play', roundId: ++roundCounter.current });
+                      const chosen = settings.hand ? settings : saveTennisSettings({hand:'right'});
+                      setSettings(chosen);
+                      void startPlay(chosen);
                     }}
                   >
                     Play in Simulator
                   </button>
                 )}
               </div>
-              {error && <p className="error">{error}</p>}
+
             </div>
 
             <aside className="panel lt-options">
@@ -301,6 +318,11 @@ function App() {
                 </div>
               </fieldset>
 
+              {settings.teamMode === 'coop-doubles' && <p className="dim">Experimental: both players must stay in their own camera lanes.</p>}
+              {settings.teamMode === 'coop-doubles' && <fieldset><legend>Player 2 racket hand</legend><div className="seg">
+              <button type="button" aria-pressed={settings.p2Hand==='left'} onClick={() => update({p2Hand:'left'})}>P2 Left</button>
+              <button type="button" aria-pressed={settings.p2Hand==='right'} onClick={() => update({p2Hand:'right'})}>P2 Right</button>
+              </div></fieldset>}
               <fieldset>
                 <legend>Speed &amp; skill</legend>
                 <div className="seg">
@@ -321,6 +343,7 @@ function App() {
                 <div className="seg">
                   {([
                     ['practice', 'Practice'],
+                    ['rally', 'Quick 7'],
                     ['quick', '1 Set (4g)'],
                     ['bo3', 'Best of 3'],
                     ['bo5', 'Best of 5'],
@@ -421,7 +444,7 @@ function App() {
                 </button>
               </div>
 
-              <button type="button" className="primary" disabled={!settings.hand} onClick={startPlay}>
+              <button type="button" className="primary" disabled={!settings.hand} onClick={() => void startPlay()}>
                 Start {activeSurface.shortName} Match
               </button>
             </aside>
@@ -431,10 +454,10 @@ function App() {
 
       {screen.at === 'play' && settings.hand && (
         <>
-          <div className="player-inset">
+          {!sim ? <div className="player-inset">
             <CameraView game="tennis" n={settings.teamMode === 'coop-doubles' ? 2 : 1} guide compact />
             <span>{hero.name} vs {rival.name} · {settings.pace.toUpperCase()}</span>
-          </div>
+          </div> : <div className="lt-simulator-guide">SIMULATOR · Mouse to swing · A to toss</div>}
           <div className="moon-game" data-game="tennis">
             <LawnTennisPlay
               key={screen.roundId}
@@ -471,13 +494,13 @@ function App() {
           <p className="moon-eyebrow">{activeSurface.name.toUpperCase()} · MATCH COMPLETE</p>
           <h1>{hero.name} vs {rival.name}</h1>
           <div className="panel result" style={{ textAlign: 'center', minWidth: 'min(480px, 92vw)' }}>
-            <p className="score num">{screen.score}</p>
+            <p className="score num">{settings.format === 'rally' ? (screen.notes.find(line=>line.startsWith('Score: '))?.slice(7) ?? screen.score) : screen.score}</p>
             <ul className="lt-result-notes">
-              {screen.notes.map((line) => <li key={line}>{line}</li>)}
+              {screen.notes.filter(line=>settings.format!=='rally'||!line.startsWith('Score: ')).map((line) => <li key={line}>{line}</li>)}
             </ul>
           </div>
           <div className="row" style={{ justifyContent: 'center' }}>
-            <button type="button" className="primary" onClick={startPlay}>↻ Rematch</button>
+            <button type="button" className="primary" onClick={() => void startPlay()}>↻ Rematch</button>
             <button type="button" onClick={() => setScreen({ at: 'lobby' })}>Switch court / cast</button>
           </div>
         </main>

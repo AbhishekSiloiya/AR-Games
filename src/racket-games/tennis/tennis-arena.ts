@@ -118,8 +118,8 @@ export async function createTennisArena(
   }
 
   // Soft glowing yellow tennis ball + crisp ground shadow + flowing golden/cyan streak ribbon!
-  const ballMat = lit(s.ballHex, { emissive: s.ballHex, glow: 0.55, fog: false });
-  const ballMesh = node(scene.root, shapes.sphere(0.22, 16), ballMat);
+  const ballMat = lit(s.ballHex, { emissive: s.ballHex, glow: 0.24, fog: false });
+  const ballMesh = node(scene.root, shapes.sphere(s.physics.ballRadius, 16), ballMat);
   const ballShadow = node(scene.root, shapes.circle(0.28, 16), flat('#0a0f1c', { opacity: 0.36, fog: false }));
   ballShadow.setLocalEulerAngles(-90, 0, 0);
 
@@ -198,21 +198,21 @@ export async function createTennisArena(
       show(ballMesh, st.ballVisible);
       show(ballShadow, st.ballVisible);
       if (st.ballVisible) {
-        ballMesh.setLocalPosition(st.ball.x, Math.max(0.18, st.ball.y), st.ball.z);
+        ballMesh.setLocalPosition(st.ball.x, Math.max(s.physics.ballRadius, st.ball.y), st.ball.z);
         ballShadow.setLocalPosition(st.ball.x, 0.025, st.ball.z);
         const sc = Math.max(0.45, 1.15 - Math.max(0, st.ball.y) * 0.14);
         ballShadow.setLocalScale(sc, sc, 1);
       }
 
       // Shrinking serve timing halo around the tossed ball (blazes gold at sweet spot!).
-      const showHalo = st.phase === 'tossFlight' && st.ballVisible;
+      const showHalo = (st.phase === 'tossFlight' || st.contactReady) && st.ballVisible;
       show(serveHalo, showHalo);
       if (showHalo) {
         serveHalo.setLocalPosition(st.ball.x, st.ball.y, st.ball.z + 0.06);
-        const ringScale = st.serveQuality === 'perfect' ? 1.0 + Math.sin(clock * 22) * 0.08 : 2.1 - st.serveTiming * 1.05;
+        const ringScale = st.contactReady ? 1.15 : st.serveQuality === 'perfect' ? 1.0 + Math.sin(clock * 22) * 0.08 : 2.1 - st.serveTiming * 1.05;
         serveHalo.setLocalScale(ringScale, ringScale, 1);
-        serveHaloMat.diffuse = st.serveQuality === 'perfect' ? color('#fde047') : color('#e2e8f0');
-        serveHaloMat.emissive = st.serveQuality === 'perfect' ? color('#fde047') : color('#94a3b8');
+        serveHaloMat.diffuse = (st.contactReady || st.serveQuality === 'perfect') ? color('#fde047') : color('#e2e8f0');
+        serveHaloMat.emissive = (st.contactReady || st.serveQuality === 'perfect') ? color('#fde047') : color('#94a3b8');
         serveHaloMat.update();
       }
 

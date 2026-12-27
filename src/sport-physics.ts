@@ -85,6 +85,8 @@ export type CourtBounds = {
   netZ: number;
   netTopY: number;
   checkNet?: boolean;
+  /** Tennis uses a bidirectional net and records landings even outside the court. */
+  fullCourtGround?: boolean;
   /** Minimum upward rebound vy on near-court serve bounce so serves clear the net naturally. */
   serveReboundMinVy?: number;
 };
@@ -95,6 +97,7 @@ export type BallisticStepResult = {
   hitNet: boolean;
   passedFarLine: boolean;
   outOfBounds: boolean;
+  landing?: { x: number; z: number };
 };
 
 export function stepBallistics(
@@ -134,8 +137,8 @@ export function stepBallistics(
     b.y += b.vy * subDt;
     b.z += b.vz * subDt;
 
-    if (court.checkNet && !b.netHit && prevZ > court.netZ && b.z <= court.netZ) {
-      const frac = (prevZ - court.netZ) / Math.max(1e-5, prevZ - b.z);
+    if (court.checkNet && !b.netHit && ((prevZ > court.netZ && b.z <= court.netZ) || (court.fullCourtGround && prevZ < court.netZ && b.z >= court.netZ))) {
+      const frac = court.fullCourtGround ? (court.netZ - prevZ) / (b.z - prevZ) : (prevZ - court.netZ) / Math.max(1e-5, prevZ - b.z);
       const crossX = prevX + (b.x - prevX) * frac;
       const crossY = prevY + (b.y - prevY) * frac;
       if (Math.abs(crossX) <= court.halfW + 0.22 && crossY < court.netTopY + profile.ballRadius * 0.85) {
@@ -143,8 +146,9 @@ export function stepBallistics(
         result.hitNet = true;
         b.x = crossX;
         b.y = crossY;
-        b.z = court.netZ + profile.ballRadius;
-        b.vz = Math.abs(b.vz) * 0.22;
+        const originSide = prevZ > court.netZ ? 1 : -1;
+        b.z = court.netZ + originSide * profile.ballRadius;
+        b.vz = originSide * Math.abs(b.vz) * 0.22;
         b.vx *= 0.35;
         b.vy = Math.min(b.vy * 0.25, 0.4);
       }
@@ -155,14 +159,18 @@ export function stepBallistics(
       b.z >= court.farZ - 0.18 &&
       b.z <= court.nearZ + 0.18;
 
-    if (onTable && b.y <= floorY && b.vy < 0) {
+    if ((onTable || court.fullCourtGround) && b.y <= floorY && b.vy < 0) {
+      if (court.fullCourtGround && !result.landing) {
+        const f = Math.max(0, Math.min(1, (prevY - floorY) / Math.max(1e-6, prevY - b.y)));
+        result.landing = { x: prevX + (b.x - prevX) * f, z: prevZ + (b.z - prevZ) * f };
+      }
       b.y = floorY;
       b.vy = -b.vy * profile.restitution;
       if (b.z > court.netZ && court.serveReboundMinVy && b.bouncesNear === 0) {
         b.vy = court.serveReboundMinVy;
       }
       // Topspin grips forward (vz < 0 -> more negative).
-      b.vz -= b.spinY * profile.spinTransfer;
+      b.vz += (court.fullCourtGround ? Math.sign(b.vz) : -1) * b.spinY * profile.spinTransfer;
       b.spinY *= 0.65;
 
       if (b.z > court.netZ) {
