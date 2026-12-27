@@ -56,7 +56,7 @@ export type TennisBodyReading = {
   vx: number;
   vy: number;
   vz: number;
-  /** Peak velocity captured over the recent ~160ms stroke window (prevents missed fast swings). */
+  /** Peak velocity captured over the recent ~95ms stroke window (prevents missed fast swings). */
   swingVx: number;
   swingVy: number;
   swingVz: number;
@@ -199,8 +199,8 @@ export function tennisMotionTracker() {
         !sample.present ||
         !Number.isFinite(sample.capturedAt + sample.receivedAt + sample.aspect) ||
         sample.aspect <= 0 ||
-        now - sample.capturedAt > 260 ||
-        now - sample.receivedAt > 300 ||
+        now - sample.capturedAt > 150 ||
+        now - sample.receivedAt > 180 ||
         sample.capturedAt - now > 50
       ) {
         reset();
@@ -226,8 +226,14 @@ export function tennisMotionTracker() {
       }
 
       if (prev && sample.sequence === prev.seq) {
-        return { ...lastReading, fresh: false };
+        const active = now - sample.capturedAt <= 50;
+        return { ...lastReading, fresh: false, speed: active ? lastReading.speed : 0,
+          vx: 0, vy: 0, vz: 0, swingVx: active ? lastReading.swingVx : 0,
+          swingVy: active ? lastReading.swingVy : 0, swingVz: active ? lastReading.swingVz : 0,
+          tossLift: false };
       }
+      // A gap, timestamp reversal, or stream change is a rebase, not a stroke.
+      if (prev && (sample.capturedAt <= prev.t || sample.capturedAt - prev.t > 125 || sample.sequence < prev.seq)) reset();
 
       const liveCal = calibrateBodyProportions(b)!;
       const activeCal = cal ?? liveCal;
@@ -334,9 +340,9 @@ export function tennisMotionTracker() {
       // Full 3D stroke speed combines lateral whip, vertical topspin/slice, AND forward push toward camera!
       const instSpeed = Math.hypot(vx, vy * 1.05, vz * 0.85) * scaleGain;
 
-      // Rolling 160ms peak stroke window preserves fast swing peak & direction across 30fps webcams!
+      // Rolling 95ms peak stroke window preserves fast swing peak & direction across 30fps webcams!
       velWindow.push({ t: sample.capturedAt, vx: vx * scaleGain, vy: vy * scaleGain, vz: vz * scaleGain, speed: instSpeed });
-      velWindow = velWindow.filter((s) => sample.capturedAt - s.t <= 160);
+      velWindow = velWindow.filter((s) => sample.capturedAt - s.t <= 95);
       let peak = velWindow[0];
       for (const s of velWindow) {
         if (s.speed >= peak.speed) peak = s;

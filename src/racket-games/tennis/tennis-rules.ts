@@ -1,5 +1,5 @@
 import { createSweptContactGate } from '../shared/sport-contract.ts';
-import { solveCourtLaunch, stepBallistics, type BallisticState, type CourtBounds } from '../../sport-physics.ts';
+import { stepBallistics, type BallisticState, type CourtBounds } from '../../sport-physics.ts';
 import {
   paceProfile,
   type Handedness,
@@ -31,7 +31,13 @@ export const COURT = {
 /** Full visual swing arc duration (seconds): backswing -> explosive whip -> high follow-through hold. */
 export const SWING_DURATION = 0.62;
 
+export type CourtPoint = { x: number; y: number; z: number };
 export type PlayerSwingInput = {
+  /** Rendered racket head (world coordinates), sampled from the rig. */
+  racket?: CourtPoint;
+  fresh?: boolean;
+  previousRacket?: CourtPoint;
+  hand?: Handedness;
   /** Player lane index: 0 = P1, 1 = P2 (doubles). */
   slot: 0 | 1;
   /** World X position of the athlete on court (+X = screen-right). */
@@ -110,6 +116,12 @@ export type TennisState = {
   powerCharge: number;
   powerReady: boolean;
   serveCourt: 'deuce' | 'ad';
+  /** Serving side until first legal service bounce; prevents volleys of serves. */
+  serveInFlight: Side | null;
+  flightWasServe: boolean;
+  lastPlayerSlot: 0 | 1;
+  legalLanding: boolean;
+  contactReady: boolean;
   lastShot: ShotKind;
   lastWing: Wing | '';
   /** Last player shot telemetry (0..1 power, simulated km/h, aim -1..1 + direction label). */
@@ -161,8 +173,10 @@ const POINT_LABELS = ['0', '15', '30', '40'] as const;
 
 export function formatTennisGameCall(m: TennisMatchScore): string {
   const [p, o] = m.points;
-  if (m.inTiebreak) {
-    if (p === 0 && o === 0) return m.tiebreakTarget === 10 ? 'SUPER TIEBREAK' : 'TIEBREAK';
+  if (m.format === 'practice') return 'PRACTICE';
+  if (m.winner) return m.lastCall;
+  if (m.inTiebreak || m.format === 'rally') {
+    if (p === 0 && o === 0) return m.format === 'rally' ? 'FIRST TO 7' : m.tiebreakTarget === 10 ? 'SUPER TIEBREAK' : 'TIEBREAK';
     return `${p} – ${o}`;
   }
   if (p >= 3 && o >= 3) {
@@ -201,7 +215,7 @@ export function isSetOrMatchPoint(m: TennisMatchScore): 'match' | 'set' | null {
 
 export function createMatchScore(format: TennisMatchFormat, finalSetSuperTiebreak = true): TennisMatchScore {
   const targetSetsToWin = format === 'bo5' ? 3 : format === 'bo3' ? 2 : 1;
-  const gamesPerSet = format === 'quick' ? 4 : 6;
+  const gamesPerSet = format === 'rally' ? 1 : format === 'quick' ? 4 : 6;
   return {
     format,
     targetSetsToWin,
@@ -211,7 +225,7 @@ export function createMatchScore(format: TennisMatchFormat, finalSetSuperTiebrea
     games: [0, 0],
     sets: [],
     setsWon: [0, 0],
-    inTiebreak: false,
+    inTiebreak: format === 'rally',
     tiebreakTarget: 7,
     server: 'player',
     serverSlot: 0,
@@ -258,7 +272,7 @@ export function awardTennisPoint(
       }
       m.setsWon[wIdx]++;
       m.games = [0, 0];
-      m.points = [0, 0];
+      if (m.format !== 'rally') m.points = [0, 0];
       m.inTiebreak = false;
       m.deuceSide = 'deuce';
     }
@@ -300,7 +314,7 @@ export function awardTennisPoint(
   }
 
   const call = matchWon
-    ? winner === 'player' ? 'GAME, SET & MATCH!' : 'MATCH TO RIVAL'
+    ? winner === 'player' ? 'MATCH WON!' : 'MATCH TO RIVAL'
     : setWon
       ? winner === 'player' ? 'GAME & SET!' : 'SET TO RIVAL'
       : gameWon
@@ -323,7 +337,67 @@ function courtBounds(teamMode: TennisTeamMode): CourtBounds {
     netZ: COURT.netZ,
     netTopY: COURT.netTopY,
     checkNet: true,
+    fullCourtGround: true,
   };
+}
+
+/** Solve towards the actual first landing, not a fictitious far-line time.
+ * Same drag/spin integrator as live play; lengthen the arc when necessary for clearance.
+ */
+export function solveTennisFlight(from: CourtPoint, targetX: number, targetZ: number,
+  seconds: number, spinY: number, spinX: number, surface: TennisSurfaceId, team: TennisTeamMode,
+  allowNetFault = false): BallisticState {
+  const profile = TENNIS_SURFACES[surface].physics;
+  const bounds = courtBounds(team);
+  const probeBounds = { ...bounds, checkNet: false, fullCourtGround: false, surfaceY: -100 };
+  const floor = profile.ballRadius;
+  let candidate!: BallisticState;
+  for (let arc = 0; arc < 12; arc++) {
+    const t = Math.max(0.45, seconds) + arc * 0.085;
+    const eff = (1 - Math.exp(-profile.drag * t)) / profile.drag;
+    const fresh = (vx: number, vy: number, vz: number): BallisticState => ({
+      ...from, vx, vy, vz, spinY, spinX, bouncesNear: 0, bouncesFar: 0, netHit: false,
+    });
+    let vx = (targetX - from.x) / eff;
+    let vz = (targetZ - from.z) / eff;
+    let vy = (floor - from.y + 4.9 * t * t) / eff;
+    for (let i = 0; i < 5; i++) {
+      const probe = fresh(vx, vy, vz);
+      stepBallistics(probe, t, profile, probeBounds);
+      vx += (targetX - probe.x) / eff;
+      vy += (floor - probe.y) / eff;
+      vz += (targetZ - probe.z) / eff;
+    }
+    candidate = fresh(vx, vy, vz);
+    if (allowNetFault && from.y < bounds.netTopY && arc === 0) return candidate;
+    const probe = { ...candidate };
+    const event = stepBallistics(probe, t, profile, bounds);
+    if (!event.hitNet) return candidate;
+  }
+  return candidate;
+}
+
+/** Swept sphere around the actual rendered racket head. Assist is explicitly bounded. */
+export function racketContactFraction(ballBefore: CourtPoint, ballAfter: CourtPoint,
+  headBefore: CourtPoint, headAfter: CourtPoint, pace: TennisPace): number | null {
+  if (![ballBefore,ballAfter,headBefore,headAfter].every(p=>Number.isFinite(p.x+p.y+p.z))) return null;
+  if (Math.hypot(headAfter.x-headBefore.x,headAfter.y-headBefore.y,headAfter.z-headBefore.z)>1.2) headBefore=headAfter;
+  const a = { x: ballBefore.x-headBefore.x, y: ballBefore.y-headBefore.y, z: ballBefore.z-headBefore.z };
+  const b = { x: ballAfter.x-headAfter.x, y: ballAfter.y-headAfter.y, z: ballAfter.z-headAfter.z };
+  const dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z;
+  const len = dx*dx+dy*dy+dz*dz;
+  const t = len > 1e-9 ? clamp(-(a.x*dx+a.y*dy+a.z*dz)/len,0,1) : 0;
+  const radius = 0.275 + SPORT_BALL_RADIUS + (pace === 'chill' ? 0.48 : pace === 'club' ? 0.32 : 0.12);
+  return Math.hypot(a.x+dx*t,a.y+dy*t,a.z+dz*t) <= radius ? t : null;
+}
+const SPORT_BALL_RADIUS = 0.16;
+export function racketContact(a: CourtPoint,b: CourtPoint,c: CourtPoint,d: CourtPoint,pace: TennisPace) {
+  return racketContactFraction(a,b,c,d,pace) !== null;
+}
+type HeadSample = { previous: CourtPoint; current: CourtPoint };
+export type AIRacketHeads = { far: readonly (HeadSample | null)[]; partner?: HeadSample };
+function contactAt(b: BallisticState, before: CourtPoint, t: number) {
+  b.x = before.x+(b.x-before.x)*t; b.y = before.y+(b.y-before.y)*t; b.z = before.z+(b.z-before.z)*t;
 }
 
 const mkPose = (x: number, z: number): AthletePoseState => ({
@@ -366,6 +440,7 @@ export function newTennisState(opts: {
     powerCharge: 0,
     powerReady: false,
     serveCourt: 'deuce',
+    serveInFlight: null, flightWasServe: false, lastPlayerSlot: 0, legalLanding: false, contactReady: false,
     lastShot: 'serve',
     lastWing: '',
     lastShotPower: 0.5,
@@ -392,24 +467,31 @@ export function newTennisState(opts: {
 
 export function createTennisController(initial: TennisState) {
   const contactGate = createSweptContactGate();
-  let bufferedSwing: { inp: PlayerSwingInput; ttl: number } | null = null;
+  const armed = [true, true];
+  const bufferedSwing: Array<{ inp: PlayerSwingInput; ttl: number } | null> = [null, null];
+  const clearSwings = () => { bufferedSwing.fill(null); armed.fill(false); contactGate.reset(); };
   let lastRivalAim = 0;
+  let feedCounter = 0;
 
   const positionForServe = (s: TennisState) => {
     const sign = s.match.deuceSide === 'deuce' ? 1 : -1;
-    const isPlayerServing = s.match.server === 'player' || s.match.format === 'practice';
+    const isPlayerServing = s.match.server === 'player' && s.match.format !== 'practice';
     s.serveCourt = s.match.deuceSide;
     s.rallyHits = 0;
     s.ballAge = 0;
     s.lastBounce = null;
-    bufferedSwing = null;
-    contactGate.reset();
+    clearSwings();
+    armed.fill(true);
+    s.swingArmed = true;
+    s.serveInFlight = null; s.flightWasServe = false; s.legalLanding = false; s.contactReady = false;
     s.ball.bouncesNear = 0;
     s.ball.bouncesFar = 0;
     s.ball.netHit = false;
+    s.ball.vx = 0; s.ball.vy = 0; s.ball.vz = 0;
     s.ball.spinX = 0;
     s.ball.spinY = 0;
     s.ballVisible = true;
+    const serverSlot = s.teamMode === 'coop-doubles' ? s.match.serverSlot : 0;
     if (isPlayerServing) {
       s.phase = 'serveHold';
       s.phaseTimer = 0.25;
@@ -418,8 +500,9 @@ export function createTennisController(initial: TennisState) {
       s.ball.z = COURT.nearBaselineZ - 0.55;
       s.targetX = -sign * 2.15;
       s.targetZ = -COURT.serviceBoxZ * 0.72;
-      s.nearPlayers[0].x = sign * 1.35;
-      s.nearPlayers[0].z = COURT.nearBaselineZ;
+      s.nearPlayers[serverSlot].x = sign * 1.35;
+      s.nearPlayers[serverSlot].z = COURT.nearBaselineZ;
+      if (s.teamMode !== 'singles') { s.nearPlayers[1-serverSlot].x = -sign * 1.8; s.nearPlayers[1-serverSlot].z = 4.1; }
       s.farPlayers[0].x = -sign * 2.1;
       s.farPlayers[0].z = COURT.farBaselineZ + 0.4;
       s.lastOutcome = s.match.faults === 1 ? 'SECOND SERVE' : 'TOSS TO SERVE';
@@ -433,12 +516,15 @@ export function createTennisController(initial: TennisState) {
       s.targetZ = COURT.serviceBoxZ * 0.72;
       s.farPlayers[0].x = -sign * 1.5;
       s.farPlayers[0].z = COURT.farBaselineZ;
+      s.nearPlayers[0].z = COURT.nearBaselineZ;
+      if (s.teamMode !== 'singles') s.nearPlayers[1].z = 4.1;
       s.lastOutcome = 'RIVAL SERVING';
     }
   };
 
   const scorePoint = (s: TennisState, winner: Side, reason: string, ace = false): TennisEvent => {
     const res = awardTennisPoint(s.match, winner);
+    if (s.match.format === 'practice') s.match.faults = 0;
     if (ace && winner === 'player') s.aces++;
     if ((reason === 'WINNER!' || reason === 'PASSING SHOT!') && winner === 'player') s.winners++;
     s.lastOutcome = res.matchWon ? res.call : reason;
@@ -447,57 +533,47 @@ export function createTennisController(initial: TennisState) {
     s.ballVisible = false;
     s.powerReady = false;
     s.powerCharge = 0;
-    bufferedSwing = null;
+    clearSwings();
     return { kind: 'point', winner, reason, call: res.call, ace, setWon: res.setWon, matchWon: res.matchWon };
   };
 
-  const launchOpponentShot = (s: TennisState, isServe: boolean): TennisEvent => {
-    const surface = TENNIS_SURFACES[s.surface];
+  const launchOpponentShot = (s: TennisState, isServe: boolean, slot: 0 | 1 = 0): TennisEvent => {
     const pace = paceProfile(s.pace);
     const halfW = activeHalfWidth(s.teamMode);
     // Aim variably away from center so players actually move across the court & read angles!
     const spread = s.pace === 'pro' ? 0.82 : s.pace === 'club' ? 0.62 : 0.36;
-    const rawPick = Math.sin(s.rallyHits * 2.17 + s.match.points[0] * 1.7 + s.match.points[1] * 2.9);
+    const rawPick = Math.sin(s.rallyHits * 2.17 + s.match.points[0] * 1.7 + s.match.points[1] * 2.9 + (s.match.format === 'practice' ? feedCounter++ * 0.61 : 0));
     const flip = Math.abs(rawPick - lastRivalAim) < 0.35 ? -rawPick : rawPick;
     lastRivalAim = flip;
     const tx = isServe
-      ? (s.match.deuceSide === 'deuce' ? 1 : -1) * (1.2 + Math.abs(flip) * 2.0)
+      ? (s.match.deuceSide === 'deuce' ? 1 : -1) * (1.2 + Math.abs(flip) * (s.match.format === 'practice' ? 0.8 : 2.0))
       : flip * halfW * spread;
     const tz = isServe
       ? COURT.serviceBoxZ * (0.66 + Math.abs(flip) * 0.24)
       : COURT.nearBaselineZ - (1.7 + Math.abs(rawPick) * 2.3);
-    const duration = (isServe ? 0.78 : 1.18) / pace.ballSpeed;
+    const duration = (isServe ? 1.04 : 1.40) / pace.ballSpeed;
     const spinY = s.pace === 'pro' ? 2.6 : s.pace === 'club' ? 1.1 : 0.3;
-    const origin = { x: s.farPlayers[0].x, y: isServe ? 2.35 : 1.25, z: COURT.farBaselineZ + 0.5 };
-    s.ball = solveCourtLaunch({
-      from: origin,
-      targetX: tx,
-      targetZ: tz,
-      farZ: COURT.nearBaselineZ + 0.6,
-      duration,
-      spinY,
-      spinX: (s.farPlayers[0].x - tx) * (s.pace === 'pro' ? 0.14 : 0.04),
-      nearBounce: false,
-      profile: surface.physics,
-      court: { ...courtBounds(s.teamMode), netZ: COURT.netZ },
-      forgiveNet: true,
-      paddleVy: 0,
-    });
-    s.ball.vz = Math.abs(s.ball.vz);
-    s.ball.bouncesNear = 0;
-    s.ball.bouncesFar = 0;
-    s.ball.netHit = false;
+    // Rally returns launch from actual contact; serves use a deliberate arcade launch.
+    const origin = { x: s.ball.x, y: s.ball.y, z: s.ball.z };
+    s.ball = solveTennisFlight(origin, tx, tz, duration, spinY, (origin.x - tx) * 0.04, s.surface, s.teamMode);
+    s.serveInFlight = isServe ? 'opponent' : null;
+    s.flightWasServe = isServe;
+    s.legalLanding = false;
     s.targetX = tx;
     s.targetZ = tz;
     s.phase = 'toBounce';
     s.ballAge = 0;
     s.ballVisible = true;
-    s.farPlayers[0].swing = 1;
-    s.farPlayers[0].swingWing = tx < s.farPlayers[0].x ? 'forehand' : 'backhand';
-    s.farPlayers[0].swingShot = isServe ? 'serve' : 'flat';
-    s.farPlayers[0].swingPower = isServe ? 0.85 : s.pace === 'pro' ? 0.78 : 0.55;
+    const rival = s.farPlayers[slot];
+    rival.swing = 0.80;
+    rival.swingWing = tx < rival.x ? 'forehand' : 'backhand';
+    rival.swingShot = isServe ? 'serve' : 'flat';
+    rival.swingPower = isServe ? 0.85 : s.pace === 'pro' ? 0.78 : 0.55;
     contactGate.reset();
-    return { kind: 'serve', side: 'opponent', x: origin.x, y: origin.y, z: origin.z };
+    if (isServe) return { kind: 'serve', side: 'opponent', ...origin };
+    return { kind: 'hit', side: 'opponent', shot: 'flat', wing: rival.swingWing, powered: false,
+      power: rival.swingPower, kmh: Math.round(Math.hypot(s.ball.vx,s.ball.vy,s.ball.vz)*3.6),
+      aim: 0, dirLabel: 'RETURN', ...origin, slot };
   };
 
   positionForServe(initial);
@@ -505,7 +581,8 @@ export function createTennisController(initial: TennisState) {
   return {
     contactGate,
     positionForServe,
-    step(s: TennisState, dt: number, playersInput: readonly PlayerSwingInput[]): TennisEvent | null {
+    clearSwings,
+    step(s: TennisState, dt: number, playersInput: readonly PlayerSwingInput[], aiHeads?: AIRacketHeads): TennisEvent | null {
       if (dt <= 0 || s.match.winner) return null;
       const surface = TENNIS_SURFACES[s.surface];
       const pace = paceProfile(s.pace);
@@ -516,9 +593,10 @@ export function createTennisController(initial: TennisState) {
       const decay = dt / SWING_DURATION;
       for (const p of s.nearPlayers) p.swing = Math.max(0, p.swing - decay);
       for (const p of s.farPlayers) p.swing = Math.max(0, p.swing - decay);
-      if (bufferedSwing) {
-        bufferedSwing.ttl -= dt;
-        if (bufferedSwing.ttl <= 0) bufferedSwing = null;
+      for (const slot of [0, 1] as const) {
+        const buffer = bufferedSwing[slot];
+        if (buffer && (buffer.ttl <= dt || !playersInput.some(i => i.on && i.slot === slot))) bufferedSwing[slot] = null;
+        else if (buffer) buffer.ttl -= dt;
       }
 
       // Update near human athlete positions using Wii-Sports hybrid footwork + smooth athletic stride!
@@ -526,25 +604,31 @@ export function createTennisController(initial: TennisState) {
       const incoming = s.phase === 'toBounce' || s.phase === 'toStrike';
       const assistFrac = s.pace === 'chill' ? 0.72 : s.pace === 'club' ? 0.52 : 0.28;
       let bestSwing: PlayerSwingInput | null = null;
+      const serverSlot = s.teamMode === 'coop-doubles' ? s.match.serverSlot : 0;
       for (let i = 0; i < activeHumanSlots; i++) {
-        const inp = playersInput[i];
+        const inp = playersInput.find(p => p.slot === i);
         if (!inp || !inp.on) continue;
         const manualX = clamp(inp.x, -halfW - 0.6, halfW + 0.6);
         let desiredX = manualX;
-        if (incoming && i === 0) {
+        if (incoming && (i === 0 || s.teamMode === 'coop-doubles')) {
           // Hybrid footwork: auto-assist tracks ball line so small living rooms stay fun,
           // while leaning/stepping left-right adjusts court angle & forehand/backhand setup!
-          const ballLineX = clamp(s.ball.x * 0.65 + s.targetX * 0.35, -halfW + 0.3, halfW - 0.3);
-          desiredX = clamp(ballLineX * assistFrac + manualX * (1 - assistFrac), -halfW - 0.6, halfW + 0.6);
-        } else if (s.phase === 'serveHold' && i === 0) {
+          const ballLineX = clamp(s.ball.x + s.ball.vx * 0.16, -halfW + 0.3, halfW - 0.3);
+          const laneBias = s.teamMode === 'coop-doubles' ? (i === 0 ? -0.75 : 0.75) : 0;
+          desiredX = clamp((ballLineX - inp.hx*0.62 + laneBias) * assistFrac + manualX * (1 - assistFrac), -halfW - 0.6, halfW + 0.6);
+          const desiredZ = clamp((s.legalLanding ? s.ball.z+s.ball.vz*0.13 : s.targetZ+2.1) + 0.8,
+            s.teamMode === 'coop-doubles' && i === 1 ? 2.0 : 4.3, COURT.nearBaselineZ+1);
+          const p = s.nearPlayers[i];
+          p.z += clamp(desiredZ-p.z, -8.2*dt, 8.2*dt);
+        } else if (s.phase === 'serveHold' && i === serverSlot) {
           // Full manual baseline sliding on serve so players aim wide vs down-the-T cleanly!
           desiredX = clamp(manualX * 0.75 + (s.match.deuceSide === 'deuce' ? 1.15 : -1.15), -halfW + 0.65, halfW - 0.65);
         }
         const curX = s.nearPlayers[i].x;
         const maxStep = (s.phase === 'serveHold' ? 6.5 : 10.5) * dt;
         s.nearPlayers[i].x = curX + clamp((desiredX - curX) * Math.min(1, dt * 10.5), -maxStep, maxStep);
-        if (inp.speed < pace.minSwing * 0.48) s.swingArmed = true;
-        if (!bestSwing || inp.speed > bestSwing.speed) bestSwing = inp;
+        if (inp.speed < pace.minSwing * 0.48) armed[i] = true;
+        if (i === serverSlot) { s.swingArmed = armed[i]; bestSwing = inp; }
       }
 
       // AI partner movement for solo doubles.
@@ -553,20 +637,26 @@ export function createTennisController(initial: TennisState) {
         s.nearPlayers[1].x += (partnerTarget - s.nearPlayers[1].x) * Math.min(1, dt * 4.8);
       }
 
-      // Rival AI movement: realistically chased based on ball speed & angle so hard angled shots win points!
-      const aiTrackSpeed = s.pace === 'pro' ? 6.0 : s.pace === 'club' ? 4.35 : 2.95;
-      const rivalTarget = s.phase === 'toOpponent' ? clamp(s.targetX, -halfW + 0.5, halfW - 0.5) : 0;
-      const maxAiStep = aiTrackSpeed * dt;
-      const rDiff = rivalTarget - s.farPlayers[0].x;
-      s.farPlayers[0].x += clamp(rDiff, -maxAiStep, maxAiStep);
-      if (s.teamMode !== 'singles') {
-        const r2Target = clamp(-s.farPlayers[0].x * 0.55 + s.ball.x * 0.35, -halfW + 0.6, halfW - 0.6);
-        s.farPlayers[1].x += (r2Target - s.farPlayers[1].x) * Math.min(1, dt * 3.8);
+      // Rivals chase the actual flight and can only return from reachable space.
+      const aiTrackSpeed = s.pace === 'pro' ? 7.0 : s.pace === 'club' ? 5.6 : 4.5;
+      for (const slot of (s.teamMode === 'singles' ? [0] : [0,1]) as (0|1)[]) {
+        const rival = s.farPlayers[slot];
+        const outgoing = s.phase === 'toOpponent';
+        const head = aiHeads?.far[slot]?.current;
+        const offsetX = head ? head.x-rival.x : 0;
+        const offsetZ = head ? head.z-rival.z : 0.65;
+        const chaseX = outgoing ? clamp((s.legalLanding ? s.ball.x+s.ball.vx*0.12 : s.targetX)-offsetX, -halfW - 0.3, halfW + 0.3) : (slot === 0 ? 0 : 1.8);
+        const chaseZ = outgoing ? clamp((s.legalLanding ? s.ball.z + s.ball.vz * 0.14 : s.targetZ - 1.8)-offsetZ, COURT.farBaselineZ - 1.5, -1.3) : (slot === 0 ? COURT.farBaselineZ : -4.1);
+        if (outgoing || s.phase === 'toBounce' || s.phase === 'toStrike') {
+          const dx = chaseX - rival.x, dz = chaseZ - rival.z;
+          const k = Math.min(1, aiTrackSpeed * dt / Math.max(1e-6, Math.hypot(dx,dz)));
+          rival.x += dx*k; rival.z += dz*k;
+        }
       }
 
       if (s.phase === 'pointEnd') {
         s.phaseTimer -= dt;
-        if (s.phaseTimer <= 0 && !s.match.winner) positionForServe(s);
+        if (s.phaseTimer <= 0 && !s.match.winner) { positionForServe(s); armed.fill(false); }
         return null;
       }
 
@@ -574,25 +664,28 @@ export function createTennisController(initial: TennisState) {
         s.phaseTimer -= dt;
         s.serveQuality = 'wait';
         s.serveTiming = 0;
-        const playerServing = s.match.server === 'player' || s.match.format === 'practice';
+        const playerServing = s.match.server === 'player' && s.match.format !== 'practice';
         if (!playerServing) {
+          // Visible, continuous rival toss: ready hold then rise to contact.
+          const t = clamp((0.70 - s.phaseTimer) / 0.70,0,1);
+          s.ball.y = 1.2 + 1.15 * Math.sin(t*Math.PI/2);
           if (s.phaseTimer <= 0) return launchOpponentShot(s, true);
           return null;
         }
         // Keep ball cradled visibly at the athlete's toss hand & aim service target live as you shift!
-        const hSign = s.hand === 'left' ? -1 : 1;
-        s.ball.x = s.nearPlayers[0].x - hSign * 0.52;
+        const hSign = (bestSwing?.hand ?? s.hand) === 'left' ? -1 : 1;
+        s.ball.x = s.nearPlayers[serverSlot].x - hSign * 0.52;
         s.ball.y = 1.24;
         s.ball.z = COURT.nearBaselineZ - 0.65;
         const diagSign = s.match.deuceSide === 'deuce' ? -1 : 1;
-        s.targetX = clamp(diagSign * 1.9 + (s.nearPlayers[0].x - (s.match.deuceSide === 'deuce' ? 1.15 : -1.15)) * 0.65, -halfW * 0.82, halfW * 0.82);
+        s.targetX = diagSign * clamp(1.9 + diagSign * (s.nearPlayers[serverSlot].x - (s.match.deuceSide === 'deuce' ? 1.15 : -1.15)) * 0.65, 0.45, COURT.singlesHalfW - 0.45);
         s.targetZ = -COURT.serviceBoxZ * 0.72;
 
         if (bestSwing && bestSwing.on) {
           if (bestSwing.tossUp || bestSwing.tossLift) {
             s.phase = 'tossFlight';
             s.ballAge = 0;
-            s.ball.x = s.nearPlayers[0].x - hSign * 0.25;
+            s.ball.x = s.nearPlayers[serverSlot].x - hSign * 0.25;
             s.ball.y = 1.38;
             s.ball.z = COURT.nearBaselineZ - 0.52;
             // High juicy ~1.25s hang time so both kids and adults can read & nail the peak!
@@ -600,12 +693,12 @@ export function createTennisController(initial: TennisState) {
             s.ball.vx = 0;
             s.ball.vz = 0;
             // Require a fresh stroke after a dominant-hand tossLift so the toss itself cannot trigger the serve hit.
-            s.swingArmed = !bestSwing.tossLift;
+            s.swingArmed = armed[serverSlot] = !bestSwing.tossLift;
             s.lastOutcome = 'SWING AT PEAK!';
             return { kind: 'toss' };
           }
           if (s.swingArmed && bestSwing.speed >= pace.minSwing * 0.9 && contactGate.consume(s.swingId, 'direct-serve')) {
-            s.swingArmed = false;
+            s.swingArmed = armed[serverSlot] = false;
             s.swingId++;
             return executePlayerHit(s, bestSwing, true);
           }
@@ -624,7 +717,7 @@ export function createTennisController(initial: TennisState) {
 
         if (bestSwing && bestSwing.on && s.swingArmed && bestSwing.speed >= pace.minSwing * 0.85 && s.ballAge >= 0.14) {
           if (contactGate.consume(s.swingId, 'toss-serve')) {
-            s.swingArmed = false;
+            s.swingArmed = armed[serverSlot] = false;
             s.swingId++;
             return executePlayerHit(s, bestSwing, true);
           }
@@ -640,133 +733,117 @@ export function createTennisController(initial: TennisState) {
         return null;
       }
 
-      // Live ball flight using shared physics engine.
+      // Legal point decisions derive from the actual first ground contact.
+      const before = { x: s.ball.x, y: s.ball.y, z: s.ball.z };
       s.ballAge += dt;
       const step = stepBallistics(s.ball, dt, surface.physics, bounds);
-
-      if (step.hitNet) {
-        if (s.phase === 'toOpponent' && s.rallyHits === 1) return registerFault(s);
-        if (s.match.format === 'practice') {
-          positionForServe(s);
-          return { kind: 'net', x: s.ball.x, y: s.ball.y };
+      const hitter: Side = s.phase === 'toOpponent' ? 'player' : 'opponent';
+      const receiver: Side = hitter === 'player' ? 'opponent' : 'player';
+      const failFlight = (reason: string): TennisEvent =>
+        s.serveInFlight ? registerFault(s, s.serveInFlight) : scorePoint(s, receiver, reason);
+      if (step.hitNet) return failFlight('NET!');
+      if (step.landing) {
+        const { x, z } = step.landing;
+        const far = z < 0;
+        const side: Side = far ? 'opponent' : 'player';
+        s.lastBounce = { x, z, surface: s.surface };
+        if (!s.legalLanding) {
+          const legalCourt = side === receiver && Math.abs(x) <= halfW + 0.04 &&
+            Math.abs(z) <= COURT.nearBaselineZ + 0.04;
+          if (s.serveInFlight) {
+            const expected = (s.match.deuceSide === 'deuce' ? 1 : -1) * (hitter === 'player' ? -1 : 1);
+            const serviceLegal = legalCourt && Math.abs(x) <= COURT.singlesHalfW + 0.04 &&
+              x * expected >= -0.04 && Math.abs(z) <= COURT.serviceBoxZ + 0.04;
+            if (!serviceLegal) return registerFault(s, s.serveInFlight);
+            s.serveInFlight = null;
+          } else if (!legalCourt) return failFlight(Math.abs(x) > halfW ? 'OUT · WIDE' : 'OUT');
+          s.legalLanding = true;
+          if (hitter === 'player') {
+            s.bestRally = Math.max(s.bestRally, s.rallyHits);
+            if (s.match.format === 'practice' && !s.flightWasServe && (s.teamMode !== 'solo-doubles' || s.lastPlayerSlot === 0)) s.practiceHits++;
+            if (!s.flightWasServe && s.lastShot !== 'power') {
+              s.powerCharge = Math.min(3, s.powerCharge + 1);
+              s.powerReady = s.powerCharge >= 3;
+            }
+          } else s.phase = 'toStrike';
+          return { kind: 'bounce', side, x, z, surface: s.surface };
         }
-        const netWinner: Side = s.phase === 'toOpponent' ? 'opponent' : 'player';
-        scorePoint(s, netWinner, 'NET!');
-        return { kind: 'net', x: s.ball.x, y: s.ball.y };
+        return scorePoint(s, hitter, s.flightWasServe ? 'ACE!' : hitter === 'player' ? 'WINNER!' : 'DOUBLE BOUNCE', s.flightWasServe);
       }
 
-      if (step.bouncedNear) {
-        s.lastBounce = { x: s.ball.x, z: s.ball.z, surface: s.surface };
-        if (s.phase === 'toBounce') s.phase = 'toStrike';
-        else if (s.phase === 'toStrike' && s.ball.bouncesNear >= 2) {
-          if (s.match.format === 'practice') {
-            positionForServe(s);
-            return null;
-          }
-          return scorePoint(s, 'opponent', 'DOUBLE BOUNCE');
-        }
-        return { kind: 'bounce', side: 'player', x: s.ball.x, z: s.ball.z, surface: s.surface };
-      }
+      // Hard court exit only after a legal landing; before that it is the hitter's out.
+      const escaped = Math.abs(s.ball.z) > COURT.halfLen + 3.5 || Math.abs(s.ball.x) > halfW + 3.5 ||
+        s.ball.y < -1 || s.ballAge > 5;
+      if (escaped) return s.legalLanding
+        ? scorePoint(s, hitter, s.flightWasServe ? 'ACE!' : hitter === 'player' ? 'WINNER!' : 'MISSED!', s.flightWasServe)
+        : failFlight('OUT');
 
-      if (step.bouncedFar) {
-        s.lastBounce = { x: s.ball.x, z: s.ball.z, surface: s.surface };
-        if (s.phase === 'toOpponent') {
-          const isWide = Math.abs(s.ball.x) > halfW + 0.14;
-          const isLong = s.ball.z < COURT.farBaselineZ - 0.18;
-          if (!pace.forgivingNet && s.pace === 'pro' && (isWide || isLong)) {
-            return scorePoint(s, 'opponent', isWide ? 'OUT · WIDE' : 'OUT · LONG');
-          }
-          const distToBall = Math.abs(s.farPlayers[0].x - s.ball.x);
-          const aiReach = (s.pace === 'pro' ? 3.1 : s.pace === 'club' ? 2.85 : 2.5) - s.lastShotPower * 0.65;
-          if (distToBall > aiReach) {
-            const label = s.rallyHits === 1 ? 'ACE!' : Math.abs(s.ball.x) > halfW * 0.6 ? 'PASSING SHOT!' : 'WINNER!';
-            return scorePoint(s, 'player', label, s.rallyHits === 1);
-          }
-          return { kind: 'bounce', side: 'opponent', x: s.ball.x, z: s.ball.z, surface: s.surface };
+      // One fresh measured stroke per slot. Hold the measured head briefly; never project a ghost swing.
+      for (const inp of playersInput) {
+        if (!inp.on || inp.slot >= activeHumanSlots) continue;
+        if (incoming && armed[inp.slot] && inp.speed >= pace.minSwing && inp.fresh !== false) {
+          bufferedSwing[inp.slot] = { inp, ttl: 0.065 };
         }
       }
-
-      // Latch a player swing briefly (130ms input buffer) so swinging right as the ball drops connects cleanly!
-      if (bestSwing && bestSwing.on && s.swingArmed && bestSwing.speed >= pace.minSwing) {
-        bufferedSwing = { inp: bestSwing, ttl: 0.13 };
-        s.swingArmed = false;
-      }
-
-      // Check player return contact (generous Wii-Sports sweet spot window + real ball position).
-      if (s.phase === 'toStrike' || (s.phase === 'toBounce' && s.ball.z >= COURT.netZ + 3.2 && s.ball.y > 0.45)) {
-        const activeSwing =
-          bestSwing && bestSwing.on && bestSwing.speed >= pace.minSwing && bufferedSwing
-            ? bufferedSwing.inp
-            : bufferedSwing?.inp ?? null;
-        if (activeSwing && activeSwing.on) {
-          const distX = Math.abs(s.nearPlayers[activeSwing.slot].x - s.ball.x);
-          const distZ = Math.abs(s.ball.z - COURT.strikeZ);
-          const reachX = s.pace === 'pro' ? 3.0 : s.pace === 'club' ? 4.0 : 5.0;
-          const reachZ = s.pace === 'pro' ? 3.8 : 4.6;
-          if (distX <= reachX && distZ <= reachZ && contactGate.consume(s.swingId, `rally-${s.rallyHits}`)) {
-            bufferedSwing = null;
-            s.swingId++;
-            return executePlayerHit(s, activeSwing, false);
+      if (incoming && !s.serveInFlight && s.ball.z > 0.3) {
+        for (const inp of playersInput) {
+          const buffer = bufferedSwing[inp.slot];
+          if (!inp.on || !buffer || inp.slot >= activeHumanSlots) continue;
+          const p = s.nearPlayers[inp.slot];
+          // Unit harnesses may supply explicit head coordinates; live runtime always supplies measured rig head.
+          const head = inp.racket ?? { x: p.x + inp.hx * 0.95, y: 1.35+inp.hy*0.65+(inp.jumping?0.46:0), z: p.z-0.8 };
+          const oldHead = inp.previousRacket ?? head;
+          const t = racketContactFraction(before,s.ball,oldHead,head,s.pace);
+          if (t !== null && contactGate.consume(s.swingId, 'rally')) {
+            contactAt(s.ball,before,t);
+            bufferedSwing.fill(null); armed[inp.slot] = false; s.swingId++;
+            return executePlayerHit(s, buffer.inp, false);
           }
         }
-      }
-
-      // Solo doubles AI partner cleanly volleys/returns near-net balls on its side.
-      if (s.teamMode === 'solo-doubles' && s.phase === 'toStrike' && s.ball.z < COURT.strikeZ - 2.2) {
-        if (Math.abs(s.nearPlayers[1].x - s.ball.x) < 1.9 && contactGate.consume(s.swingId, `partner-${s.rallyHits}`)) {
-          s.swingId++;
-          return executePlayerHit(
-            s,
-            { slot: 1, x: s.nearPlayers[1].x, hx: -Math.sign(s.nearPlayers[1].x) * 0.25, hy: 0.2, vx: -s.nearPlayers[1].x * 0.4, vy: 0.5, speed: 2.2, jumping: false, tossUp: false, aimBias: -s.nearPlayers[1].x * 0.15, on: true },
-            false,
-          );
+        if (s.teamMode === 'solo-doubles') {
+          const p = s.nearPlayers[1];
+          const h = aiHeads?.partner ?? {previous:{x:p.x,y:1.15,z:p.z-0.75},current:{x:p.x,y:1.15,z:p.z-0.75}};
+          const t = racketContactFraction(before,s.ball,h.previous,h.current,s.pace);
+          if (t !== null && contactGate.consume(s.swingId,'partner')) {
+            contactAt(s.ball,before,t); s.swingId++;
+            return executePlayerHit(s,{slot:1,x:p.x,hx:0,hy:0.2,vx:-p.x*0.4,vy:0.5,speed:2.2,jumping:false,tossUp:false,aimBias:-p.x*0.15,on:true},false);
+          }
         }
       }
-
-      // Rival returns ball after it arrives at the far baseline area.
-      if (s.phase === 'toOpponent' && s.ball.z <= COURT.farBaselineZ + 1.5) {
-        const dist = Math.abs(s.farPlayers[0].x - s.ball.x);
-        const reach = (s.pace === 'pro' ? 3.3 : s.pace === 'club' ? 3.0 : 2.7) - s.lastShotPower * 0.5;
-        if (dist > reach || (s.lastShot === 'power' && dist > 1.85)) {
-          return scorePoint(s, 'player', s.rallyHits === 1 ? 'ACE!' : 'WINNER!', s.rallyHits === 1);
+      if (hitter === 'player' && s.legalLanding && s.ball.z < -0.3) {
+        for (const slot of (s.teamMode === 'singles' ? [0] : [0,1]) as (0|1)[]) {
+          const rival = s.farPlayers[slot];
+          const virtual = {x:rival.x,y:1.10,z:rival.z+0.65};
+          const h = aiHeads?.far[slot] ?? {previous:virtual,current:virtual};
+          const t = racketContactFraction(before,s.ball,h.previous,h.current,s.pace === 'pro' ? 'club' : 'chill');
+          if (t !== null) { contactAt(s.ball,before,t); return launchOpponentShot(s, false, slot); }
         }
-        return launchOpponentShot(s, false);
       }
-
-      // Ball sailed past near baseline unhit.
-      if ((s.phase === 'toBounce' || s.phase === 'toStrike') && (s.ball.z > COURT.nearBaselineZ + 2.6 || step.outOfBounds)) {
-        if (s.match.format === 'practice') {
-          positionForServe(s);
-          return null;
-        }
-        return scorePoint(s, 'opponent', 'MISSED!');
-      }
-
       return null;
     },
   };
 
-  function registerFault(s: TennisState): TennisEvent {
+  function registerFault(s: TennisState, server: Side): TennisEvent {
     s.match.faults++;
     if (s.match.faults >= 2) {
-      s.doubleFaults++;
-      scorePoint(s, 'opponent', 'DOUBLE FAULT');
+      if (server === 'player') s.doubleFaults++;
+      scorePoint(s, server === 'player' ? 'opponent' : 'player', 'DOUBLE FAULT');
       return { kind: 'fault', number: 2, doubleFault: true };
     }
     positionForServe(s);
+    armed.fill(false);
     s.lastOutcome = 'FAULT · 2ND SERVE';
     return { kind: 'fault', number: 1, doubleFault: false };
   }
 
   function executePlayerHit(s: TennisState, inp: PlayerSwingInput, isServe: boolean): TennisEvent {
-    const surface = TENNIS_SURFACES[s.surface];
     const pace = paceProfile(s.pace);
     const halfW = activeHalfWidth(s.teamMode);
 
     // Direction-first wing detection (+X = screen-right):
     // Right-hander: swinging right-to-left (pullSign <= -0.55) = FOREHAND, left-to-right (>= 0.55) = BACKHAND.
     // Pure forward depth punch uses which side of the torso the hand swung from.
-    const handSign = s.hand === 'left' ? -1 : 1;
+    const handSign = (inp.hand ?? s.hand) === 'left' ? -1 : 1;
     const domSide = inp.hx * handSign;
     const pullSign = inp.vx * handSign;
     const wing: Wing =
@@ -806,7 +883,7 @@ export function createTennisController(initial: TennisState) {
     // Full court width unlocked on Club & Pro so angled swings genuinely create winners!
     const widthFrac = s.pace === 'pro' ? 0.94 : s.pace === 'club' ? 0.88 : 0.72;
     const targetX = isServe
-      ? clamp(s.targetX + aim * 0.85, -halfW * 0.82, halfW * 0.82)
+      ? (s.match.deuceSide === 'deuce' ? -1 : 1) * clamp(Math.abs(s.targetX + aim * 0.85), 0.35, COURT.singlesHalfW - 0.35)
       : aim * halfW * widthFrac;
 
     // Depth scales directly with swing power (soft touch = short, hard whip = deep baseline drive!).
@@ -821,45 +898,26 @@ export function createTennisController(initial: TennisState) {
     // Ball speed & flight time scale continuously with swing speed!
     const powerSpeedMult = 0.78 + power * 0.68; // 0.78× gentle tap -> 1.46× blistering whip!
     const shotMult = shot === 'power' ? 1.24 : shot === 'smash' ? 1.28 : shot === 'serve' ? 1.16 : shot === 'drop' ? 0.68 : shot === 'slice' ? 0.9 : 1.0;
-    const baseTime = isServe ? 0.82 : shot === 'lob' ? 1.48 : shot === 'drop' ? 1.28 : 1.16;
+    const baseTime = isServe ? 1.04 : shot === 'lob' ? 1.65 : shot === 'drop' ? 1.40 : 1.35;
     const duration = clamp(baseTime / (pace.ballSpeed * powerSpeedMult * shotMult), 0.44, 1.65);
-    const kmh = Math.round(clamp((isServe ? 102 : 66) + power * (isServe ? 86 : 74) + (powered ? 24 : 0) + (shot === 'smash' ? 28 : 0) + (s.pace === 'pro' ? 14 : 0), 54, 212));
-
     const spinY = shot === 'topspin' ? 3.2 + power * 1.4 : shot === 'slice' || shot === 'drop' ? -2.4 : shot === 'power' ? 2.6 : 0.7 + power * 0.9;
     const spinX = inp.vx * (s.pace === 'pro' ? 0.24 : 0.14);
-
-    // Contact happens near the ball's actual X/Z (blended gently toward player's strike zone) — no weird teleport!
-    const origin = {
-      x: isServe ? s.nearPlayers[inp.slot].x + handSign * 0.3 : s.ball.x * 0.65 + s.nearPlayers[inp.slot].x * 0.35,
-      y: isServe ? (inp.jumping ? 2.55 : 2.25) : Math.max(0.82, Math.min(2.3, s.ball.y)),
-      z: isServe ? COURT.strikeZ - 0.3 : clamp(s.ball.z, COURT.strikeZ - 2.6, COURT.nearBaselineZ + 0.6),
-    };
-    s.ball = solveCourtLaunch({
-      from: origin,
-      targetX,
-      targetZ,
-      farZ: COURT.farBaselineZ - 0.4,
-      duration,
-      spinY,
-      spinX,
-      nearBounce: false,
-      profile: surface.physics,
-      court: courtBounds(s.teamMode),
-      forgiveNet: pace.forgivingNet || shot === 'lob' || shot === 'drop',
-      paddleVy: inp.vy,
-    });
-    s.ball.vz = -Math.abs(s.ball.vz);
-    s.ball.bouncesNear = 0;
-    s.ball.bouncesFar = 0;
-    s.ball.netHit = false;
+    // No relocating a live ball on contact. Direct serves are an explicit arcade assist.
+    const origin = { x: s.ball.x, y: s.ball.y, z: s.ball.z };
+    s.ball = solveTennisFlight(origin,targetX,targetZ,duration,spinY,spinX,s.surface,s.teamMode,
+      !pace.forgivingNet && !isServe && inp.vy < -0.75);
+    const kmh = Math.round(Math.hypot(s.ball.vx,s.ball.vy,s.ball.vz)*3.6);
+    s.serveInFlight = isServe ? 'player' : null;
+    s.lastPlayerSlot = inp.slot;
+    s.flightWasServe = isServe;
+    s.legalLanding = false;
     s.targetX = targetX;
     s.targetZ = targetZ;
     s.phase = 'toOpponent';
     s.ballAge = 0;
     s.ballVisible = true;
     s.rallyHits++;
-    s.bestRally = Math.max(s.bestRally, s.rallyHits);
-    if (s.match.format === 'practice') s.practiceHits++;
+
     s.lastShot = shot;
     s.lastWing = wing;
     s.lastShotPower = power;
@@ -879,8 +937,6 @@ export function createTennisController(initial: TennisState) {
       s.powerCharge = 0;
       s.lastOutcome = `POWER · ${kmh} KM/H`;
     } else if (!isServe) {
-      s.powerCharge = Math.min(3, s.powerCharge + 1);
-      if (s.powerCharge >= 3) s.powerReady = true;
       const tag = shot === 'smash' ? 'SMASH' : shot === 'drop' ? 'DROP' : shot === 'slice' ? 'SLICE' : shot === 'topspin' ? 'TOPSPIN' : wing.toUpperCase();
       s.lastOutcome = `${tag} · ${kmh} KM/H`;
     } else {

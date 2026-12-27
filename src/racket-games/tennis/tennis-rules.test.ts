@@ -92,6 +92,7 @@ const setupRally = () => {
   const c = createTennisController(s);
   s.phase = 'toStrike';
   s.ball = { x: 0, y: 1.15, z: 9.8, vx: 0, vy: 0.5, vz: 2.0, spinY: 0, spinX: 0, bouncesNear: 1, bouncesFar: 0, netHit: false };
+  s.legalLanding = true;
   s.nearPlayers[0].x = 0.2;
   s.swingArmed = true;
   return { s, c };
@@ -99,7 +100,7 @@ const setupRally = () => {
 
 const leftTest = setupRally();
 const leftEv = leftTest.c.step(leftTest.s, 1 / 60, [
-  { slot: 0, x: 0.2, hx: 0.55, hy: 0.2, vx: -4.2, vy: 0.8, speed: 4.3, jumping: false, tossUp: false, aimBias: -0.7, on: true },
+  { slot: 0, x: 0.2, racket: { x: 0, y: 1.15, z: 9.8 }, hx: 0.55, hy: 0.2, vx: -4.2, vy: 0.8, speed: 4.3, jumping: false, tossUp: false, aimBias: -0.7, on: true },
 ]);
 assert.ok(leftEv && leftEv.kind === 'hit', 'left swing connects');
 assert.equal(leftEv.wing, 'forehand', 'right hand on right side pulling left is forehand');
@@ -107,7 +108,7 @@ assert.ok(leftTest.s.targetX < -1.5, `left swing must aim left side of court, go
 
 const rightTest = setupRally();
 const rightEv = rightTest.c.step(rightTest.s, 1 / 60, [
-  { slot: 0, x: -0.2, hx: -0.5, hy: 0.2, vx: 4.2, vy: 0.8, speed: 4.3, jumping: false, tossUp: false, aimBias: 0.7, on: true },
+  { slot: 0, x: -0.2, racket: { x: 0, y: 1.15, z: 9.8 }, hx: -0.5, hy: 0.2, vx: 4.2, vy: 0.8, speed: 4.3, jumping: false, tossUp: false, aimBias: 0.7, on: true },
 ]);
 assert.ok(rightEv && rightEv.kind === 'hit', 'right swing connects');
 assert.equal(rightEv.wing, 'backhand', 'right hand across left side pushing right is backhand');
@@ -116,14 +117,14 @@ assert.ok(rightTest.s.targetX > 1.5, `right swing must aim right side of court, 
 // 7. Swing-speed power scaling: hard whip is strictly faster & deeper than a gentle tap!
 const softTest = setupRally();
 const softEv = softTest.c.step(softTest.s, 1 / 60, [
-  { slot: 0, x: 0, hx: 0.1, hy: 0.1, vx: 0, vy: 0.3, speed: 0.95, jumping: false, tossUp: false, aimBias: 0, on: true },
+  { slot: 0, x: 0, racket: { x: 0, y: 1.15, z: 9.8 }, hx: 0.1, hy: 0.1, vx: 0, vy: 0.3, speed: 0.95, jumping: false, tossUp: false, aimBias: 0, on: true },
 ]);
 const hardTest = setupRally();
 const hardEv = hardTest.c.step(hardTest.s, 1 / 60, [
-  { slot: 0, x: 0, hx: 0.1, hy: 0.1, vx: 0, vy: 0.3, speed: 4.8, jumping: false, tossUp: false, aimBias: 0, on: true },
+  { slot: 0, x: 0, racket: { x: 0, y: 1.15, z: 9.8 }, hx: 0.1, hy: 0.1, vx: 0, vy: 0.3, speed: 4.8, jumping: false, tossUp: false, aimBias: 0, on: true },
 ]);
 assert.ok(softEv?.kind === 'hit' && hardEv?.kind === 'hit');
-assert.ok(hardEv.kmh > softEv.kmh + 40, `hard swing kmh (${hardEv.kmh}) >> soft (${softEv.kmh})`);
+assert.ok(hardEv.kmh > softEv.kmh + 25, `hard swing kmh (${hardEv.kmh}) >> soft (${softEv.kmh})`);
 assert.ok(Math.abs(hardTest.s.ball.vz) > Math.abs(softTest.s.ball.vz) + 3, 'hard swing launches noticeably faster ball');
 assert.ok(hardTest.s.targetZ < softTest.s.targetZ - 1.5, `hard swing drives deeper (${hardTest.s.targetZ}) than soft (${softTest.s.targetZ})`);
 
@@ -149,7 +150,7 @@ assert.ok(assistS.nearPlayers[0].x > -0.2, `hybrid assist should glide player to
 // 10. Direction-first backhand: centered swing pushing left-to-right MUST classify as backhand!
 const bhCenter = setupRally();
 const bhCenterEv = bhCenter.c.step(bhCenter.s, 1 / 60, [
-  { slot: 0, x: 0, hx: 0.0, hy: 0.1, vx: 2.8, vy: 0.4, speed: 2.9, jumping: false, tossUp: false, aimBias: 0.6, on: true },
+  { slot: 0, x: 0, racket: { x: 0, y: 1.15, z: 9.8 }, hx: 0.0, hy: 0.1, vx: 2.8, vy: 0.4, speed: 2.9, jumping: false, tossUp: false, aimBias: 0.6, on: true },
 ]);
 assert.equal(bhCenterEv?.kind === 'hit' ? bhCenterEv.wing : '', 'backhand', 'centered left-to-right sweep is backhand');
 

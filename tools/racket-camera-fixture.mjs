@@ -37,6 +37,9 @@ export const installStubs = async (page) => {
       if (fx.right.raised) put(16, 0.66, 0.14, 1);
       else put(16, 0.5 + fx.right.x * 0.22, 0.42 - fx.right.y * 0.2, fx.right.seen ? 1 : 0);
 
+      for (const [wrist,pinky,index,thumb] of [[15,17,19,21],[16,18,20,22]]) {
+        lm[pinky]={...lm[wrist]};lm[index]={...lm[wrist]};lm[thumb]={...lm[wrist]};
+      }
       return [lm];
     };
     window.__ttBuildLandmarks = buildLandmarks;

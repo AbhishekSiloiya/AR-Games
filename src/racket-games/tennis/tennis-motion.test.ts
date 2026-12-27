@@ -103,7 +103,7 @@ assert.ok(fhWhip.swingVx < -2.0, `right-to-left whip must give negative swingVx,
 assert.ok(fhWhip.aimBias < -0.2, `right-to-left whip must steer aimBias left, got ${fhWhip.aimBias}`);
 assert.ok(fhWhip.speed > 2.0, `fast whip must produce high speed, got ${fhWhip.speed}`);
 
-// 5. Rolling 140ms peak stroke window preserves fast whip peak even if latest frame eased off.
+// 5. Rolling 95ms peak stroke window preserves fast whip peak even if latest frame eased off.
 const fhFollow = tracker.read(
   {
     present: true,
@@ -243,3 +243,15 @@ const tBack = transitionTracker.read({ present: true, body: fullBodyBack, aspect
 assert.equal(tBack.jumping, false, 'stepping back from close-up Start into full-body view must stay grounded');
 
 console.log('PASS lawn tennis motion: mirror-faithful tracking, grounded jump gate, live rescale, 3D depth punch, lean movement, backhand fairness, toss lift, kid/adult scaling, upper-body fallback, peak swing window, dedupe, stale & doubles lane sorting.');
+
+// Regression: a frozen camera frame cannot replay a previously fast swing.
+const stalePeak = tennisMotionTracker();
+const sample0 = {present:true,body:poseBody({rightWrist:[0.74,0.44,1]}),aspect:16/9,sequence:90,capturedAt:9000,receivedAt:9005};
+const sample1 = {...sample0,body:poseBody({rightWrist:[0.38,0.25,1]}),sequence:91,capturedAt:9050,receivedAt:9055};
+stalePeak.read(sample0,'right',adultCal,9010);
+assert.ok(stalePeak.read(sample1,'right',adultCal,9060).speed>2);
+const held = stalePeak.read(sample1,'right',adultCal,9120);
+assert.equal(held.speed,0);assert.equal(held.fresh,false);
+assert.equal(stalePeak.read(sample1,'right',adultCal,9270).valid,false);
+const resumed = stalePeak.read({...sample1,sequence:92,capturedAt:9300,receivedAt:9305},'right',adultCal,9310);
+assert.equal(resumed.speed,0,'reacquisition does not create a stroke');

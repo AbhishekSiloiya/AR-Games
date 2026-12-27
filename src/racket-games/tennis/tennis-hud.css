@@ -283,3 +283,16 @@
     height: 44px;
   }
 }
+
+.lt-column-labels { padding-block: 3px; font-size: 10px; letter-spacing: .07em; color: #a7b7ca; }
+.lt-warmup { position:absolute; left:50%; bottom: max(16px,env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; align-items:center; gap:10px; border:1px solid #c8d9b9; background:rgba(12,30,26,.92); color:#f5f4e8; padding:8px 12px; border-radius:12px; white-space:nowrap; }
+.lt-warmup[hidden] { display:none; }
+.lt-warmup b { color:#e8d98d; font-size:12px; letter-spacing:.09em; }
+.lt-warmup button { pointer-events:auto; min-height:44px; border:1px solid #b0bd9f; border-radius:8px; background:#f2e6ab; color:#152620; font:inherit; padding:0 10px; }
+@media(max-width:600px) { .lt-warmup { left:12px; transform:none; gap:6px; font-size:12px; } }
+
+@media(min-width:1000px) {
+  .lt-hud { --lt-t-body:17px; --lt-t-head:24px; }
+  .lt-column-labels { font-size:11px; }
+  .lt-row {grid-template-columns:1fr 28px 28px 44px; }
+}

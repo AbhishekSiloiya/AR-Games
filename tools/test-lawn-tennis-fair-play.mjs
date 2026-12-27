@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, existsSync } from 'node:fs';
+import { installStubs, installPoseFixture } from './racket-camera-fixture.mjs';
+const macDriver='/opt/homebrew/lib/node_modules/@playwright/mcp/node_modules/playwright/index.mjs';
+let executablePath=process.env.CHROMIUM_EXECUTABLE_PATH;
+let chromium;
+try { ({chromium}=await import(process.env.PLAYWRIGHT_MODULE_PATH??'playwright')); }
+catch (err) {
+  if(err.code!=='ERR_MODULE_NOT_FOUND'||!existsSync(macDriver)) throw err;
+  ({chromium}=await import(macDriver));
+  executablePath??='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+}
+const base=process.env.RACKET_GAMES_URL||'http://127.0.0.1:4190';
+const out='output/playwright/lawn-tennis-fair-play';
+mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({ executablePath,headless:true,args:['--enable-unsafe-swiftshader','--use-fake-ui-for-media-stream']});
+try {
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('/assets/music/')) errors.push(m.text());});
+  await page.goto(base+'/racket-games/tennis.html?sim');
+  await page.getByRole('button',{name:'Right',exact:true}).click();
+  await page.getByRole('button',{name:'Quick Play',exact:false}).click();
+  await page.locator('.lt-hud').waitFor({timeout:20000});
+  await page.getByText('0 / 3 legal returns',{exact:true}).waitFor();
+  await page.screenshot({path:out+'/01-quick-warmup.png'});
+
+  // Use actual simulator pointer events and live rendered racket/ball snapshots.
+  // No game state mutation: the feedback driver positions the pointer and swings
+  // as the ball approaches. The clock assist avoids long browser waits.
+  const warmup=await page.evaluate(()=>{
+    const game=window.__tennis;
+    let px=0,py=-0.1,high=0,rivalReturns=0,last='',hitCount=0;
+    for(let i=0;i<1500;i++){
+      const a=game.snapshot(),b=a.ball,h=a.racketHeads[0];
+      high=Math.max(high,a.practiceHits);
+      hitCount=Math.max(hitCount,a.rallyHits);
+      if(last==='toOpponent'&&a.phase==='toBounce')rivalReturns++;
+      last=a.phase;
+      if(!a.warmingUp) return {done:true,high,rivalReturns,hitCount,points:a.points,format:a.format};
+      if(h&&(a.phase==='toStrike'||a.phase==='toBounce')){
+        px=Math.max(-.95,Math.min(.95,px+(b.x-h.x)*.1));
+        py=Math.max(-.95,Math.min(.95,py+(b.y-h.y)*.17));
+        if(a.legalLanding&&Math.hypot(b.x-h.x,b.y-h.y,b.z-h.z)<.85)
+          px=Math.max(-.95,Math.min(.95,px+(i%2?.1:-.1)));
+      }else{px=0;py=-.1;}
+      dispatchEvent(new PointerEvent('pointermove',{clientX:(px+1)*innerWidth/2,clientY:(1-py)*innerHeight/2}));
+      game.advance(1000/60);
+    }
+    return {done:false,high,rivalReturns,hitCount,last:game.snapshot()};
+  });
+  assert.equal(warmup.done,true,JSON.stringify(warmup));
+  assert.ok(warmup.hitCount>=3,JSON.stringify(warmup));
+  assert.ok(warmup.rivalReturns>=1,JSON.stringify(warmup));
+  assert.equal(warmup.format,'rally');
+  assert.deepEqual(warmup.points,[0,0]);
+  await page.screenshot({path:out+'/02-quick-match.png'});
+
+  // Deterministic injected flights explicitly exercise scoreboard wiring.
+  // Separate from the above pointer-driven rally proof.
+  const result=await page.evaluate(()=>{
+    const g=window.__tennis,s=g.state;
+    const injected=(side,legal)=>{
+      const player=side==='player';
+      Object.assign(s,{phase:player?'toOpponent':'toBounce',legalLanding:legal,serveInFlight:null,
+        flightWasServe:false,ballAge:0,ball:{x:legal?0:5.5,y:0.165,z:player?-10.3:10.3,
+        vx:0,vy:-2,vz:player?-2:2,spinY:0,spinX:0,bouncesNear:0,bouncesFar:0,netHit:false}});
+      g.advance(17);
+      return g.snapshot().points;
+    };
+    const out=injected('player',false);
+    const winner=injected('player',true);
+    for(let i=0;i<6;i++)injected('opponent',false);
+    return {out,winner,end:g.snapshot()};
+  });
+  assert.deepEqual(result.out,[0,1]);
+  assert.deepEqual(result.winner,[1,1]);
+  assert.deepEqual(result.end.points,[7,1]);assert.equal(result.end.winner,'player');
+  assert.match(await page.locator('.lt-row-you .lt-pts').innerText(),/^7$/);
+  await page.screenshot({path:out+'/03-match-result.png'});
+  assert.deepEqual(errors,[]);
+
+  // Camera stream fixture (no physical camera). Confirm invalid pose freezes
+  // the actual runtime immediately, then reacquisition resumes.
+  const camera=await browser.newPage({viewport:{width:1280,height:720}});
+  await installStubs(camera);
+  await camera.goto(base+'/racket-games/tennis.html');
+  await camera.getByRole('button',{name:'Right',exact:true}).click();
+  await camera.getByRole('button',{name:'Step on Court',exact:false}).click();
+  await installPoseFixture(camera);
+  await camera.getByRole('button',{name:/Start Grass Match/i}).click();
+  await camera.locator('.lt-hud').waitFor({timeout:20000});
+  await camera.waitForFunction(()=>!window.__tennis.snapshot().recovering);
+  await camera.evaluate(()=>{window.__ttFixture.present=false;window.__ttPushPose();});
+  await camera.waitForFunction(()=>window.__tennis.snapshot().recovering);
+  const frozen=await camera.evaluate(()=>{
+    const g=window.__tennis,b=g.snapshot();
+    g.advance(1000);const a=g.snapshot();
+    return {before:b.ball,after:a.ball,beforePoints:b.points,afterPoints:a.points};
+  });
+  assert.deepEqual(frozen.before,frozen.after);assert.deepEqual(frozen.beforePoints,frozen.afterPoints);
+  await camera.screenshot({path:out+'/04-camera-recovery.png'});
+  await camera.evaluate(()=>{window.__ttFixture.present=true;window.__ttPushPose();});
+  await camera.waitForFunction(()=>!window.__tennis.snapshot().recovering);
+  // Synthetic pose stream deliberately raises off hand, lowers it, then swings.
+  await camera.evaluate(()=>{window.__ttFixture.left.raised=true;window.__ttPushPose();});
+  await camera.waitForFunction(()=>window.__tennis.snapshot().phase==='tossFlight');
+  await camera.evaluate(()=>{window.__ttFixture.left.raised=false;window.__ttFixture.right.x=.75;window.__ttPushPose();});
+  await camera.waitForTimeout(260);
+  await camera.evaluate(()=>{window.__ttFixture.right.x=-.75;window.__ttFixture.right.y=.3;window.__ttPushPose();});
+  await camera.waitForFunction(()=>window.__tennis.snapshot().rallyHits>=1,{},{timeout:7000});
+  await camera.screenshot({path:out+'/05-camera-fixture-serve.png'});
+  await camera.close();
+  // WebGL failure must be visible instead of a black canvas.
+  const noGpu=await browser.newPage({viewport:{width:375,height:812}});
+  await noGpu.addInitScript(()=>{
+    const native=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(kind,...args){return /^webgl/i.test(kind)?null:native.call(this,kind,...args);};
+  });
+  await noGpu.goto(base+'/racket-games/tennis.html?sim');
+  const cta=await noGpu.getByRole('button',{name:'Quick Play',exact:false}).boundingBox();
+  assert.ok(cta&&cta.y+cta.height<812,'Quick play should be above fold on mobile');
+  await noGpu.getByRole('button',{name:'Right',exact:true}).click();
+  await noGpu.getByRole('button',{name:'Quick Play',exact:false}).click();
+  await noGpu.getByText('3D graphics could not start.',{exact:false}).waitFor();
+  assert.equal(await noGpu.locator('.lt-lobby').count(),1);
+  await noGpu.screenshot({path:out+'/06-no-webgl-mobile.png'});
+  await noGpu.close();
+  console.log('PASS Lawn Tennis browser: actual simulator legal warm-up and rival return, injected first-to-7 scoring/HUD, camera fixture loss/recovery and serve, mobile Quick Play, no-WebGL fallback.');
+} finally {await browser.close();}

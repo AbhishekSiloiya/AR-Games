@@ -3,7 +3,7 @@ import type { TennisSurfaceId } from './tennis-surfaces.ts';
 
 export type Handedness = 'left' | 'right';
 export type TennisPace = 'chill' | 'club' | 'pro';
-export type TennisMatchFormat = 'practice' | 'quick' | 'bo3' | 'bo5';
+export type TennisMatchFormat = 'practice' | 'rally' | 'quick' | 'bo3' | 'bo5';
 export type TennisTeamMode = 'singles' | 'solo-doubles' | 'coop-doubles';
 export type TennisMusicChoice = 'auto' | 'procedural' | 'funky-disco' | 'city-loop' | 'ascend-loop' | 'off';
 
@@ -31,7 +31,7 @@ const isSurface = (v: unknown): v is TennisSurfaceId =>
   v === 'grass' || v === 'clay' || v === 'hard' || v === 'night';
 const isPace = (v: unknown): v is TennisPace => v === 'chill' || v === 'club' || v === 'pro';
 const isFormat = (v: unknown): v is TennisMatchFormat =>
-  v === 'practice' || v === 'quick' || v === 'bo3' || v === 'bo5';
+  v === 'practice' || v === 'rally' || v === 'quick' || v === 'bo3' || v === 'bo5';
 const isTeamMode = (v: unknown): v is TennisTeamMode =>
   v === 'singles' || v === 'solo-doubles' || v === 'coop-doubles';
 const isMusic = (v: unknown): v is TennisMusicChoice =>

@@ -45,6 +45,7 @@ jobs:
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
           export PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/racket-smoke/node_modules/playwright-core/index.mjs"
           node tools/test-racket-games-smoke.mjs
+          node tools/test-lawn-tennis-fair-play.mjs
       - name: Save the verified build
         id: artifact
         if: github.event_name == 'push'
