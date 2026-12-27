@@ -72,7 +72,7 @@ export function racketInput() {
         const y = switchingFromHand ? output.y + (ty - output.y) * 0.5 : ty;
         const dt = previousTime > 0 ? (observation.capturedAt - previousTime) / 1000 : 0;
         // First observation after full loss establishes position with zero swing velocity.
-        const continuous = previousSource !== 'lost' && dt >= 0.015 && dt <= 0.22;
+        const continuous = previousSource === source && dt >= 0.015 && dt <= 0.15;
         const vx = continuous ? clamp((x - output.x) / dt, -12, 12) : 0;
         const vy = continuous ? clamp((y - output.y) / dt, -12, 12) : 0;
         previousSeq = observation.sequence;
@@ -96,7 +96,7 @@ export function racketInput() {
         const x = switching ? output.x + (tx - output.x) * 0.5 : tx;
         const y = switching ? output.y + (ty - output.y) * 0.5 : ty;
         const dt = previousTime > 0 ? (sampleT - previousTime) / 1000 : 0;
-        const continuous = previousSource !== 'lost' && dt >= 0.015 && dt <= 0.22;
+        const continuous = previousSource === 'hand' && dt >= 0.015 && dt <= 0.15;
         const vx = continuous ? clamp((x - output.x) / dt, -12, 12) : 0;
         const vy = continuous ? clamp((y - output.y) / dt, -12, 12) : 0;
         const fresh = previousSource !== 'hand' || sampleT > previousTime;

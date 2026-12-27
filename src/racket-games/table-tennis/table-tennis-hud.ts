@@ -112,7 +112,7 @@ export function tableTennisHud(stageHost: HTMLElement, stageNumber: number, hand
       } else if (s.matchMode === 'set') {
         put(scoreHead, `YOU VS ${lesson.rivalName.toUpperCase()}`);
         put(scoreEl, `${s.playerPoints} : ${s.opponentPoints}`);
-        put(rallyEl, s.powerReady ? '⚡ GOLDEN POWER READY!' : `PTS ${s.score} · STREAK ${s.streak}`);
+        put(rallyEl, s.powerReady ? '⚡ GOLDEN POWER READY!' : `SKILL ${s.score} · STREAK ${s.streak}`);
       } else {
         put(scoreHead, `${hand === 'left' ? 'LEFT' : 'RIGHT'} HAND · SCORE`);
         put(scoreEl, String(s.score));
@@ -121,7 +121,7 @@ export function tableTennisHud(stageHost: HTMLElement, stageNumber: number, hand
       put(
         clockEl,
         opts.practiceLeft !== null
-          ? `${Math.ceil(opts.practiceLeft)}s`
+          ? `${opts.practiceLeft} HITS LEFT`
           : s.matchMode === 'set'
             ? `SET TO ${s.targetPoints}`
             : `${Math.max(0, Math.ceil(60 - Math.max(0, t)))}s`,
@@ -164,7 +164,7 @@ export function tableTennisHud(stageHost: HTMLElement, stageNumber: number, hand
         put(cueTitle, `SWING ${wingLabel(wing)}`);
         put(cueHint, s.lob ? 'Strike cleanly at the peak!' : 'Swing through the ball');
       } else if (s.phase === 'toBounce') {
-        put(cueLabel, opts.practiceLeft !== null ? `PRACTICE · ${Math.ceil(opts.practiceLeft)}s` : s.drill.toUpperCase());
+        put(cueLabel, opts.practiceLeft !== null ? `PRACTICE · ${opts.practiceLeft} HITS LEFT` : s.drill.toUpperCase());
         put(cueTitle, 'WATCH THE BOUNCE');
         put(cueHint, 'Wait for the bounce before swinging');
       } else if (s.phase === 'toOpponent') {

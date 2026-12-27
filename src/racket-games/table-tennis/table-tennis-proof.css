@@ -405,3 +405,12 @@
 .tt-input-picker p { font-size:14px; line-height:1.5; max-width:55ch; }
 
 .player-inset:has(.racket-preview) > span { max-width:calc(100% - 12px); font-size:clamp(7px, 1.1vw, 11px); }
+
+/* Put the primary action before the configuration panels. */
+.tt-quick-note {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e4e8ff;
+  margin: 12px 0 22px;
+  line-height: 1.4;
+}

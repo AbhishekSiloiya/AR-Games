@@ -97,6 +97,8 @@ const backObs = { ...backHit!, face: 'back' as const, sequence: 4, capturedAt: 1
 const backRead = hybrid.read(backObs, dual!, true, 1130, { wrist, shoulderSpan: 0.16, handTime: 1130, handValid: true, allowHandFallback: true });
 assert.equal(backRead.source, 'face-back');
 assert.equal(backRead.face, 'back');
+assert.equal(backRead.hand.vx, 0, 'source switch rebases rather than creating a hit');
+assert.equal(fallback.hand.vx, 0, 'hand fallback does not invent a swing');
 const totalLoss = hybrid.read(null, dual!, true, 1200, { wrist: null, shoulderSpan: 0.16, handTime: 1200, handValid: false, allowHandFallback: true });
 assert.equal(totalLoss.valid, false, 'losing both face and hand reports lost');
 

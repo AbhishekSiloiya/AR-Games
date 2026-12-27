@@ -67,7 +67,8 @@ function App() {
   const equipSkin = (id: PaddleSkinId) => setProgress(selectPaddleSkin(id));
 
   useEffect(() => {
-    void TableTennisPlay.warm();
+    // Preload only after successful renderer import, and handle unavailable WebGL.
+    void import('../../engine.ts').then(() => import('./tabletennis.ts')).catch(() => {});
     // Simulator readiness skips camera setup, but still needs the input listeners.
     if (sim && video.current) void startPose(video.current);
   }, []);
@@ -110,12 +111,22 @@ function App() {
     return () => removeEventListener('pointermove', mirrorMouse);
   }, [settings.hand]);
 
-  const startPlay = () => {
+  const starting = useRef(false);
+  const startPlay = async () => {
+    if (starting.current) return;
     if (!settings.hand) return;
     if (settings.input === 'racket' && !racketTracker.snapshot().ready) { setScreen({ at: 'setup' }); return; }
-    setPaused(false);
-    void setAudioPaused(false);
-    setScreen({ at: 'play', roundId: ++roundCounter.current });
+    starting.current = true;
+    try {
+      await import('../../engine.ts');
+      setError('');
+      setPaused(false);
+      void setAudioPaused(false);
+      setScreen({ at: 'play', roundId: ++roundCounter.current });
+    } catch {
+      setError('3D graphics could not start. Enable hardware acceleration and use a WebGL2-capable browser, then reload and try again.');
+      setScreen({ at: 'lobby' });
+    } finally { starting.current = false; }
   };
   const startPlayRef = useRef(startPlay);
   startPlayRef.current = startPlay;
@@ -258,6 +269,21 @@ function App() {
                 Choose your paddle hand and step onto the court. Choose hand controls or try tracking the colored face of your real racket.
               </p>
 
+              <div className="tt-actions">
+                <button
+                  type="button"
+                  className="primary giant"
+                  onClick={() => void startCameraAndSetup(false)}
+                >
+                  {settings.hand ? `Quick Play · Ready with ${settings.hand} hand` : 'Quick Play · Open Camera'}
+                </button>
+                {sim && settings.hand && settings.input === 'hand' && (
+                  <button type="button" onClick={startPlay}>
+                    Play in Simulator
+                  </button>
+                )}
+              </div>
+              <p className="tt-quick-note">Frame your shoulders and paddle hand. Complete 3 practice returns, then play.</p>
               <fieldset className="tt-input-picker">
                 <legend>Controller</legend>
                 <div className="seg">
@@ -293,20 +319,6 @@ function App() {
                 )}
               </fieldset>
 
-              <div className="tt-actions">
-                <button
-                  type="button"
-                  className="primary giant"
-                  onClick={() => void startCameraAndSetup(false)}
-                >
-                  {settings.hand ? `Ready with ${settings.hand} hand ↗` : 'Open Camera & Pick Hand ↗'}
-                </button>
-                {sim && settings.hand && settings.input === 'hand' && (
-                  <button type="button" onClick={startPlay}>
-                    Play in Simulator
-                  </button>
-                )}
-              </div>
               {error && <p className="error">{error}</p>}
             </div>
 
@@ -432,7 +444,7 @@ function App() {
                     checked={settings.practice}
                     onChange={(e) => updateSettings({ practice: e.target.checked })}
                   />
-                  Practice warm-up first <small className="dim">(12s)</small>
+                  Practice warm-up first <small className="dim">(3 legal returns)</small>
                 </label>
               </div>
             </aside>

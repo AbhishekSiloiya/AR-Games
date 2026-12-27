@@ -78,7 +78,7 @@ export default async function tableTennis({
     hand,
     pace: paceScale,
     practice: settings.practice,
-    serve: 'toss',
+    serve: settings.practice ? 'feed' : 'toss',
     matchMode,
     targetPoints: 5,
   });
@@ -239,7 +239,8 @@ export default async function tableTennis({
     pace: settings.pace,
     circles: settings.circles,
     practice: practicing,
-    practiceLeft: practicing ? Math.max(0, 12 - practiceTime) : 0,
+    practiceLeft: practicing ? Math.max(0, 3 - state.practiceHits) : 0,
+    practiceHits: state.practiceHits,
     phase: state.phase,
     matchMode: state.matchMode,
     playerPoints: state.playerPoints,
@@ -312,7 +313,9 @@ export default async function tableTennis({
           allowHandFallback: true,
         })
       : null;
-    trackingSource = usesRacket ? objectRead!.source : poseRead.valid ? 'hand' : 'lost';
+    const nextSource = usesRacket ? objectRead!.source : poseRead.valid ? 'hand' : 'lost';
+    if (nextSource !== trackingSource) paddle.reset();
+    trackingSource = nextSource;
     const read = usesRacket
       ? {
           ...poseRead,
@@ -360,7 +363,7 @@ export default async function tableTennis({
         paused: manual,
         recovering: true,
         recoveryReason,
-        practiceLeft: practicing ? Math.max(0, 12 - practiceTime) : null,
+        practiceLeft: practicing ? Math.max(0, 3 - state.practiceHits) : null,
       });
       return;
     }
@@ -370,7 +373,7 @@ export default async function tableTennis({
         paused: true,
         recovering: false,
         recoveryReason,
-        practiceLeft: practicing ? Math.max(0, 12 - practiceTime) : null,
+        practiceLeft: practicing ? Math.max(0, 3 - state.practiceHits) : null,
       });
       return;
     }
@@ -378,7 +381,7 @@ export default async function tableTennis({
     let t: number | null;
     if (practicing) {
       if (read.valid) practiceTime += dt;
-      if (practiceTime >= 12 || state.practiceHits >= 3) finishPractice();
+      if (state.practiceHits >= 3) finishPractice();
       if (practicing) {
         t = -4;
         stageHud('clock', '');
@@ -387,7 +390,7 @@ export default async function tableTennis({
         t = tick(0);
       }
     } else {
-      t = tick(rawDt);
+      t = tick(read.valid ? rawDt : 0);
     }
     if (t === null) return;
     time = t;
@@ -469,6 +472,7 @@ export default async function tableTennis({
         } else if (event.kind === 'opponent-bounce') {
           arena.triggerBounceRipple(event.x, event.z);
           sfx('impactWood_medium', { vol: 0.22, rate: 1.25 });
+          if (!practicing && state.matchMode === 'arcade' && event.points) ui.flashCallout('IN!', '+' + event.points + ' skill points', 'hit', 0.55);
         } else if (event.kind === 'hit' || event.kind === 'smash' || event.kind === 'serve-hit') {
           paddle.hit();
           const hitRate = event.shot === 'smash' ? 1.25 : event.shot === 'slice' ? 1.38 : event.shot === 'topspin' ? 1.15 : 1.05;
@@ -478,14 +482,14 @@ export default async function tableTennis({
             blip(640 + state.powerCharge * 110, 0.065, 'sine', undefined, 0.11);
           }
           if (event.powered) {
-            triggerJuice('power', { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: 'GOLDEN POWER!' });
-            ui.flashCallout('GOLDEN POWER!', `${event.shot.toUpperCase()} · +${event.points}`, 'smash', 0.9);
+            triggerJuice('power', { x: event.x, y: event.y, z: state.ball.z }, { label: 'GOLDEN POWER!' });
+            ui.flashCallout('GOLDEN POWER!', `${event.shot.toUpperCase()}`, 'smash', 0.9);
           } else if (event.kind === 'smash') {
-            triggerJuice('smash', { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: 'SMASH!' });
-            ui.flashCallout('SMASH!', `${event.wing.toUpperCase()} · +${event.points}`, 'smash', 0.9);
+            triggerJuice('smash', { x: event.x, y: event.y, z: state.ball.z }, { label: 'SMASH!' });
+            ui.flashCallout('SMASH!', `${event.wing.toUpperCase()}`, 'smash', 0.9);
           } else if (event.kind === 'serve-hit') {
-            triggerJuice('smash', { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: state.lastOutcome || 'SERVE!' });
-            ui.flashCallout(state.lastOutcome || 'POWER SERVE!', `${event.shot.toUpperCase()} · +${event.points}`, 'smash', 0.85);
+            triggerJuice('smash', { x: event.x, y: event.y, z: state.ball.z }, { label: state.lastOutcome || 'SERVE!' });
+            ui.flashCallout(state.lastOutcome || 'POWER SERVE!', `${event.shot.toUpperCase()}`, 'smash', 0.85);
           } else {
             const burstHex = event.shot === 'slice' ? '#7dd3fc' : event.shot === 'topspin' || event.targetHit ? '#ffda66' : '#7ef7df';
             const title = event.targetHit
@@ -496,7 +500,7 @@ export default async function tableTennis({
                   ? 'TOPSPIN!'
                   : `${event.wing.toUpperCase()}!`;
             const juiceAction: JuiceAction = event.targetHit ? 'target' : event.shot === 'slice' || event.shot === 'topspin' ? 'spin' : 'hit';
-            triggerJuice(juiceAction, { x: event.x, y: event.y, z: TABLE.strikeZ }, { points: event.points, label: title, accentHex: burstHex });
+            triggerJuice(juiceAction, { x: event.x, y: event.y, z: state.ball.z }, { label: title, accentHex: burstHex });
             const sub = event.shot === 'slice'
               ? 'Floating backspin chop'
               : event.shot === 'topspin'
@@ -509,13 +513,13 @@ export default async function tableTennis({
             ui.flashCallout(title, sub, 'hit', 0.72);
           }
         } else if (event.kind === 'ace') {
-          triggerJuice('ace', { x: event.x, y: TABLE.topY + 0.5, z: event.z }, { points: event.points, label: event.powered ? 'GOLDEN ACE!' : 'ACE!' });
-          ui.flashCallout(event.powered ? 'GOLDEN ACE! +4' : 'ACE! +3', 'Point won · Unreachable angle!', 'ace', 1.0);
+          triggerJuice('ace', { x: event.x, y: TABLE.topY + 0.5, z: event.z }, { points: state.matchMode === 'arcade' ? event.points : 1, label: event.powered ? 'GOLDEN WINNER!' : 'POINT WON!' });
+          ui.flashCallout(event.powered ? 'GOLDEN WINNER!' : 'POINT WON!', 'Legal return · You +1 point', 'ace', 1.0);
         } else if (event.kind === 'net') {
           triggerJuice('net', { x: event.x, y: event.y, z: TABLE.netZ });
           ui.flashCallout('NET!', state.matchMode === 'set' ? `${lesson.rivalName} +1 point` : 'Lift just over the net', 'miss', 0.8);
         } else if (event.kind === 'miss') {
-          triggerJuice('miss', { x: pState.x, y: pState.y, z: TABLE.strikeZ }, { label: event.reason });
+          triggerJuice('miss', { x: state.ball.x, y: state.ball.y, z: state.ball.z }, { label: event.reason });
           ui.flashCallout(event.reason, state.matchMode === 'set' ? `${lesson.rivalName} +1 point` : 'Reset toward center', 'miss', 0.85);
         } else if (event.kind === 'early-cue') {
           sfx('tick', { vol: 0.35, rate: 0.85 });
@@ -538,7 +542,7 @@ export default async function tableTennis({
       paused: manual,
       recovering: false,
       recoveryReason,
-      practiceLeft: practicing ? Math.max(0, 12 - practiceTime) : null,
+      practiceLeft: practicing ? Math.max(0, 3 - state.practiceHits) : null,
     });
     music.intensity(practicing ? 0.2 : lesson.level + Math.min(0.22, state.streak * 0.025));
   };
