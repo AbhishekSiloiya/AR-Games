@@ -88,6 +88,7 @@ export default async function lawnTennis({
   let manual = false;
   let ended = false;
   let celebrateTimer = 0;
+  let jumpAirSec = 0;
   let lostSince: number | null = null;
   let recovering = false;
   let recoveryReason = 'Step into view';
@@ -349,6 +350,13 @@ export default async function lawnTennis({
     const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && (state.lastOutcome.includes('WINNER') || state.lastOutcome.includes('PASSING') || state.lastOutcome.includes('ACE')));
     const rivalWon = state.match.winner === 'opponent';
     const playerServingToss = state.phase === 'tossFlight' && (state.match.server === 'player' || state.match.format === 'practice');
+    // Hard max jump hang-time guard so a camera glitch can never leave the athlete hovering in the air!
+    if (inputs[0]?.jumping) {
+      jumpAirSec = Math.min(1.0, jumpAirSec + dt);
+    } else {
+      jumpAirSec = 0;
+    }
+    const groundedJump = !!inputs[0]?.jumping && jumpAirSec <= 0.55;
     heroRig.update(
       dt,
       {
@@ -358,7 +366,7 @@ export default async function lawnTennis({
         liveOffHy: livePose[0]?.offHy,
         serveTossActive: playerServingToss,
         celebrating: playerWon,
-        jumping: inputs[0]?.jumping,
+        jumping: groundedJump,
       },
       motionFx,
     );
