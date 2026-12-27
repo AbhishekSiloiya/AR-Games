@@ -203,6 +203,10 @@ export default async function lawnTennis({
       if (reading.valid) {
         anyValid = true;
         if (reading.upperBodyOnly) upperBodyOnly = true;
+        // Gently re-center only when standing relaxed before a serve (never fight an active lean!).
+        if (state.phase === 'serveHold' && Math.abs(reading.moveX) < 0.15 && Math.abs(pl.lean) < 0.12) {
+          trackers[slot].driftCenter(pl.body, 0.015);
+        }
         livePose[slot] = { hx: reading.hx, hy: reading.hy, offHy: reading.offHy };
         inputs.push({
           slot: slot as 0 | 1,
@@ -211,9 +215,11 @@ export default async function lawnTennis({
           hy: reading.hy,
           vx: reading.swingVx,
           vy: reading.swingVy,
+          vz: reading.swingVz,
           speed: reading.speed,
           jumping: reading.jumping,
           tossUp: reading.tossUp,
+          tossLift: reading.tossLift,
           aimBias: reading.aimBias,
           on: true,
         });
@@ -342,6 +348,7 @@ export default async function lawnTennis({
 
     const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && (state.lastOutcome.includes('WINNER') || state.lastOutcome.includes('PASSING') || state.lastOutcome.includes('ACE')));
     const rivalWon = state.match.winner === 'opponent';
+    const playerServingToss = state.phase === 'tossFlight' && (state.match.server === 'player' || state.match.format === 'practice');
     heroRig.update(
       dt,
       {
@@ -349,6 +356,7 @@ export default async function lawnTennis({
         liveHx: livePose[0]?.hx,
         liveHy: livePose[0]?.hy,
         liveOffHy: livePose[0]?.offHy,
+        serveTossActive: playerServingToss,
         celebrating: playerWon,
         jumping: inputs[0]?.jumping,
       },

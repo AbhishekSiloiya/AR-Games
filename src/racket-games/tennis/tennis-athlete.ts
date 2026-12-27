@@ -16,6 +16,8 @@ export type AthleteVisualState = {
   liveHx?: number;
   liveHy?: number;
   liveOffHy?: number;
+  /** True while player's own serve ball is airborne so athlete holds automatic trophy pose! */
+  serveTossActive?: boolean;
   jumping?: boolean;
   running?: number;
   celebrating?: boolean;
@@ -220,20 +222,37 @@ export async function createTennisAthlete(
   const restShinL = saveRest(lowerLegL);
   const restShinR = saveRest(lowerLegR);
 
-  // Crisp, TV-readable tennis racket built in world-space meters.
-  // Local +Y = shaft handle -> racket tip. Local +Z = string face normal.
+  // Crisp, anatomically proportioned tennis racket built in world-space meters.
+  // Local (0,0,0) = center of palm grip; +Y = handle -> racket tip; +Z = string face normal.
   const racketRoot = node(scene.root);
   racketRoot.name = `tennis-racket-${profile.id}`;
-  racketRoot.setLocalScale(1.02, 1.02, 1.02);
-  node(racketRoot, shapes.cylinder(0.028, 0.36, 12), gripMat, [0, 0.08, 0]);
-  const thL = node(racketRoot, shapes.box(0.032, 0.28, 0.028), frameMat, [-0.072, 0.35, 0]);
-  thL.setLocalEulerAngles(0, 0, 26);
-  const thR = node(racketRoot, shapes.box(0.032, 0.28, 0.028), frameMat, [0.072, 0.35, 0]);
-  thR.setLocalEulerAngles(0, 0, -26);
-  node(racketRoot, shapes.box(0.24, 0.032, 0.03), frameMat, [0, 0.45, 0]);
-  const headCenter = node(racketRoot, undefined, undefined, [0, 0.70, 0]);
-  node(headCenter, shapes.ring(0.22, 0.295, 28), frameMat);
-  node(headCenter, shapes.circle(0.222, 24), stringMat);
+  racketRoot.setLocalScale(1.0, 1.0, 1.0);
+  const capMat = lit(profile.trimHex || '#fde047', { fog: false });
+  const shaftMat = lit('#cbd5e1', { fog: false });
+  const gridMat = flat('#ffffff', { opacity: 0.42, twoSided: true, fog: false });
+  // Wrapped grip (centered cleanly inside palm at y=0) + butt cap + tapered collar + true V-throat!
+  node(racketRoot, shapes.cylinder(0.033, 0.038, 12), capMat, [0, -0.10, 0]);
+  node(racketRoot, shapes.cylinder(0.025, 0.24, 12), gripMat, [0, 0.02, 0]);
+  node(racketRoot, shapes.cylinder(0.031, 0.045, 12), shaftMat, [0, 0.145, 0]);
+  // Two angled V-throat beams pinned precisely from collar (0, 0.15) to lower hoop (±0.115, 0.415)!
+  // PlayCanvas +Z rotation tilts +Y toward -X, so left beam uses +thDeg and right beam uses -thDeg.
+  const thLen = Math.hypot(0.115, 0.265);
+  const thDeg = (Math.atan2(0.115, 0.265) * 180) / Math.PI;
+  const thL = node(racketRoot, shapes.box(0.032, thLen, 0.026), frameMat, [-0.058, 0.285, 0]);
+  thL.setLocalEulerAngles(0, 0, thDeg);
+  const thR = node(racketRoot, shapes.box(0.032, thLen, 0.026), frameMat, [0.058, 0.285, 0]);
+  thR.setLocalEulerAngles(0, 0, -thDeg);
+  node(racketRoot, shapes.box(0.20, 0.028, 0.026), frameMat, [0, 0.395, 0]);
+  const headCenter = node(racketRoot, undefined, undefined, [0, 0.625, 0]);
+  node(headCenter, shapes.ring(0.215, 0.275, 32), frameMat);
+  node(headCenter, shapes.circle(0.217, 24), stringMat);
+  // Crisp thin cross-string pattern so the racket unmistakably reads as a tennis racket!
+  for (const sx of [-0.12, -0.06, 0, 0.06, 0.12]) {
+    node(headCenter, shapes.box(0.008, 0.38 - Math.abs(sx) * 0.7, 0.006), gridMat, [sx, 0, 0]);
+  }
+  for (const sy of [-0.12, -0.06, 0, 0.06, 0.12]) {
+    node(headCenter, shapes.box(0.38 - Math.abs(sy) * 0.7, 0.008, 0.006), gridMat, [0, sy, 0]);
+  }
 
   // Long sweeping comet ribbon trail for dramatic full racket swings!
   const TRAIL = 16;
@@ -509,21 +528,31 @@ export async function createTennisAthlete(
             torsoLeanDeg = 10;
           }
         }
+      } else if (st.serveTossActive) {
+        // Automatic textbook serve trophy pose while ball is aloft — unmistakable cue to whip overhead!
+        upperDir = [0.62, 0.42, -0.35];
+        lowerDir = [0.22, 0.94, -0.22];
+        racketDir = [0.26, 0.92, -0.28];
+        offUpperDir = [-0.28, 0.88, 0.36];
+        offLowerDir = [-0.14, 0.96, 0.2];
+        torsoTwistDeg = 28;
+        torsoLeanDeg = -10;
       } else {
-        // === LIVE 1:1 HAND, TORSO & OFF-HAND MIRRORING (feels directly wired to YOU!) ===
-        // Convert screen-space mHx into athlete-local domSide (+right for RH).
+        // === LIVE 1:1 HAND, TORSO & OFF-HAND MIRRORING (clear athletic silhouette!) ===
+        // Hold racket cleanly out to dominant side & forward — NEVER hidden behind head!
         const handSide = mHx * (handedness === 'left' ? -1 : 1);
         const hY = clamp(mHy, -0.8, 1.15);
-        torsoTwistDeg = clamp(handSide * 26, -26, 26);
+        torsoTwistDeg = clamp(handSide * 24, -26, 26);
         torsoLeanDeg = 12 + runMag * 8;
 
-        upperDir = [clamp(0.28 + handSide * 0.62, -0.65, 0.96), clamp(-0.58 + hY * 0.85, -0.82, 0.88), clamp(0.68 - Math.abs(handSide) * 0.22, 0.2, 0.9)];
-        lowerDir = [clamp(0.18 + handSide * 0.72, -0.82, 0.96), clamp(-0.08 + hY * 0.88, -0.5, 0.96), clamp(0.82 - Math.abs(handSide) * 0.2, 0.25, 0.95)];
-        racketDir = [clamp(handSide * 0.68 + 0.12, -0.85, 0.9), clamp(0.64 + hY * 0.32, 0.18, 0.98), 0.48];
+        upperDir = [clamp(0.56 + handSide * 0.46, -0.58, 0.98), clamp(-0.56 + hY * 0.78, -0.82, 0.86), clamp(0.56 - Math.abs(handSide) * 0.16, 0.22, 0.82)];
+        lowerDir = [clamp(0.46 + handSide * 0.56, -0.78, 0.98), clamp(-0.14 + hY * 0.82, -0.48, 0.94), clamp(0.72 - Math.abs(handSide) * 0.16, 0.25, 0.92)];
+        // Natural laid-back tennis wrist angle pointing racket hoop outward/up cleanly!
+        racketDir = [clamp(0.48 + handSide * 0.52, -0.82, 0.94), clamp(0.68 + hY * 0.28, 0.22, 0.98), 0.38];
 
         const offLift = clamp(mOffHy + 0.2, 0, 1.25);
-        offUpperDir = [-0.36, lerp(-0.82, 0.82, Math.min(1, offLift)), lerp(0.45, 0.36, Math.min(1, offLift))];
-        offLowerDir = [-0.18, lerp(-0.22, 0.96, Math.min(1, offLift)), lerp(0.92, 0.2, Math.min(1, offLift))];
+        offUpperDir = [-0.36, lerp(-0.68, 0.82, Math.min(1, offLift)), lerp(0.58, 0.36, Math.min(1, offLift))];
+        offLowerDir = [-0.08, lerp(-0.12, 0.96, Math.min(1, offLift)), lerp(0.92, 0.2, Math.min(1, offLift))];
       }
 
       // Apply world-space torso twist & athletic forward lean FIRST so shoulder sockets sit naturally!
@@ -538,11 +567,27 @@ export async function createTennisAthlete(
       aimBoneToward(upperArmOff, lowerArmOff, toWorldDir(offUpperDir, dirOffA));
       aimBoneToward(lowerArmOff, handOff, toWorldDir(offLowerDir, dirOffB));
 
-      // Anchor racket cleanly in TRUE world-space meters right inside the athlete's gripping hand!
-      const handWorld = handBone
-        ? handBone.getPosition()
-        : new Vec3(st.x + rightSide * 0.45, jumpY + 1.05, st.z + fwd * 0.25);
-      racketRoot.setLocalPosition(handWorld.x, handWorld.y - 0.02, handWorld.z);
+      // Anchor grip snugly INSIDE the athlete's closed palm (extended slightly along forearm -> hand!).
+      let handX = st.x + rightSide * 0.45;
+      let handY = jumpY + 1.05;
+      let handZ = st.z + fwd * 0.25;
+      if (handBone) {
+        const hp = handBone.getPosition();
+        handX = hp.x;
+        handY = hp.y;
+        handZ = hp.z;
+        if (lowerArmDom) {
+          const ep = lowerArmDom.getPosition();
+          const dx = hp.x - ep.x;
+          const dy = hp.y - ep.y;
+          const dz = hp.z - ep.z;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          handX += (dx / len) * 0.015;
+          handY += (dy / len) * 0.015;
+          handZ += (dz / len) * 0.015;
+        }
+      }
+      racketRoot.setLocalPosition(handX, handY, handZ);
 
       toWorldDir(racketDir, rShaft);
       quatFromTo(RACKET_LOCAL_UP, rShaft, qRacket);

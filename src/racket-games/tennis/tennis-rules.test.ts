@@ -133,4 +133,41 @@ assert.equal(dState.teamMode, 'coop-doubles');
 assert.equal(dState.nearPlayers.length, 2);
 assert.equal(dState.farPlayers.length, 2);
 
-console.log('PASS lawn tennis rules: real scoring, deuce/ad, break points, tiebreak, super-tiebreak, BO3/BO5, 4 surfaces, directional aiming, swing-speed power, full swing arc, doubles & stationary guard.');
+// 9. Hybrid auto-footwork assist moves athlete toward incoming ball even with neutral input.
+const assistS = newTennisState({ surface: 'grass', pace: 'club', hand: 'right', format: 'quick', teamMode: 'singles' });
+const assistC = createTennisController(assistS);
+assistS.phase = 'toStrike';
+assistS.nearPlayers[0].x = -1.5;
+assistS.ball.x = 3.2;
+assistS.targetX = 3.2;
+assistS.ball.z = 5.0;
+for (let i = 0; i < 20; i++) {
+  assistC.step(assistS, 1 / 60, [{ slot: 0, x: 0, hx: 0, hy: 0, vx: 0, vy: 0, speed: 0, jumping: false, tossUp: false, aimBias: 0, on: true }]);
+}
+assert.ok(assistS.nearPlayers[0].x > -0.2, `hybrid assist should glide player toward ball line, got ${assistS.nearPlayers[0].x}`);
+
+// 10. Direction-first backhand: centered swing pushing left-to-right MUST classify as backhand!
+const bhCenter = setupRally();
+const bhCenterEv = bhCenter.c.step(bhCenter.s, 1 / 60, [
+  { slot: 0, x: 0, hx: 0.0, hy: 0.1, vx: 2.8, vy: 0.4, speed: 2.9, jumping: false, tossUp: false, aimBias: 0.6, on: true },
+]);
+assert.equal(bhCenterEv?.kind === 'hit' ? bhCenterEv.wing : '', 'backhand', 'centered left-to-right sweep is backhand');
+
+// 11. Serve toss enters high-arc golden apex and awards PERFECT SERVE!
+const srvS = newTennisState({ surface: 'grass', pace: 'club', hand: 'right', format: 'quick', teamMode: 'singles' });
+const srvC = createTennisController(srvS);
+const tossEv = srvC.step(srvS, 1 / 60, [
+  { slot: 0, x: 0, hx: 0.2, hy: 0.6, vx: 0, vy: 2.2, speed: 2.2, jumping: false, tossUp: false, tossLift: true, aimBias: 0, on: true },
+]);
+assert.equal(tossEv?.kind, 'toss');
+assert.equal(srvS.phase, 'tossFlight');
+for (let i = 0; i < 24; i++) {
+  srvC.step(srvS, 1 / 60, [{ slot: 0, x: 0, hx: 0.2, hy: 0.3, vx: 0, vy: 0, speed: 0, jumping: false, tossUp: false, aimBias: 0, on: true }]);
+}
+assert.equal(srvS.serveQuality, 'perfect', `ball at apex (y=${srvS.ball.y.toFixed(2)}) must be in golden perfect window`);
+const perfEv = srvC.step(srvS, 1 / 60, [
+  { slot: 0, x: 0, hx: 0.2, hy: 0.8, vx: -1.5, vy: -1.2, speed: 2.2, jumping: false, tossUp: false, aimBias: -0.3, on: true },
+]);
+assert.ok(perfEv?.kind === 'hit' && srvS.lastOutcome.includes('PERFECT SERVE'), `expected PERFECT SERVE, got ${srvS.lastOutcome}`);
+
+console.log('PASS lawn tennis rules: real scoring, deuce/ad, break points, tiebreak, super-tiebreak, BO3/BO5, 4 surfaces, directional aiming, swing-speed power, hybrid footwork, direction-first backhand, golden serve apex, full swing arc, doubles & stationary guard.');
