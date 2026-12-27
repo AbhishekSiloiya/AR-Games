@@ -185,4 +185,31 @@ assert.equal(slot1?.id, 'p2');
 assert.equal(detectHandRaise(poseBody({ leftWrist: [0.34, 0.14, 1] })), 'left');
 assert.equal(detectHandRaise(poseBody({ rightWrist: [0.66, 0.14, 1] })), 'right');
 
-console.log('PASS lawn tennis motion: mirror-faithful tracking, kid/adult scaling, upper-body fallback, peak swing window, toss, jump, dedupe, stale & doubles lane sorting.');
+// 12. 3D forward depth swing (MediaPipe z negative = toward camera) generates real stroke speed even with zero X/Y drift!
+const depthTracker = tennisMotionTracker();
+const bDepth0 = poseBody({ rightWrist: [0.66, 0.44, 1] });
+bDepth0[16] = [0.66, 0.44, 1, -0.05];
+const bDepth1 = poseBody({ rightWrist: [0.66, 0.44, 1] });
+bDepth1[16] = [0.66, 0.44, 1, -0.45];
+depthTracker.read({ present: true, body: bDepth0, aspect: 16 / 9, sequence: 20, capturedAt: 3000, receivedAt: 3005 }, 'right', adultCal, 3010);
+const depthHit = depthTracker.read({ present: true, body: bDepth1, aspect: 16 / 9, sequence: 21, capturedAt: 3060, receivedAt: 3065 }, 'right', adultCal, 3070);
+assert.ok(depthHit.vz > 4, `forward depth punch must produce positive vz, got ${depthHit.vz}`);
+assert.ok(depthHit.speed > 1.2, `forward depth punch must register strong stroke speed, got ${depthHit.speed}`);
+
+// 13. Comfortable body tilt/lean drives strong left/right court coverage.
+const leanTracker = tennisMotionTracker();
+const leanR = leanTracker.read(
+  { present: true, body: poseBody({}), aspect: 16 / 9, sequence: 30, capturedAt: 4000, receivedAt: 4005, lean: 0.48, steer: 0.5 },
+  'right',
+  adultCal,
+  4010,
+);
+assert.ok(leanR.moveX > 0.6, `comfortable right lean must cover court right, got ${leanR.moveX}`);
+
+// 14. Upward dominant-hand lift triggers tossLift cleanly.
+const liftTracker = tennisMotionTracker();
+liftTracker.read({ present: true, body: poseBody({ rightWrist: [0.66, 0.58, 1] }), aspect: 16 / 9, sequence: 40, capturedAt: 5000, receivedAt: 5005 }, 'right', adultCal, 5010);
+const liftR = liftTracker.read({ present: true, body: poseBody({ rightWrist: [0.66, 0.24, 1] }), aspect: 16 / 9, sequence: 41, capturedAt: 5060, receivedAt: 5065 }, 'right', adultCal, 5070);
+assert.equal(liftR.tossLift, true, 'upward racket lift triggers serve toss');
+
+console.log('PASS lawn tennis motion: mirror-faithful tracking, 3D depth punch, lean movement, backhand fairness, toss lift, kid/adult scaling, upper-body fallback, peak swing window, jump, dedupe, stale & doubles lane sorting.');

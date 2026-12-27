@@ -42,11 +42,14 @@ export type PlayerSwingInput = {
   /** Instantaneous/peak swing vector (+X = screen-right, +Y = UP). */
   vx: number;
   vy: number;
+  vz?: number;
   speed: number;
   /** Whether the athlete is jumping (overhead / jump serve). */
   jumping: boolean;
   /** Whether the off-hand tossed the ball upward. */
   tossUp: boolean;
+  /** Whether the dominant hand lifted upward sharply to start a serve toss. */
+  tossLift?: boolean;
   /** Swing-direction aim bias [-1..1] (+1 aims screen-right). */
   aimBias: number;
   on: boolean;
@@ -114,6 +117,9 @@ export type TennisState = {
   lastShotKmh: number;
   lastShotAim: number;
   lastShotDirLabel: string;
+  /** Live serve toss quality for apex timing halo ring & perfect serve boost. */
+  serveQuality: 'wait' | 'ok' | 'perfect';
+  serveTiming: number;
   lastOutcome: string;
   nearPlayers: [AthletePoseState, AthletePoseState];
   farPlayers: [AthletePoseState, AthletePoseState];
@@ -366,6 +372,8 @@ export function newTennisState(opts: {
     lastShotKmh: 0,
     lastShotAim: 0,
     lastShotDirLabel: 'CENTER',
+    serveQuality: 'wait',
+    serveTiming: 0,
     lastOutcome: 'SERVE READY',
     nearPlayers: doubles
       ? [mkPose(1.6, COURT.nearBaselineZ), mkPose(-1.8, 4.1)]
@@ -513,13 +521,28 @@ export function createTennisController(initial: TennisState) {
         if (bufferedSwing.ttl <= 0) bufferedSwing = null;
       }
 
-      // Update near human athlete positions & check swing re-arm.
+      // Update near human athlete positions using Wii-Sports hybrid footwork + smooth athletic stride!
       const activeHumanSlots = s.teamMode === 'coop-doubles' ? 2 : 1;
+      const incoming = s.phase === 'toBounce' || s.phase === 'toStrike';
+      const assistFrac = s.pace === 'chill' ? 0.72 : s.pace === 'club' ? 0.52 : 0.28;
       let bestSwing: PlayerSwingInput | null = null;
       for (let i = 0; i < activeHumanSlots; i++) {
         const inp = playersInput[i];
         if (!inp || !inp.on) continue;
-        s.nearPlayers[i].x = clamp(inp.x, -halfW - 0.8, halfW + 0.8);
+        const manualX = clamp(inp.x, -halfW - 0.6, halfW + 0.6);
+        let desiredX = manualX;
+        if (incoming && i === 0) {
+          // Hybrid footwork: auto-assist tracks ball line so small living rooms stay fun,
+          // while leaning/stepping left-right adjusts court angle & forehand/backhand setup!
+          const ballLineX = clamp(s.ball.x * 0.65 + s.targetX * 0.35, -halfW + 0.3, halfW - 0.3);
+          desiredX = clamp(ballLineX * assistFrac + manualX * (1 - assistFrac), -halfW - 0.6, halfW + 0.6);
+        } else if (s.phase === 'serveHold' && i === 0) {
+          // Full manual baseline sliding on serve so players aim wide vs down-the-T cleanly!
+          desiredX = clamp(manualX * 0.75 + (s.match.deuceSide === 'deuce' ? 1.15 : -1.15), -halfW + 0.65, halfW - 0.65);
+        }
+        const curX = s.nearPlayers[i].x;
+        const maxStep = (s.phase === 'serveHold' ? 6.5 : 10.5) * dt;
+        s.nearPlayers[i].x = curX + clamp((desiredX - curX) * Math.min(1, dt * 10.5), -maxStep, maxStep);
         if (inp.speed < pace.minSwing * 0.48) s.swingArmed = true;
         if (!bestSwing || inp.speed > bestSwing.speed) bestSwing = inp;
       }
@@ -549,22 +572,36 @@ export function createTennisController(initial: TennisState) {
 
       if (s.phase === 'serveHold') {
         s.phaseTimer -= dt;
+        s.serveQuality = 'wait';
+        s.serveTiming = 0;
         const playerServing = s.match.server === 'player' || s.match.format === 'practice';
         if (!playerServing) {
           if (s.phaseTimer <= 0) return launchOpponentShot(s, true);
           return null;
         }
+        // Keep ball cradled visibly at the athlete's toss hand & aim service target live as you shift!
+        const hSign = s.hand === 'left' ? -1 : 1;
+        s.ball.x = s.nearPlayers[0].x - hSign * 0.52;
+        s.ball.y = 1.24;
+        s.ball.z = COURT.nearBaselineZ - 0.65;
+        const diagSign = s.match.deuceSide === 'deuce' ? -1 : 1;
+        s.targetX = clamp(diagSign * 1.9 + (s.nearPlayers[0].x - (s.match.deuceSide === 'deuce' ? 1.15 : -1.15)) * 0.65, -halfW * 0.82, halfW * 0.82);
+        s.targetZ = -COURT.serviceBoxZ * 0.72;
+
         if (bestSwing && bestSwing.on) {
-          if (bestSwing.tossUp) {
+          if (bestSwing.tossUp || bestSwing.tossLift) {
             s.phase = 'tossFlight';
             s.ballAge = 0;
-            s.ball.x = s.nearPlayers[0].x + (s.hand === 'left' ? -0.35 : 0.35);
-            s.ball.y = 1.4;
-            s.ball.z = COURT.nearBaselineZ - 0.5;
-            s.ball.vy = 4.8;
+            s.ball.x = s.nearPlayers[0].x - hSign * 0.25;
+            s.ball.y = 1.38;
+            s.ball.z = COURT.nearBaselineZ - 0.52;
+            // High juicy ~1.25s hang time so both kids and adults can read & nail the peak!
+            s.ball.vy = 6.0;
             s.ball.vx = 0;
             s.ball.vz = 0;
-            s.lastOutcome = 'SWING TO SERVE!';
+            // Require a fresh stroke after a dominant-hand tossLift so the toss itself cannot trigger the serve hit.
+            s.swingArmed = !bestSwing.tossLift;
+            s.lastOutcome = 'SWING AT PEAK!';
             return { kind: 'toss' };
           }
           if (s.swingArmed && bestSwing.speed >= pace.minSwing * 1.1 && contactGate.consume(s.swingId, 'direct-serve')) {
@@ -580,15 +617,22 @@ export function createTennisController(initial: TennisState) {
         s.ballAge += dt;
         s.ball.vy -= 9.81 * dt;
         s.ball.y += s.ball.vy * dt;
-        if (bestSwing && bestSwing.on && s.swingArmed && bestSwing.speed >= pace.minSwing * 0.9 && s.ballAge >= 0.12) {
+        // Sweet-spot golden peak window (y 2.0..3.25) -> PERFECT SERVE!
+        const peakDist = Math.abs(s.ball.y - 2.75);
+        s.serveTiming = clamp(1 - peakDist / 1.4, 0, 1);
+        s.serveQuality = s.ballAge >= 0.2 && s.ball.y >= 2.0 && s.ball.y <= 3.25 ? 'perfect' : s.ballAge >= 0.14 ? 'ok' : 'wait';
+
+        if (bestSwing && bestSwing.on && s.swingArmed && bestSwing.speed >= pace.minSwing * 0.85 && s.ballAge >= 0.14) {
           if (contactGate.consume(s.swingId, 'toss-serve')) {
             s.swingArmed = false;
             s.swingId++;
             return executePlayerHit(s, bestSwing, true);
           }
         }
-        if (s.ball.y < 0.7 && s.ball.vy < 0) {
+        if (s.ball.y < 0.82 && s.ball.vy < 0) {
           s.phase = 'serveHold';
+          s.serveQuality = 'wait';
+          s.serveTiming = 0;
           s.ball.y = 1.18;
           s.ball.vy = 0;
           s.lastOutcome = 'TOSS AGAIN';
@@ -719,16 +763,21 @@ export function createTennisController(initial: TennisState) {
     const pace = paceProfile(s.pace);
     const halfW = activeHalfWidth(s.teamMode);
 
-    // Mirror-faithful wing detection (+X = screen-right).
-    // For a right-hander: swinging from right side (hx >= -0.08) or pulling right-to-left (vx < -1.1) = FOREHAND.
+    // Direction-first wing detection (+X = screen-right):
+    // Right-hander: swinging right-to-left (pullSign <= -0.55) = FOREHAND, left-to-right (>= 0.55) = BACKHAND.
+    // Pure forward depth punch uses which side of the torso the hand swung from.
     const handSign = s.hand === 'left' ? -1 : 1;
     const domSide = inp.hx * handSign;
     const pullSign = inp.vx * handSign;
-    const wing: Wing = domSide >= -0.08 || (pullSign < -1.0 && domSide > -0.48) ? 'forehand' : 'backhand';
+    const wing: Wing =
+      pullSign <= -0.55 ? 'forehand' : pullSign >= 0.55 ? 'backhand' : domSide >= 0 ? 'forehand' : 'backhand';
 
-    // Continuous swing-speed -> power [0..1] across real camera stroke speeds!
-    const power = clamp((inp.speed - pace.minSwing) / (pace.minSwing * 4.4), 0, 1);
+    // Continuous swing-speed -> power [0..1] across real 3D camera stroke speeds!
+    const perfectServe = isServe && s.serveQuality === 'perfect';
+    const power = clamp((inp.speed - pace.minSwing) / (pace.minSwing * 4.2) + (perfectServe ? 0.28 : 0), 0, 1);
     const powered = !isServe && s.powerReady && power >= 0.25;
+    s.serveQuality = 'wait';
+    s.serveTiming = 0;
 
     let shot: ShotKind = isServe
       ? 'serve'
@@ -757,7 +806,7 @@ export function createTennisController(initial: TennisState) {
     // Full court width unlocked on Club & Pro so angled swings genuinely create winners!
     const widthFrac = s.pace === 'pro' ? 0.94 : s.pace === 'club' ? 0.88 : 0.72;
     const targetX = isServe
-      ? clamp((s.match.deuceSide === 'deuce' ? -1.45 : 1.45) + aim * 1.9, -halfW * 0.82, halfW * 0.82)
+      ? clamp(s.targetX + aim * 0.85, -halfW * 0.82, halfW * 0.82)
       : aim * halfW * widthFrac;
 
     // Depth scales directly with swing power (soft touch = short, hard whip = deep baseline drive!).
@@ -835,7 +884,7 @@ export function createTennisController(initial: TennisState) {
       const tag = shot === 'smash' ? 'SMASH' : shot === 'drop' ? 'DROP' : shot === 'slice' ? 'SLICE' : shot === 'topspin' ? 'TOPSPIN' : wing.toUpperCase();
       s.lastOutcome = `${tag} · ${kmh} KM/H`;
     } else {
-      s.lastOutcome = inp.jumping ? `JUMP SERVE · ${kmh}` : `SERVE · ${kmh} KM/H`;
+      s.lastOutcome = perfectServe ? `PERFECT SERVE · ${kmh}` : inp.jumping ? `JUMP SERVE · ${kmh}` : `SERVE · ${kmh} KM/H`;
     }
 
     return {

@@ -260,7 +260,7 @@ function apply(poses: NormalizedLandmark[][], aspect: number, now = performance.
       st.ratio = Math.max(st.ratio * 0.9995, Math.min(1.3, raw.sw / (torso || 1e-6)));
       raw.sw = Math.max(raw.sw, torso * st.ratio);
     }
-    pl.body = lm.map((q) => [1 - q.x, q.y, q.visibility ?? 1]);
+    pl.body = lm.map((q) => [1 - q.x, q.y, q.visibility ?? 1, q.z ?? 0]);
     pl.palms = [palm(lm, 15), palm(lm, 16)].map((q) => [1 - q.x, q.y]);
     const f = { x: F.fx.next(raw.x, dt), y: F.fy.next(raw.y, dt), sw: F.sw.next(raw.sw, dt) };
     pl.frame = { ...f, aspect };

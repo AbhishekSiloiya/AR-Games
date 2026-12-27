@@ -25,7 +25,7 @@ export type SmoothedHandSample = {
 
 export type TennisPoseInput = {
   present: boolean;
-  /** Already-mirrored [0..1] landmarks from pose.ts (x increases left -> right on screen, y down). */
+  /** Already-mirrored [0..1] landmarks from pose.ts: [x, y, vis, optional z]. */
   body: number[][];
   aspect: number;
   sequence: number;
@@ -45,25 +45,30 @@ export type TennisBodyReading = {
   valid: boolean;
   fresh: boolean;
   reason: string;
-  /** Smoothed normalized court X [-1.15..1.15] (+X = screen-right, matches mirror). */
+  /** Smoothed normalized court X [-1.15..1.15] (+X = screen-right, blends sidestep + lean!). */
   moveX: number;
   /** Live dominant hand position [-1.35..1.35] (+X = screen-right, +Y = UP). */
   hx: number;
   hy: number;
   /** Live off-hand height [-1.2..1.4] (+Y = UP) for serve trophy mirroring. */
   offHy: number;
-  /** Instantaneous smoothed swing velocity (+X = screen-right, +Y = UP). */
+  /** Instantaneous smoothed swing velocity (+X = screen-right, +Y = UP, +Z = toward camera/net). */
   vx: number;
   vy: number;
-  /** Peak velocity captured over the recent ~140ms stroke window (prevents missed fast swings). */
+  vz: number;
+  /** Peak velocity captured over the recent ~160ms stroke window (prevents missed fast swings). */
   swingVx: number;
   swingVy: number;
+  swingVz: number;
+  /** 3D stroke speed (includes forward/backward depth whip + backhand fairness boost!). */
   speed: number;
   /** True when off-hand lifts above shoulder to toss the ball. */
   tossUp: boolean;
+  /** True when racket hand swings cleanly upward from resting height to start a toss. */
+  tossLift: boolean;
   /** True on athletic jump relative to player's own baseline height. */
   jumping: boolean;
-  /** Directional aim bias [-1..1] (+1 aims screen-right, derived from swing direction + torso twist). */
+  /** Directional aim bias [-1..1] (+1 aims screen-right, derived from swing direction + racket side). */
   aimBias: number;
   /** True when legs are missing and upper-body auto-footwork fallback is active. */
   upperBodyOnly: boolean;
@@ -123,13 +128,14 @@ export function detectHandRaise(body: number[][]): Handedness | null {
   return leftUp ? 'left' : 'right';
 }
 
-type VelSample = { t: number; vx: number; vy: number; speed: number };
+type VelSample = { t: number; vx: number; vy: number; vz: number; speed: number };
 
 export function tennisMotionTracker() {
-  let prev: { seq: number; t: number; hx: number; hy: number } | null = null;
+  let prev: { seq: number; t: number; hx: number; hy: number; hz: number; armLen: number } | null = null;
   let smoothMoveX = 0;
   let smoothHx = 0;
   let smoothHy = 0;
+  let dynamicHipX: number | null = null;
   let velWindow: VelSample[] = [];
   let lastReading: TennisBodyReading = {
     valid: false,
@@ -141,10 +147,13 @@ export function tennisMotionTracker() {
     offHy: -0.4,
     vx: 0,
     vy: 0,
+    vz: 0,
     swingVx: 0,
     swingVy: 0,
+    swingVz: 0,
     speed: 0,
     tossUp: false,
+    tossLift: false,
     jumping: false,
     aimBias: 0,
     upperBodyOnly: false,
@@ -153,11 +162,18 @@ export function tennisMotionTracker() {
   const reset = () => {
     prev = null;
     velWindow = [];
-    lastReading = { ...lastReading, valid: false, fresh: false, vx: 0, vy: 0, swingVx: 0, swingVy: 0, speed: 0 };
+    lastReading = { ...lastReading, valid: false, fresh: false, vx: 0, vy: 0, vz: 0, swingVx: 0, swingVy: 0, swingVz: 0, speed: 0 };
   };
 
   return {
     reset,
+    /** Gently updates neutral center X while standing idle so initial off-center calibration never traps the player. */
+    driftCenter(body: number[][], strength = 0.04) {
+      if (!jointOk(body[11], -0.04) || !jointOk(body[12], -0.04)) return;
+      const hasHips = jointOk(body[23], -0.06) && jointOk(body[24], -0.06);
+      const cx = hasHips ? (body[23][0] + body[24][0]) * 0.5 : (body[11][0] + body[12][0]) * 0.5;
+      dynamicHipX = dynamicHipX === null ? cx : dynamicHipX + (cx - dynamicHipX) * strength;
+    },
     read(sample: TennisPoseInput, hand: Handedness, cal: BodyCalibration | null, now: number): TennisBodyReading {
       if (
         !sample.present ||
@@ -177,8 +193,10 @@ export function tennisMotionTracker() {
         return { ...lastReading, reason: 'Keep both shoulders in view' };
       }
 
-      // `pose.ts` mirrors MediaPipe: odd index 15 = screen-left (user left), even 16 = screen-right (user right).
+      // `pose.ts` mirrors MediaPipe: odd 15 = screen-left (user left), even 16 = screen-right (user right).
       const domIdx = hand === 'left' ? 15 : 16;
+      const domShIdx = hand === 'left' ? 11 : 12;
+      const domElIdx = hand === 'left' ? 13 : 14;
       const offIdx = hand === 'left' ? 16 : 15;
       const domW = b[domIdx];
       const useSmoothedHand = !!sample.hand?.seen && Number.isFinite(sample.hand.x + sample.hand.y + sample.hand.vx + sample.hand.vy);
@@ -199,71 +217,96 @@ export function tennisMotionTracker() {
       const kneesOk = jointOk(b[25], -0.05) || jointOk(b[26], -0.05);
       const upperBodyOnly = !hasHips || !kneesOk;
 
-      // Mirror-faithful court movement: +X in mirrored camera coords moves athlete RIGHT (+court X)!
-      // In tight upper-body rooms, blend lean/steer smoothly so players glide across the court effortlessly.
-      const shiftX = (hipX - activeCal.hipX) / (sw * 1.15);
-      const leanTerm = Number.isFinite(sample.lean) ? (sample.lean ?? 0) * 0.55 : 0;
-      const steerTerm = Number.isFinite(sample.steer) ? (sample.steer ?? 0) * 0.35 : 0;
+      if (dynamicHipX === null) dynamicHipX = activeCal.hipX;
+
+      // Responsive living-room court movement:
+      // Comfortable lean OR small sidestep spans the FULL court width smoothly!
+      const shiftX = (hipX - dynamicHipX) / (sw * 0.72);
+      const leanRaw = Number.isFinite(sample.lean)
+        ? sample.lean!
+        : (b[11][0] + b[12][0]) * 0.5 - hipX > -1
+          ? (((b[11][0] + b[12][0]) * 0.5 - hipX) / sw)
+          : 0;
+      const leanTerm = clamp(leanRaw * 1.75, -1.15, 1.15);
+      const steerTerm = Number.isFinite(sample.steer) ? clamp(sample.steer! * 0.55, -0.6, 0.6) : 0;
       const rawMoveX = upperBodyOnly
-        ? clamp(shiftX * 0.9 + leanTerm + steerTerm, -1.15, 1.15)
-        : clamp(shiftX * 1.15 + leanTerm * 0.25, -1.15, 1.15);
-      // Small deadzone kills standing wobble while preserving responsive footwork.
-      const targetMoveX = Math.abs(rawMoveX) < 0.04 ? 0 : rawMoveX;
+        ? clamp(shiftX * 0.9 + leanTerm * 0.95 + steerTerm * 0.5, -1.15, 1.15)
+        : clamp(shiftX * 1.0 + leanTerm * 0.85 + steerTerm * 0.35, -1.15, 1.15);
+      const targetMoveX = Math.abs(rawMoveX) < 0.045 ? 0 : rawMoveX;
 
       const dt = prev && sample.capturedAt > prev.t && sample.capturedAt - prev.t <= 260
         ? (sample.capturedAt - prev.t) / 1000
         : 1 / 30;
-      const moveAlpha = 1 - Math.exp(-dt * 12);
+      const moveAlpha = 1 - Math.exp(-dt * 11);
       smoothMoveX = prev ? smoothMoveX + (targetMoveX - smoothMoveX) * moveAlpha : targetMoveX;
 
-      // Mirror-faithful hand coordinates: +X = screen-right, +Y = UP!
+      // Mirror-faithful 3D hand coordinates: +X = screen-right, +Y = UP, +Z = pushing forward toward screen/net!
       const shMidX = (b[11][0] + b[12][0]) * 0.5;
       const shMidY = (b[11][1] + b[12][1]) * 0.5;
       const rawHx = useSmoothedHand
-        ? clamp(sample.hand!.x * 1.15, -1.35, 1.35)
-        : clamp((domW[0] - shMidX) / (sw * 1.25), -1.35, 1.35);
+        ? clamp(sample.hand!.x * 1.18, -1.35, 1.35)
+        : clamp((domW[0] - shMidX) / (sw * 1.15), -1.35, 1.35);
       const rawHy = useSmoothedHand
-        ? clamp(sample.hand!.y * 1.1, -1.25, 1.35)
+        ? clamp(sample.hand!.y * 1.12, -1.25, 1.35)
         : clamp((shMidY + activeCal.torsoHeight * 0.42 - domW[1]) / (activeCal.torsoHeight * 1.05), -1.25, 1.35);
+      // Optional MediaPipe depth z (more negative = closer to camera = forward swing punch!).
+      const rawHz = domW && domW.length >= 4 && Number.isFinite(domW[3]) ? -domW[3] / sw : 0;
+      const elbow = b[domElIdx];
+      const sh = b[domShIdx];
+      const armLen =
+        jointOk(domW, -0.1) && jointOk(sh, -0.1)
+          ? Math.hypot((domW[0] - sh[0]) * sample.aspect, domW[1] - sh[1]) / sw
+          : jointOk(elbow, -0.1) && jointOk(sh, -0.1)
+            ? Math.hypot((elbow[0] - sh[0]) * sample.aspect, elbow[1] - sh[1]) / sw
+            : 1.0;
 
-      const handAlpha = 1 - Math.exp(-dt * 18);
+      const handAlpha = 1 - Math.exp(-dt * 20);
       smoothHx = prev ? smoothHx + (rawHx - smoothHx) * handAlpha : rawHx;
       smoothHy = prev ? smoothHy + (rawHy - smoothHy) * handAlpha : rawHy;
 
       let vx = 0;
       let vy = 0;
+      let vz = 0;
       if (prev && sample.capturedAt > prev.t && sample.capturedAt - prev.t <= 260) {
         const fdVx = clamp((rawHx - prev.hx) / dt, -14, 14);
         const fdVy = clamp((rawHy - prev.hy) / dt, -14, 14);
-        // Prefer One-Euro lead-filtered palm velocity when available, boosted gently for snappy camera strokes.
+        // Combine depth z punch with arm extension change (catches forward drives even without raw z).
+        const zPunch = clamp((rawHz - prev.hz) / dt, -10, 10) * 0.45;
+        const extPunch = clamp((armLen - prev.armLen) / dt, -8, 8) * 0.35;
+        vz = clamp(zPunch + extPunch, -10, 10);
+
         if (useSmoothedHand) {
-          vx = clamp(sample.hand!.vx * 1.15, -14, 14);
-          vy = clamp(sample.hand!.vy * 1.15, -14, 14);
-          // Blend in finite-diff if the camera frame jumped sharply during a fast whip.
-          if (Math.hypot(fdVx, fdVy) > Math.hypot(vx, vy) * 1.25) {
-            vx = vx * 0.35 + fdVx * 0.65;
-            vy = vy * 0.35 + fdVy * 0.65;
+          vx = clamp(sample.hand!.vx * 1.2, -14, 14);
+          vy = clamp(sample.hand!.vy * 1.2, -14, 14);
+          if (Math.hypot(fdVx, fdVy) > Math.hypot(vx, vy) * 1.2) {
+            vx = vx * 0.3 + fdVx * 0.7;
+            vy = vy * 0.3 + fdVy * 0.7;
           }
         } else {
           vx = fdVx;
           vy = fdVy;
         }
       }
-      prev = { seq: sample.sequence, t: sample.capturedAt, hx: rawHx, hy: rawHy };
+      prev = { seq: sample.sequence, t: sample.capturedAt, hx: rawHx, hy: rawHy, hz: rawHz, armLen };
 
-      // Kid-to-adult fairness: normalize speed gently using calibrated arm scale.
-      const scaleGain = clamp(Math.sqrt(activeCal.scale), 0.85, 1.32);
-      const instSpeed = Math.hypot(vx, vy) * scaleGain;
+      // Kid-to-adult fairness + backhand velocity fairness boost (outward sweeps read slightly slower on camera).
+      const handSign = hand === 'left' ? -1 : 1;
+      const isBackhandMotion = vx * handSign > 0.4 || (Math.abs(vx) < 0.4 && smoothHx * handSign < -0.15);
+      const backhandBoost = isBackhandMotion ? 1.18 : 1.0;
+      const scaleGain = clamp(Math.sqrt(activeCal.scale), 0.85, 1.35) * backhandBoost;
 
-      // Rolling 140ms peak stroke window captures the true peak velocity & direction of a fast swing!
-      velWindow.push({ t: sample.capturedAt, vx: vx * scaleGain, vy: vy * scaleGain, speed: instSpeed });
-      velWindow = velWindow.filter((s) => sample.capturedAt - s.t <= 140);
+      // Full 3D stroke speed combines lateral whip, vertical topspin/slice, AND forward push toward camera!
+      const instSpeed = Math.hypot(vx, vy * 1.05, vz * 0.85) * scaleGain;
+
+      // Rolling 160ms peak stroke window preserves fast swing peak & direction across 30fps webcams!
+      velWindow.push({ t: sample.capturedAt, vx: vx * scaleGain, vy: vy * scaleGain, vz: vz * scaleGain, speed: instSpeed });
+      velWindow = velWindow.filter((s) => sample.capturedAt - s.t <= 160);
       let peak = velWindow[0];
       for (const s of velWindow) {
         if (s.speed >= peak.speed) peak = s;
       }
 
-      // Off-hand toss check relative to the player's own shoulder height.
+      // Off-hand toss check relative to the player's own shoulder height (forgiving & natural).
       const offW = b[offIdx];
       const offSh = hand === 'left' ? b[12] : b[11];
       const offHy = sample.offHand?.seen
@@ -271,14 +314,16 @@ export function tennisMotionTracker() {
         : jointOk(offW, -0.05) && jointOk(offSh, -0.04)
           ? clamp((offSh[1] - offW[1]) / activeCal.torsoHeight + 0.1, -1.2, 1.4)
           : -0.4;
-      const tossUp = (jointOk(offW, -0.05) && jointOk(offSh, -0.04) && offW[1] < offSh[1] - sw * 0.25) || (!!sample.offHand?.seen && sample.offHand.y > 0.62);
+      const tossUp =
+        (jointOk(offW, -0.05) && jointOk(offSh, -0.04) && offW[1] < offSh[1] - sw * 0.16) ||
+        (!!sample.offHand?.seen && sample.offHand.y > 0.52);
+      const tossLift = vy > 1.75 && rawHy > -0.25;
 
       // Jump detection relative to player's own standing hip baseline.
       const jumping = hasHips && activeCal.hipY - hipY > activeCal.torsoHeight * 0.22;
 
-      // Aim bias (+1 = screen-right, -1 = screen-left) driven by TRUE swing velocity direction
-      // plus subtle racket placement. Swinging right-to-left (vx < 0) pulls cross-court LEFT!
-      const velDir = peak.speed > 0.45 ? clamp(peak.vx / 4.2, -1, 1) : 0;
+      // Aim bias (+1 = screen-right, -1 = screen-left) driven by TRUE swing direction + racket placement.
+      const velDir = peak.speed > 0.4 ? clamp(peak.vx / 3.8, -1, 1) : 0;
       const aimBias = clamp(velDir * 0.78 + smoothHx * 0.28, -1, 1);
 
       lastReading = {
@@ -291,10 +336,13 @@ export function tennisMotionTracker() {
         offHy,
         vx,
         vy,
+        vz,
         swingVx: peak.vx,
         swingVy: peak.vy,
+        swingVz: peak.vz,
         speed: peak.speed,
         tossUp,
+        tossLift,
         jumping,
         aimBias,
         upperBodyOnly,

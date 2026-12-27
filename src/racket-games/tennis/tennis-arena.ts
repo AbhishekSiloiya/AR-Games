@@ -142,6 +142,11 @@ export async function createTennisArena(
   const hitCore = node(hitBurst, shapes.circle(0.24, 16), flat(s.ballTrailHex, { opacity: 0.85, twoSided: true, fog: false }));
   show(hitBurst, false);
 
+  // Wii-Sports serve apex timing ring right around the tossed ball (shrinks into bright gold at peak!).
+  const serveHaloMat = flat('#e2e8f0', { opacity: 0.88, twoSided: true, fog: false });
+  const serveHalo = node(scene.root, shapes.ring(0.32, 0.42, 24), serveHaloMat);
+  show(serveHalo, false);
+
   let puffTimer = 0;
   let burstTimer = 0;
   let burstPower = 0.5;
@@ -173,6 +178,7 @@ export async function createTennisArena(
       trailOn = false;
       show(ballTrail.entity, false);
       show(hitBurst, false);
+      show(serveHalo, false);
       camKick = 0;
       scene.camera.setLocalPosition(baseCamPos[0], baseCamPos[1], baseCamPos[2]);
     },
@@ -196,6 +202,18 @@ export async function createTennisArena(
         ballShadow.setLocalPosition(st.ball.x, 0.025, st.ball.z);
         const sc = Math.max(0.45, 1.15 - Math.max(0, st.ball.y) * 0.14);
         ballShadow.setLocalScale(sc, sc, 1);
+      }
+
+      // Shrinking serve timing halo around the tossed ball (blazes gold at sweet spot!).
+      const showHalo = st.phase === 'tossFlight' && st.ballVisible;
+      show(serveHalo, showHalo);
+      if (showHalo) {
+        serveHalo.setLocalPosition(st.ball.x, st.ball.y, st.ball.z + 0.06);
+        const ringScale = st.serveQuality === 'perfect' ? 1.0 + Math.sin(clock * 22) * 0.08 : 2.1 - st.serveTiming * 1.05;
+        serveHalo.setLocalScale(ringScale, ringScale, 1);
+        serveHaloMat.diffuse = st.serveQuality === 'perfect' ? color('#fde047') : color('#e2e8f0');
+        serveHaloMat.emissive = st.serveQuality === 'perfect' ? color('#fde047') : color('#94a3b8');
+        serveHaloMat.update();
       }
 
       // Power-scaled flowing ball motion streak.
