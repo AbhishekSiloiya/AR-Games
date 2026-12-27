@@ -45,7 +45,6 @@ for (let i = 0; i < 7; i++) awardTennisPoint(tb, 'player');
 assert.equal(tb.setsWon[0], 1);
 assert.equal(tb.sets[0].tbPlayer, 7);
 
-// Super tiebreak check at 1-1 sets.
 tb.setsWon = [1, 0];
 tb.games = [0, 5];
 tb.points = [0, 3];
@@ -63,12 +62,12 @@ const matchEnd = awardTennisPoint(bo5, 'player');
 assert.equal(matchEnd.matchWon, true);
 assert.equal(bo5.winner, 'player');
 
-// 4. Surface physics differ meaningfully (grass lower bounce & faster than clay).
+// 4. Surface physics differ meaningfully.
 assert.ok(TENNIS_SURFACES.grass.physics.restitution < TENNIS_SURFACES.clay.physics.restitution);
 assert.ok(TENNIS_SURFACES.grass.physics.drag < TENNIS_SURFACES.clay.physics.drag);
 assert.ok(TENNIS_SURFACES.clay.physics.magnusLift > TENNIS_SURFACES.grass.physics.magnusLift);
 
-// 5. Stationary player never generates a serve or return; active swing serves cleanly.
+// 5. Stationary player never serves; active swing serves cleanly with full 0.62s swing arc.
 const state = newTennisState({ surface: 'grass', pace: 'club', hand: 'right', format: 'quick', teamMode: 'singles' });
 const ctrl = createTennisController(state);
 const idleEv = ctrl.step(state, 1 / 60, [
@@ -83,11 +82,55 @@ const serveEv = ctrl.step(state, 1 / 60, [
 assert.ok(serveEv && serveEv.kind === 'hit' && serveEv.shot === 'serve', 'active swing serves');
 assert.equal(state.phase, 'toOpponent');
 assert.ok(state.ball.vz < 0, 'player serve flies toward far court');
+assert.equal(state.nearPlayers[0].swing, 1, 'full swing starts at 1.0');
+for (let i = 0; i < 19; i++) ctrl.step(state, 1 / 60, []);
+assert.ok(state.nearPlayers[0].swing > 0.35, `swing arc holds past 0.3s (no tap-tap!), got ${state.nearPlayers[0].swing}`);
 
-// 6. Doubles co-op mode uses wider doubles court & rotates server slots.
+// 6. Directional aiming: swing LEFT sends ball LEFT, swing RIGHT sends ball RIGHT (no straight-line lock!).
+const setupRally = () => {
+  const s = newTennisState({ surface: 'grass', pace: 'club', hand: 'right', format: 'quick', teamMode: 'singles' });
+  const c = createTennisController(s);
+  s.phase = 'toStrike';
+  s.ball = { x: 0, y: 1.15, z: 9.8, vx: 0, vy: 0.5, vz: 2.0, spinY: 0, spinX: 0, bouncesNear: 1, bouncesFar: 0, netHit: false };
+  s.nearPlayers[0].x = 0.2;
+  s.swingArmed = true;
+  return { s, c };
+};
+
+const leftTest = setupRally();
+const leftEv = leftTest.c.step(leftTest.s, 1 / 60, [
+  { slot: 0, x: 0.2, hx: 0.55, hy: 0.2, vx: -4.2, vy: 0.8, speed: 4.3, jumping: false, tossUp: false, aimBias: -0.7, on: true },
+]);
+assert.ok(leftEv && leftEv.kind === 'hit', 'left swing connects');
+assert.equal(leftEv.wing, 'forehand', 'right hand on right side pulling left is forehand');
+assert.ok(leftTest.s.targetX < -1.5, `left swing must aim left side of court, got ${leftTest.s.targetX}`);
+
+const rightTest = setupRally();
+const rightEv = rightTest.c.step(rightTest.s, 1 / 60, [
+  { slot: 0, x: -0.2, hx: -0.5, hy: 0.2, vx: 4.2, vy: 0.8, speed: 4.3, jumping: false, tossUp: false, aimBias: 0.7, on: true },
+]);
+assert.ok(rightEv && rightEv.kind === 'hit', 'right swing connects');
+assert.equal(rightEv.wing, 'backhand', 'right hand across left side pushing right is backhand');
+assert.ok(rightTest.s.targetX > 1.5, `right swing must aim right side of court, got ${rightTest.s.targetX}`);
+
+// 7. Swing-speed power scaling: hard whip is strictly faster & deeper than a gentle tap!
+const softTest = setupRally();
+const softEv = softTest.c.step(softTest.s, 1 / 60, [
+  { slot: 0, x: 0, hx: 0.1, hy: 0.1, vx: 0, vy: 0.3, speed: 0.95, jumping: false, tossUp: false, aimBias: 0, on: true },
+]);
+const hardTest = setupRally();
+const hardEv = hardTest.c.step(hardTest.s, 1 / 60, [
+  { slot: 0, x: 0, hx: 0.1, hy: 0.1, vx: 0, vy: 0.3, speed: 4.8, jumping: false, tossUp: false, aimBias: 0, on: true },
+]);
+assert.ok(softEv?.kind === 'hit' && hardEv?.kind === 'hit');
+assert.ok(hardEv.kmh > softEv.kmh + 40, `hard swing kmh (${hardEv.kmh}) >> soft (${softEv.kmh})`);
+assert.ok(Math.abs(hardTest.s.ball.vz) > Math.abs(softTest.s.ball.vz) + 3, 'hard swing launches noticeably faster ball');
+assert.ok(hardTest.s.targetZ < softTest.s.targetZ - 1.5, `hard swing drives deeper (${hardTest.s.targetZ}) than soft (${softTest.s.targetZ})`);
+
+// 8. Doubles co-op mode uses wider doubles court & 4 athletes.
 const dState = newTennisState({ surface: 'clay', pace: 'pro', hand: 'right', format: 'bo3', teamMode: 'coop-doubles' });
 assert.equal(dState.teamMode, 'coop-doubles');
 assert.equal(dState.nearPlayers.length, 2);
 assert.equal(dState.farPlayers.length, 2);
 
-console.log('PASS lawn tennis rules: real scoring, deuce/ad, break points, tiebreak, super-tiebreak, BO3/BO5, 4 surfaces, doubles & stationary guard.');
+console.log('PASS lawn tennis rules: real scoring, deuce/ad, break points, tiebreak, super-tiebreak, BO3/BO5, 4 surfaces, directional aiming, swing-speed power, full swing arc, doubles & stationary guard.');

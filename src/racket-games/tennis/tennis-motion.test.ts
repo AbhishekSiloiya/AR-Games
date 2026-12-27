@@ -6,13 +6,19 @@ import {
   tennisMotionTracker,
 } from './tennis-motion.ts';
 
+/**
+ * Matches `src/pose.ts` MIRRORED camera coordinates (`1 - q.x`):
+ * - `x` increases left -> right on screen
+ * - Odd indices (11, 15, 23, 25, 27) = screen-LEFT (player's left side in mirror)
+ * - Even indices (12, 16, 24, 26, 28) = screen-RIGHT (player's right side in mirror)
+ */
 function poseBody(opts: {
   cx?: number;
   shoulderSpan?: number;
   torso?: number;
   hipYShift?: number;
-  rightWrist?: [number, number, number];
   leftWrist?: [number, number, number];
+  rightWrist?: [number, number, number];
   legs?: boolean;
 }) {
   const cx = opts.cx ?? 0.5;
@@ -21,17 +27,17 @@ function poseBody(opts: {
   const shY = 0.3 + (opts.hipYShift ?? 0);
   const hipY = shY + torso;
   const b = Array.from({ length: 33 }, () => [cx, 0.5, 1]);
-  b[11] = [cx + sw / 2, shY, 1];
-  b[12] = [cx - sw / 2, shY, 1];
-  b[15] = opts.leftWrist ?? [cx + sw * 0.75, shY + 0.14, 1];
-  b[16] = opts.rightWrist ?? [cx - sw * 0.75, shY + 0.14, 1];
-  b[23] = [cx + sw * 0.32, hipY, 1];
-  b[24] = [cx - sw * 0.32, hipY, 1];
+  b[11] = [cx - sw / 2, shY, 1];
+  b[12] = [cx + sw / 2, shY, 1];
+  b[15] = opts.leftWrist ?? [cx - sw * 0.75, shY + 0.14, 1];
+  b[16] = opts.rightWrist ?? [cx + sw * 0.75, shY + 0.14, 1];
+  b[23] = [cx - sw * 0.32, hipY, 1];
+  b[24] = [cx + sw * 0.32, hipY, 1];
   const lv = opts.legs === false ? 0 : 1;
-  b[25] = [cx + sw * 0.32, hipY + 0.18, lv];
-  b[26] = [cx - sw * 0.32, hipY + 0.18, lv];
-  b[27] = [cx + sw * 0.32, hipY + 0.34, lv];
-  b[28] = [cx - sw * 0.32, hipY + 0.34, lv];
+  b[25] = [cx - sw * 0.32, hipY + 0.18, lv];
+  b[26] = [cx + sw * 0.32, hipY + 0.18, lv];
+  b[27] = [cx - sw * 0.32, hipY + 0.34, lv];
+  b[28] = [cx + sw * 0.32, hipY + 0.34, lv];
   return b;
 }
 
@@ -54,73 +60,129 @@ const r1 = tracker.read(
 assert.equal(r1.valid, true, 'upper-body-only room stays playable');
 assert.equal(r1.upperBodyOnly, true);
 
-// 3. Swing velocity & toss serve detection.
-const r2 = tracker.read(
+// 3. Mirror-faithful movement: stepping screen-RIGHT (cx increases) moves athlete RIGHT (moveX > 0)!
+const stepRight = tracker.read(
+  { present: true, body: poseBody({ cx: 0.68 }), aspect: 16 / 9, sequence: 2, capturedAt: 1050, receivedAt: 1055 },
+  'right',
+  adultCal,
+  1060,
+);
+assert.ok(stepRight.moveX > 0.25, `stepping right must give positive moveX, got ${stepRight.moveX}`);
+
+// 4. Mirror-faithful forehand swing: right hand sweeps RIGHT -> LEFT (screen-right to across body).
+const fhStart = tracker.read(
   {
     present: true,
-    body: poseBody({ rightWrist: [0.22, 0.26, 1], leftWrist: [0.64, 0.16, 1] }),
+    body: poseBody({ rightWrist: [0.76, 0.42, 1], leftWrist: [0.34, 0.16, 1] }),
     aspect: 16 / 9,
-    sequence: 2,
-    capturedAt: 1060,
-    receivedAt: 1065,
+    sequence: 3,
+    capturedAt: 1100,
+    receivedAt: 1105,
   },
   'right',
   adultCal,
-  1070,
+  1110,
 );
-assert.ok(r2.speed > 0.5, 'active swing computes positive speed');
-assert.equal(r2.tossUp, true, 'raised off-hand triggers toss serve');
+assert.ok(fhStart.hx > 0.5, `right hand held right must have positive hx, got ${fhStart.hx}`);
+assert.equal(fhStart.tossUp, true, 'raised off-hand triggers toss serve');
 
-// 4. Jump detection relative to standing hip baseline.
+const fhWhip = tracker.read(
+  {
+    present: true,
+    body: poseBody({ rightWrist: [0.36, 0.24, 1], leftWrist: [0.34, 0.44, 1] }),
+    aspect: 16 / 9,
+    sequence: 4,
+    capturedAt: 1160,
+    receivedAt: 1165,
+  },
+  'right',
+  adultCal,
+  1170,
+);
+assert.ok(fhWhip.swingVx < -2.0, `right-to-left whip must give negative swingVx, got ${fhWhip.swingVx}`);
+assert.ok(fhWhip.aimBias < -0.2, `right-to-left whip must steer aimBias left, got ${fhWhip.aimBias}`);
+assert.ok(fhWhip.speed > 2.0, `fast whip must produce high speed, got ${fhWhip.speed}`);
+
+// 5. Rolling 140ms peak stroke window preserves fast whip peak even if latest frame eased off.
+const fhFollow = tracker.read(
+  {
+    present: true,
+    body: poseBody({ rightWrist: [0.35, 0.24, 1], leftWrist: [0.34, 0.44, 1] }),
+    aspect: 16 / 9,
+    sequence: 5,
+    capturedAt: 1210,
+    receivedAt: 1215,
+  },
+  'right',
+  adultCal,
+  1220,
+);
+assert.ok(fhFollow.speed > 2.0, `rolling window retains recent stroke peak, got ${fhFollow.speed}`);
+
+// 6. Jump detection relative to standing hip baseline.
 const jumpRead = tracker.read(
   {
     present: true,
     body: poseBody({ hipYShift: -0.09 }),
     aspect: 16 / 9,
-    sequence: 3,
-    capturedAt: 1120,
-    receivedAt: 1125,
+    sequence: 6,
+    capturedAt: 1260,
+    receivedAt: 1265,
   },
   'right',
   adultCal,
-  1130,
+  1270,
 );
 assert.equal(jumpRead.jumping, true, 'vertical hip rise triggers jump serve');
 
-// 5. Duplicate sequence produces fresh: false.
-const dup = tracker.read(
+// 7. Prefers One-Euro smoothed pose.ts hand sample when provided.
+const smoothedTracker = tennisMotionTracker();
+const sm = smoothedTracker.read(
   {
     present: true,
-    body: poseBody({ hipYShift: -0.09 }),
+    body: poseBody({}),
     aspect: 16 / 9,
-    sequence: 3,
-    capturedAt: 1120,
-    receivedAt: 1125,
+    sequence: 10,
+    capturedAt: 2000,
+    receivedAt: 2005,
+    hand: { x: 0.72, y: 0.35, vx: 3.1, vy: 1.2, seen: true },
+    steer: 0.4,
+    lean: 0.2,
   },
   'right',
   adultCal,
-  1140,
+  2010,
+);
+assert.ok(sm.hx > 0.65, `smoothed hand x used, got ${sm.hx}`);
+assert.ok(sm.hy > 0.3, `smoothed hand y used, got ${sm.hy}`);
+
+// 8. Duplicate sequence produces fresh: false.
+const dup = tracker.read(
+  { present: true, body: poseBody({ hipYShift: -0.09 }), aspect: 16 / 9, sequence: 6, capturedAt: 1260, receivedAt: 1265 },
+  'right',
+  adultCal,
+  1280,
 );
 assert.equal(dup.fresh, false);
 
-// 6. Stale frame rejected safely.
+// 9. Stale frame rejected safely.
 const stale = tracker.read(
-  { present: true, body: poseBody({}), aspect: 16 / 9, sequence: 4, capturedAt: 1000, receivedAt: 1000 },
+  { present: true, body: poseBody({}), aspect: 16 / 9, sequence: 7, capturedAt: 1000, receivedAt: 1000 },
   'right',
   adultCal,
   1500,
 );
 assert.equal(stale.valid, false);
 
-// 7. 2-player local co-op doubles anti-swap lane sorting.
-const pLeft = { id: 'p1', present: true, body: poseBody({ cx: 0.72 }) }; // mirrored screen-left
-const pRight = { id: 'p2', present: true, body: poseBody({ cx: 0.28 }) }; // mirrored screen-right
+// 10. 2-player local co-op doubles anti-swap lane sorting (mirrored coords: lower X = screen-left P1).
+const pLeft = { id: 'p1', present: true, body: poseBody({ cx: 0.28 }) };
+const pRight = { id: 'p2', present: true, body: poseBody({ cx: 0.72 }) };
 const [slot0, slot1] = sortDoublesPlayers([pRight, pLeft]);
 assert.equal(slot0?.id, 'p1');
 assert.equal(slot1?.id, 'p2');
 
-// 8. Hands-free raise-hand detector.
-assert.equal(detectHandRaise(poseBody({ leftWrist: [0.64, 0.14, 1] })), 'left');
-assert.equal(detectHandRaise(poseBody({ rightWrist: [0.36, 0.14, 1] })), 'right');
+// 11. Hands-free raise-hand detector (mirrored: left wrist 15 is screen-left, right wrist 16 is screen-right).
+assert.equal(detectHandRaise(poseBody({ leftWrist: [0.34, 0.14, 1] })), 'left');
+assert.equal(detectHandRaise(poseBody({ rightWrist: [0.66, 0.14, 1] })), 'right');
 
-console.log('PASS lawn tennis motion: kid/adult scaling, upper-body fallback, swing, toss, jump, dedupe, stale & doubles lane sorting.');
+console.log('PASS lawn tennis motion: mirror-faithful tracking, kid/adult scaling, upper-body fallback, peak swing window, toss, jump, dedupe, stale & doubles lane sorting.');

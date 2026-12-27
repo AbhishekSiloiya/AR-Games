@@ -136,8 +136,19 @@ export async function createTennisArena(
   const bouncePuff = node(scene.root, shapes.ring(0.32, 0.72, 24), flat(s.dustHex, { opacity: 0.88, fog: false }));
   bouncePuff.setLocalEulerAngles(-90, 0, 0);
   show(bouncePuff, false);
+
+  // Expanding racket-ball impact starburst ring (scales with swing power for juicy contact feel!).
+  const hitBurst = node(scene.root, shapes.ring(0.18, 0.44, 20), flat('#fffbeb', { opacity: 0.95, twoSided: true, fog: false }));
+  const hitCore = node(hitBurst, shapes.circle(0.24, 16), flat(s.ballTrailHex, { opacity: 0.85, twoSided: true, fog: false }));
+  show(hitBurst, false);
+
   let puffTimer = 0;
+  let burstTimer = 0;
+  let burstPower = 0.5;
   let clock = 0;
+  let camKick = 0;
+  const baseCamPos = [...view.position] as [number, number, number];
+  let camX = baseCamPos[0];
 
   return {
     triggerBounce(x: number, z: number) {
@@ -146,15 +157,37 @@ export async function createTennisArena(
       bouncePuff.setLocalScale(0.35, 0.35, 1);
       show(bouncePuff, true);
     },
+    triggerHit(x: number, y: number, z: number, power: number) {
+      burstTimer = 0.28;
+      burstPower = Math.max(0.25, Math.min(1, power));
+      hitBurst.setLocalPosition(x, Math.max(0.65, y), z);
+      hitBurst.setLocalScale(0.35, 0.35, 1);
+      hitCore.setLocalScale(1, 1, 1);
+      show(hitBurst, true);
+      camKick = Math.max(camKick, 0.14 + burstPower * 0.36);
+    },
     triggerCheer(_duration = 1.4) {
       // Baked stadium crowd stays crisp & zero draw-call cost; future sprite shimmer hook.
     },
     resetTrail() {
       trailOn = false;
       show(ballTrail.entity, false);
+      show(hitBurst, false);
+      camKick = 0;
+      scene.camera.setLocalPosition(baseCamPos[0], baseCamPos[1], baseCamPos[2]);
     },
     update(st: TennisState, dt: number, motionFx: boolean, showGuides: boolean) {
       clock += dt;
+
+      // Subtle dynamic camera sway following hero + micro-kick on crisp contact (disabled under reduced motion).
+      if (motionFx) {
+        const targetCamX = Math.max(-1.1, Math.min(1.1, st.nearPlayers[0].x * 0.22 + (st.ballVisible ? st.ball.x * 0.08 : 0)));
+        camX += (targetCamX - camX) * Math.min(1, dt * 4.5);
+        camKick = Math.max(0, camKick - dt * 2.4);
+        const kickZ = -camKick * 0.38;
+        const shakeY = camKick > 0.05 ? Math.sin(clock * 60) * camKick * 0.08 : 0;
+        scene.camera.setLocalPosition(camX, baseCamPos[1] + shakeY, baseCamPos[2] + kickZ);
+      }
 
       show(ballMesh, st.ballVisible);
       show(ballShadow, st.ballVisible);
@@ -165,7 +198,7 @@ export async function createTennisArena(
         ballShadow.setLocalScale(sc, sc, 1);
       }
 
-      // Flowing ball motion streak (golden on Grass & Night, cyan on Blue Hard, warm gold on Clay).
+      // Power-scaled flowing ball motion streak.
       if (show(ballTrail.entity, motionFx && st.ballVisible && (st.phase === 'toOpponent' || st.phase === 'toBounce' || st.phase === 'toStrike'))) {
         if (!trailOn) {
           for (let k = 0; k < BALL_TRAIL; k++) bPts.set([st.ball.x, st.ball.y, st.ball.z], k * 3);
@@ -175,8 +208,9 @@ export async function createTennisArena(
           bPts.set([st.ball.x, st.ball.y, st.ball.z], 0);
         }
         const pos = ballTrail.positions;
+        const baseW = st.lastShot === 'power' || st.lastShot === 'smash' ? 0.42 : 0.18 + (st.lastShotPower ?? 0.4) * 0.2;
         for (let k = 0; k < BALL_TRAIL; k++) {
-          const w = (1 - k / BALL_TRAIL) * (st.lastShot === 'power' || st.lastShot === 'serve' ? 0.34 : 0.24);
+          const w = (1 - k / BALL_TRAIL) * baseW;
           pos.set([bPts[k * 3], bPts[k * 3 + 1] - w, bPts[k * 3 + 2], bPts[k * 3], bPts[k * 3 + 1] + w, bPts[k * 3 + 2]], k * 6);
         }
         ballTrail.commit();
@@ -184,11 +218,12 @@ export async function createTennisArena(
         trailOn = false;
       }
 
-      const guideVisible = showGuides && (st.phase === 'serveHold' || st.phase === 'toBounce' || st.phase === 'toStrike');
+      // Show landing ring on BOTH serve/incoming AND right after player hits so aim direction is unmistakable!
+      const guideVisible = showGuides && (st.phase === 'serveHold' || st.phase === 'toBounce' || st.phase === 'toStrike' || st.phase === 'toOpponent');
       show(targetRing, guideVisible);
       if (guideVisible) {
         targetRing.setLocalPosition(st.targetX, 0.03, st.targetZ);
-        const pulse = 0.92 + Math.sin(clock * 6) * 0.08;
+        const pulse = (st.phase === 'toOpponent' ? 0.78 : 0.92) + Math.sin(clock * 7) * 0.08;
         targetRing.setLocalScale(pulse, pulse, 1);
       }
 
@@ -198,6 +233,16 @@ export async function createTennisArena(
         const scale = 0.35 + progress * 1.65;
         bouncePuff.setLocalScale(scale, scale, 1);
         if (puffTimer <= 0) show(bouncePuff, false);
+      }
+
+      if (burstTimer > 0) {
+        burstTimer = Math.max(0, burstTimer - dt);
+        const progress = 1 - burstTimer / 0.28;
+        const maxS = 1.45 + burstPower * 1.4;
+        const sNow = 0.35 + progress * maxS;
+        hitBurst.setLocalScale(sNow, sNow, 1);
+        hitCore.setLocalScale(Math.max(0.1, 1 - progress), Math.max(0.1, 1 - progress), 1);
+        if (burstTimer <= 0) show(hitBurst, false);
       }
     },
   };

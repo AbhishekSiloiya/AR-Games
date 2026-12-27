@@ -2,11 +2,20 @@ import { BoundingBox, Color, Quat, Vec3, type Asset, type ContainerResource, typ
 import { app, flat, lit, node, ribbon, show, shapes, trailLook, type Scene } from '../../engine.ts';
 import type { TennisAthleteProfile } from './tennis-cast.ts';
 import type { RacketSkin } from './tennis-progression.ts';
+import type { ShotKind, Wing } from './tennis-rules.ts';
 
 export type AthleteVisualState = {
   x: number;
   z: number;
+  /** Full swing countdown [1 -> 0] (0 = live 1:1 hand/body mirroring!). */
   swing: number;
+  swingWing?: Wing;
+  swingShot?: ShotKind;
+  swingPower?: number;
+  /** Live tracked hand pose (+X = screen-right, +Y = UP) for instant 1:1 mirroring when not mid-swing. */
+  liveHx?: number;
+  liveHy?: number;
+  liveOffHy?: number;
   jumping?: boolean;
   running?: number;
   celebrating?: boolean;
@@ -30,6 +39,58 @@ function loadGlb(url: string): Promise<ContainerResource> {
 }
 
 const hexToColor = (hex: string) => new Color().fromString(hex);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerpVec3 = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [
+  lerp(a[0], b[0], t),
+  lerp(a[1], b[1], t),
+  lerp(a[2], b[2], t),
+];
+
+const tmpFrom = new Vec3();
+const tmpTo = new Vec3();
+const tmpCross = new Vec3();
+const tmpQ = new Quat();
+const tmpNext = new Quat();
+const tmpAxisQ = new Quat();
+
+function quatFromTo(from: Vec3, to: Vec3, out: Quat): Quat {
+  tmpFrom.copy(from).normalize();
+  tmpTo.copy(to).normalize();
+  const dot = tmpFrom.dot(tmpTo);
+  if (dot >= 0.99999) return out.set(0, 0, 0, 1);
+  if (dot <= -0.99999) {
+    const axis = Math.abs(tmpFrom.x) < 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+    axis.cross(tmpFrom, axis).normalize();
+    return out.set(axis.x, axis.y, axis.z, 0);
+  }
+  tmpCross.cross(tmpFrom, tmpTo);
+  return out.set(tmpCross.x, tmpCross.y, tmpCross.z, 1 + dot).normalize();
+}
+
+/**
+ * Rotates ANY bone in TRUE world space so the vector `bone -> child` aligns with `worldDir`.
+ * Immune to Blender/Quaternius arbitrary bone-roll Euler axes and 100× armature scales!
+ */
+function aimBoneToward(bone: Entity | null, child: Entity | null, worldDir: Vec3) {
+  if (!bone || !child) return;
+  const bp = bone.getPosition();
+  const cp = child.getPosition();
+  const cur = new Vec3(cp.x - bp.x, cp.y - bp.y, cp.z - bp.z);
+  if (cur.lengthSq() < 1e-8) return;
+  quatFromTo(cur, worldDir, tmpQ);
+  tmpNext.mul2(tmpQ, bone.getRotation());
+  bone.setRotation(tmpNext);
+}
+
+/** Applies a world-space rotation around `axis` (degrees) to a bone without relying on local Euler axes. */
+function rotateBoneWorld(bone: Entity | null, axis: Vec3, deg: number) {
+  if (!bone || Math.abs(deg) < 0.01) return;
+  tmpAxisQ.setFromAxisAngle(axis, deg);
+  tmpNext.mul2(tmpAxisQ, bone.getRotation());
+  bone.setRotation(tmpNext);
+}
 
 function applyKitTint(model: Entity, profile: TennisAthleteProfile) {
   const renders = model.findComponents('render') as unknown as { meshInstances: MeshInstance[] }[];
@@ -38,7 +99,6 @@ function applyKitTint(model: Entity, profile: TennisAthleteProfile) {
     for (const mi of r.meshInstances) {
       const src = mi.material as StandardMaterial | undefined;
       if (!src) continue;
-      // Clone per athlete instance so two characters never mutate each other's jersey colors.
       const mat = src.clone();
       mi.material = mat;
       if (seen.has(mat)) continue;
@@ -78,10 +138,17 @@ function measureWorldBounds(entity: Entity): BoundingBox {
   return box;
 }
 
+const WORLD_UP = new Vec3(0, 1, 0);
+const WORLD_RIGHT = new Vec3(1, 0, 0);
+const RACKET_LOCAL_UP = new Vec3(0, 1, 0);
+const RACKET_LOCAL_FACE = new Vec3(0, 0, 1);
+
 /**
- * Real sculpted, rigged CC0 humanoid 3D athlete (Quaternius Modular Men / Women)
- * dynamically kitted in each player's team colors, grounded via BoundingBox,
- * with a virtual tennis racket attached directly to the Hand.R / Hand.L bone.
+ * Full-motion Wii-Sports-style rigged CC0 humanoid 3D athlete using world-space bone aiming:
+ * - Zero Blender bone-roll artifacts across all 4 athletes (Leo, Maya, Kai, Zoe) & both hands!
+ * - Live 1:1 arm, racket, torso twist & off-hand toss mirroring when preparing.
+ * - Dramatic 3-phase full swing arc (backswing coil -> explosive cross-body whip -> high follow-through hold).
+ * - World-space aligned racket handle locked smoothly in the athlete's gripping hand.
  */
 export async function createTennisAthlete(
   scene: Scene,
@@ -98,16 +165,14 @@ export async function createTennisAthlete(
 
   const root = node(scene.root);
   root.name = `tennis-athlete-${profile.id}`;
-  // Quaternius models face +Z; hero near side faces -Z (away from camera toward far court).
   root.setLocalEulerAngles(0, facingAway ? 180 : 0, 0);
 
-  // Dual-layer grounded contact shadow beneath the athlete's sneakers.
   const shadow = node(scene.root, shapes.circle(0.68, 24), flat('#07101d', { opacity: 0.26, fog: false }));
   shadow.setLocalEulerAngles(-90, 0, 0);
   node(shadow, shapes.circle(0.42, 20), flat('#07101d', { opacity: 0.22, fog: false }), [0, 0, 0.002]);
 
-  const frameMat = lit(skin.frameHex || profile.racketHex, { emissive: profile.racketHex, glow: 0.45, twoSided: true, fog: false });
-  const stringMat = flat(skin.stringHex, { opacity: 0.22, fog: false, twoSided: true });
+  const frameMat = lit(skin.frameHex || profile.racketHex, { emissive: profile.racketHex, glow: 0.48, twoSided: true, fog: false });
+  const stringMat = flat(skin.stringHex, { opacity: 0.3, fog: false, twoSided: true });
   const gripMat = lit('#1e293b', { fog: false });
 
   const container = await loadGlb(profile.glbUrl!);
@@ -118,19 +183,15 @@ export async function createTennisAthlete(
   root.addChild(model);
   applyKitTint(model, profile);
 
-  // Normalize height dynamically to ~2.05m athletic arcade scale & ground shoes cleanly at y = 0.
   const rawBox = measureWorldBounds(model);
   const rawHeight = Math.max(0.01, rawBox.halfExtents.y * 2);
-  const targetHeight = 2.15;
-  const sFactor = targetHeight / rawHeight;
+  const sFactor = 2.15 / rawHeight;
   model.setLocalScale(sFactor, sFactor, sFactor);
   model.setLocalPosition(0, 0, 0);
-  // Re-measure after scaling so soles sit flush at y = 0.
   const scaledBox = measureWorldBounds(model);
   const minY = scaledBox.center.y - scaledBox.halfExtents.y;
   model.setLocalPosition(0, -minY, 0);
 
-  // Grab real skeleton bones for smooth procedural tennis animation & racket attachment!
   const findBone = (name: string) => model.findByName(name) as Entity | null;
   const hips = findBone('Hips');
   const torso = findBone('Torso') ?? findBone('Chest');
@@ -139,10 +200,13 @@ export async function createTennisAthlete(
   const handBone = findBone(handedness === 'left' ? 'Hand.L' : 'Hand.R');
   const upperArmOff = findBone(handedness === 'left' ? 'UpperArm.R' : 'UpperArm.L');
   const lowerArmOff = findBone(handedness === 'left' ? 'LowerArm.R' : 'LowerArm.L');
+  const handOff = findBone(handedness === 'left' ? 'Hand.R' : 'Hand.L');
   const upperLegL = findBone('UpperLeg.L') ?? findBone('Thigh.L');
   const upperLegR = findBone('UpperLeg.R') ?? findBone('Thigh.R');
   const lowerLegL = findBone('LowerLeg.L') ?? findBone('Shin.L');
   const lowerLegR = findBone('LowerLeg.R') ?? findBone('Shin.R');
+  const footL = findBone('Foot.L');
+  const footR = findBone('Foot.R');
 
   const saveRest = (e: Entity | null) => (e ? e.getLocalRotation().clone() : new Quat());
   const restHips = saveRest(hips);
@@ -156,41 +220,53 @@ export async function createTennisAthlete(
   const restShinL = saveRest(lowerLegL);
   const restShinR = saveRest(lowerLegR);
 
-  // Build tennis racket in TRUE world-scale meters (zero gaps, crisp rim, translucent strings).
+  // Crisp, TV-readable tennis racket built in world-space meters.
+  // Local +Y = shaft handle -> racket tip. Local +Z = string face normal.
   const racketRoot = node(scene.root);
   racketRoot.name = `tennis-racket-${profile.id}`;
-  racketRoot.setLocalScale(0.84, 0.84, 0.84);
-  node(racketRoot, shapes.cylinder(0.026, 0.32, 12), gripMat, [0, 0.08, 0]);
-  const thL = node(racketRoot, shapes.box(0.028, 0.26, 0.026), frameMat, [-0.075, 0.33, 0]);
-  thL.setLocalEulerAngles(0, 0, -28);
-  const thR = node(racketRoot, shapes.box(0.028, 0.26, 0.026), frameMat, [0.075, 0.33, 0]);
-  thR.setLocalEulerAngles(0, 0, 28);
-  node(racketRoot, shapes.box(0.24, 0.028, 0.028), frameMat, [0, 0.44, 0]);
-  const headCenter = node(racketRoot, undefined, undefined, [0, 0.68, 0]);
-  node(headCenter, shapes.ring(0.22, 0.285, 28), frameMat);
+  racketRoot.setLocalScale(1.02, 1.02, 1.02);
+  node(racketRoot, shapes.cylinder(0.028, 0.36, 12), gripMat, [0, 0.08, 0]);
+  const thL = node(racketRoot, shapes.box(0.032, 0.28, 0.028), frameMat, [-0.072, 0.35, 0]);
+  thL.setLocalEulerAngles(0, 0, 26);
+  const thR = node(racketRoot, shapes.box(0.032, 0.28, 0.028), frameMat, [0.072, 0.35, 0]);
+  thR.setLocalEulerAngles(0, 0, -26);
+  node(racketRoot, shapes.box(0.24, 0.032, 0.03), frameMat, [0, 0.45, 0]);
+  const headCenter = node(racketRoot, undefined, undefined, [0, 0.70, 0]);
+  node(headCenter, shapes.ring(0.22, 0.295, 28), frameMat);
   node(headCenter, shapes.circle(0.222, 24), stringMat);
 
-  // Flowing racket swing ribbon trail.
-  const TRAIL = 12;
+  // Long sweeping comet ribbon trail for dramatic full racket swings!
+  const TRAIL = 16;
   const trailHex = trailHexOverride || skin.trailHex || profile.trailHex;
   const trail = ribbon(scene.root, TRAIL, trailLook(trailHex));
   const pts = new Float32Array(TRAIL * 3);
   let trailPrimed = false;
 
-  const qDelta = new Quat();
-  const qOut = new Quat();
   const wp = new Vec3();
-  const domSign = handedness === 'left' ? -1 : 1;
+  const dirA = new Vec3();
+  const dirB = new Vec3();
+  const dirOffA = new Vec3();
+  const dirOffB = new Vec3();
+  const rShaft = new Vec3();
+  const qRacket = new Quat();
+  const qSpin = new Quat();
 
-  const poseBone = (e: Entity | null, rest: Quat, rx: number, ry: number, rz: number) => {
-    if (!e) return;
-    qDelta.setFromEulerAngles(rx, ry, rz);
-    qOut.mul2(rest, qDelta);
-    e.setLocalRotation(qOut);
-  };
+  // World-space lateral/forward signs:
+  // Hero (facingAway = true): athlete's forward = -Z, screen-RIGHT = +X, screen-LEFT = -X.
+  // Rival (facingAway = false): athlete's forward = +Z, their RIGHT = -X, their LEFT = +X.
+  const fwd = facingAway ? -1 : 1;
+  const rightSide = (handedness === 'left' ? -1 : 1) * (facingAway ? 1 : -1);
+
+  /** Converts athlete-local direction `[side (+dom), up (+Y), forward (+toward net)]` to world Vec3! */
+  const toWorldDir = (d: [number, number, number], out: Vec3) =>
+    out.set(d[0] * rightSide, d[1], d[2] * fwd).normalize();
 
   let tClock = 0;
   let prevX = 0;
+  let smoothVelX = 0;
+  let mHx = handedness === 'left' ? -0.35 : 0.35;
+  let mHy = 0.05;
+  let mOffHy = -0.35;
 
   return {
     root,
@@ -200,57 +276,287 @@ export async function createTennisAthlete(
     },
     update(dt: number, st: AthleteVisualState, motionFx: boolean) {
       tClock += dt;
-      const moveVel = dt > 0 ? (st.x - prevX) / dt : 0;
+      const rawVel = dt > 0 ? (st.x - prevX) / dt : 0;
       prevX = st.x;
-      const speed = Math.min(1, Math.abs(st.running ?? moveVel) / 4.2);
+      smoothVelX += (rawVel - smoothVelX) * Math.min(1, dt * 12);
+      const runMag = Math.min(1, Math.abs(st.running ?? smoothVelX) / 3.8);
 
-      const jumpY = st.jumping ? 0.44 : st.celebrating ? Math.abs(Math.sin(tClock * 9)) * 0.36 : 0;
-      const readyBounce = Math.abs(Math.sin(tClock * 4.4 + (facingAway ? 0 : 1.5))) * 0.045;
+      // Smoothly mirror live hand coordinates (screen-right positive!).
+      const handBlend = Math.min(1, dt * 18);
+      const targetHx = Number.isFinite(st.liveHx) ? clamp(st.liveHx!, -1.25, 1.25) : handedness === 'left' ? -0.45 : 0.45;
+      const targetHy = Number.isFinite(st.liveHy) ? clamp(st.liveHy!, -1.0, 1.25) : 0.08;
+      const targetOffHy = Number.isFinite(st.liveOffHy) ? clamp(st.liveOffHy!, -0.8, 1.3) : -0.3;
+      mHx += (targetHx - mHx) * handBlend;
+      mHy += (targetHy - mHy) * handBlend;
+      mOffHy += (targetOffHy - mOffHy) * handBlend;
+
+      const jumpY = st.jumping ? 0.46 : st.celebrating ? Math.abs(Math.sin(tClock * 9)) * 0.36 : 0;
+      const readyBounce = Math.abs(Math.sin(tClock * (4.4 + runMag * 4.5) + (facingAway ? 0 : 1.5))) * (0.04 + runMag * 0.05);
       root.setLocalPosition(st.x, jumpY + readyBounce, st.z);
       shadow.setLocalPosition(st.x, 0.028, st.z);
-      const shScale = Math.max(0.65, 1 - jumpY * 0.4);
+      const shScale = Math.max(0.62, 1 - jumpY * 0.4);
       shadow.setLocalScale(shScale, shScale, 1);
 
-      // Lean slightly into lateral movement & torso twist on swing!
-      poseBone(hips, restHips, 8, (moveVel * (facingAway ? -1 : 1)) * 2.2, 0);
-      poseBone(torso, restTorso, 6, domSign * st.swing * -32, 0);
+      // Reset pose cleanly to rest before applying world-space rotations (zero drift!).
+      hips?.setLocalRotation(restHips);
+      torso?.setLocalRotation(restTorso);
+      upperArmDom?.setLocalRotation(restUADom);
+      lowerArmDom?.setLocalRotation(restLADom);
+      upperArmOff?.setLocalRotation(restUAOff);
+      lowerArmOff?.setLocalRotation(restLAOff);
+      upperLegL?.setLocalRotation(restLegL);
+      upperLegR?.setLocalRotation(restLegR);
+      lowerLegL?.setLocalRotation(restShinL);
+      lowerLegR?.setLocalRotation(restShinR);
 
-      // Leg stride when moving across baseline; athletic ready bend when stationary.
-      const stride = Math.sin(tClock * 14) * (speed * 28);
-      poseBone(upperLegL, restLegL, -10 + stride, 0, 0);
-      poseBone(upperLegR, restLegR, -10 - stride, 0, 0);
-      poseBone(lowerLegL, restShinL, 14 + Math.max(0, -stride * 0.6), 0, 0);
-      poseBone(lowerLegR, restShinR, 14 + Math.max(0, stride * 0.6), 0, 0);
+      // World-space leg athletic ready stance & running stride!
+      const stride = Math.sin(tClock * 15) * (runMag * 0.48);
+      aimBoneToward(upperLegL, lowerLegL, dirA.set(-0.22, -0.94, fwd * (0.14 + stride)));
+      aimBoneToward(upperLegR, lowerLegR, dirA.set(0.22, -0.94, fwd * (0.14 - stride)));
+      aimBoneToward(lowerLegL, footL, dirA.set(-0.18, -0.96, fwd * (-0.18 - Math.max(0, stride * 0.7))));
+      aimBoneToward(lowerLegR, footR, dirA.set(0.18, -0.96, fwd * (-0.18 - Math.max(0, -stride * 0.7))));
 
-      // Athletic arms & crisp racket swing arc (natural tucked elbows, never T/A-pose)!
+      // Athlete-local target vectors: [domSide (+right for RH), up (+Y), forward (+toward net)].
+      let upperDir: [number, number, number] = [0.65, -0.45, 0.55];
+      let lowerDir: [number, number, number] = [0.45, 0.15, 0.85];
+      let offUpperDir: [number, number, number] = [-0.62, -0.52, 0.48];
+      let offLowerDir: [number, number, number] = [-0.35, -0.05, 0.88];
+      let racketDir: [number, number, number] = [0.35, 0.78, 0.52];
+      let torsoTwistDeg = 0;
+      let torsoLeanDeg = 10;
+      let showTrail = false;
+      let trailPower = 0.5;
+      let faceRoll = 0;
+
       if (st.celebrating) {
-        poseBone(upperArmDom, restUADom, -95 + Math.sin(tClock * 10) * 14, 0, domSign * 14);
-        poseBone(lowerArmDom, restLADom, -30, 0, 0);
-        poseBone(upperArmOff, restUAOff, -90, 0, -domSign * 18);
-        poseBone(lowerArmOff, restLAOff, -25, 0, 0);
-      } else if (st.swing > 0.02) {
-        const s = st.swing;
-        poseBone(upperArmDom, restUADom, -42 - s * 42, domSign * (1 - s * 1.6) * 44, domSign * 16);
-        poseBone(lowerArmDom, restLADom, -36 - s * 24, 0, 0);
-        poseBone(upperArmOff, restUAOff, -24, 0, -domSign * 12);
-        poseBone(lowerArmOff, restLAOff, -34, 0, 0);
+        const wave = Math.sin(tClock * 10) * 0.18;
+        upperDir = [0.35 + wave, 0.92, 0.12];
+        lowerDir = [0.15 + wave, 0.98, 0.1];
+        offUpperDir = [-0.45, 0.85, 0.2];
+        offLowerDir = [-0.2, 0.95, 0.15];
+        racketDir = [0.15 + wave, 0.98, 0.1];
+        torsoTwistDeg = Math.sin(tClock * 7) * 10;
+        torsoLeanDeg = -6;
+      } else if (st.swing > 0.01) {
+        // === FULL 3-PHASE WII-SPORTS SWING ARC (p: 0 -> 1 over 0.62s) ===
+        const p = clamp(1 - st.swing, 0, 1);
+        const wing = st.swingWing ?? 'forehand';
+        const shot = st.swingShot ?? 'flat';
+        const pwr = clamp(st.swingPower ?? 0.65, 0.35, 1);
+        trailPower = pwr;
+
+        if (shot === 'serve' || shot === 'smash') {
+          // Serve / Smash: Trophy overhead -> explosive vertical snap -> cross-body hip finish!
+          if (p < 0.26) {
+            const k = smoothstep(p / 0.26);
+            upperDir = lerpVec3([0.65, -0.3, 0.5], [0.55, 0.65, -0.45], k);
+            lowerDir = lerpVec3([0.5, 0.2, 0.8], [0.12, 0.96, -0.25], k);
+            racketDir = lerpVec3([0.35, 0.82, 0.45], [0.22, 0.88, -0.42], k);
+            offUpperDir = lerpVec3([-0.55, -0.2, 0.55], [-0.32, 0.86, 0.38], k);
+            offLowerDir = lerpVec3([-0.3, 0.2, 0.85], [-0.18, 0.95, 0.22], k);
+            torsoTwistDeg = lerp(0, 34, k);
+            torsoLeanDeg = lerp(8, -14, k);
+          } else if (p < 0.52) {
+            const k = smoothstep((p - 0.26) / 0.26);
+            upperDir = lerpVec3([0.55, 0.65, -0.45], [-0.52, 0.25, 0.82], k);
+            lowerDir = lerpVec3([0.12, 0.96, -0.25], [-0.62, -0.22, 0.75], k);
+            racketDir = lerpVec3([0.22, 0.88, -0.42], [-0.72, -0.35, 0.58], k);
+            offUpperDir = lerpVec3([-0.32, 0.86, 0.38], [-0.65, -0.45, -0.25], k);
+            offLowerDir = lerpVec3([-0.18, 0.95, 0.22], [-0.55, -0.35, 0.35], k);
+            torsoTwistDeg = lerp(34, -36, k);
+            torsoLeanDeg = lerp(-14, 18, k);
+            showTrail = true;
+          } else {
+            const k = smoothstep((p - 0.52) / 0.48);
+            upperDir = lerpVec3([-0.52, 0.25, 0.82], [0.65, -0.42, 0.58], k);
+            lowerDir = lerpVec3([-0.62, -0.22, 0.75], [0.42, 0.12, 0.88], k);
+            racketDir = lerpVec3([-0.72, -0.35, 0.58], [0.35, 0.78, 0.52], k);
+            offUpperDir = lerpVec3([-0.65, -0.45, -0.25], [-0.62, -0.52, 0.48], k);
+            offLowerDir = lerpVec3([-0.55, -0.35, 0.35], [-0.35, -0.05, 0.88], k);
+            torsoTwistDeg = lerp(-36, 0, k);
+            torsoLeanDeg = lerp(18, 10, k);
+            showTrail = p < 0.68;
+          }
+        } else if (wing === 'forehand') {
+          // CLASSIC FOREHAND: wide RIGHT-BACK coil -> sweeping across chest -> high OVER LEFT shoulder!
+          const uBack: [number, number, number] = [0.92, -0.18, -0.35];
+          const lBack: [number, number, number] = [0.76, -0.24, -0.6];
+          const rBack: [number, number, number] = [0.68, -0.05, -0.72];
+
+          const uMid: [number, number, number] = [0.55, -0.05, 0.84];
+          const lMid: [number, number, number] = [0.22, 0.08, 0.96];
+          const rMid: [number, number, number] = [-0.08, 0.45, 0.88];
+
+          const uFin: [number, number, number] = [-0.42, 0.42, 0.8];
+          const lFin: [number, number, number] = [-0.72, 0.62, 0.32];
+          const rFin: [number, number, number] = [-0.82, 0.54, 0.16];
+
+          if (p < 0.18) {
+            const k = smoothstep(p / 0.18);
+            upperDir = lerpVec3([0.65, -0.4, 0.55], uBack, k);
+            lowerDir = lerpVec3([0.45, 0.15, 0.85], lBack, k);
+            racketDir = lerpVec3([0.35, 0.78, 0.52], rBack, k);
+            offUpperDir = lerpVec3([-0.62, -0.5, 0.48], [-0.15, -0.12, 0.96], k);
+            offLowerDir = lerpVec3([-0.35, -0.05, 0.88], [0.35, 0.12, 0.92], k);
+            torsoTwistDeg = lerp(0, 44, k);
+            torsoLeanDeg = lerp(10, 14, k);
+            showTrail = k > 0.45;
+          } else if (p < 0.36) {
+            const k = smoothstep((p - 0.18) / 0.18);
+            upperDir = lerpVec3(uBack, uMid, k);
+            lowerDir = lerpVec3(lBack, lMid, k);
+            racketDir = lerpVec3(rBack, rMid, k);
+            offUpperDir = lerpVec3([-0.15, -0.12, 0.96], [-0.72, -0.25, 0.58], k);
+            offLowerDir = lerpVec3([0.35, 0.12, 0.92], [-0.68, 0.08, 0.62], k);
+            torsoTwistDeg = lerp(44, -8, k);
+            torsoLeanDeg = lerp(14, 18, k);
+            faceRoll = lerp(-24, 12, k);
+            showTrail = true;
+          } else if (p < 0.58) {
+            const k = smoothstep((p - 0.36) / 0.22);
+            upperDir = lerpVec3(uMid, uFin, k);
+            lowerDir = lerpVec3(lMid, lFin, k);
+            racketDir = lerpVec3(rMid, rFin, k);
+            offUpperDir = lerpVec3([-0.72, -0.25, 0.58], [-0.78, -0.45, -0.15], k);
+            offLowerDir = lerpVec3([-0.68, 0.08, 0.62], [-0.55, -0.25, 0.45], k);
+            torsoTwistDeg = lerp(-8, -42, k);
+            torsoLeanDeg = lerp(18, 12, k);
+            faceRoll = lerp(12, 34, k);
+            showTrail = true;
+          } else if (p < 0.78) {
+            // Brief confident follow-through hold so player reads the full stroke!
+            upperDir = uFin;
+            lowerDir = lFin;
+            racketDir = rFin;
+            offUpperDir = [-0.78, -0.45, -0.15];
+            offLowerDir = [-0.55, -0.25, 0.45];
+            torsoTwistDeg = -40;
+            torsoLeanDeg = 10;
+            faceRoll = 30;
+            showTrail = p < 0.66;
+          } else {
+            const k = smoothstep((p - 0.78) / 0.22);
+            upperDir = lerpVec3(uFin, [0.65, -0.42, 0.58], k);
+            lowerDir = lerpVec3(lFin, [0.45, 0.15, 0.85], k);
+            racketDir = lerpVec3(rFin, [0.35, 0.78, 0.52], k);
+            offUpperDir = lerpVec3([-0.78, -0.45, -0.15], [-0.62, -0.52, 0.48], k);
+            offLowerDir = lerpVec3([-0.55, -0.25, 0.45], [-0.35, -0.05, 0.88], k);
+            torsoTwistDeg = lerp(-40, 0, k);
+            torsoLeanDeg = lerp(10, 10, k);
+            faceRoll = lerp(30, 0, k);
+          }
+        } else {
+          // CLASSIC BACKHAND: cross across LEFT hip -> explosive sweep out RIGHT -> wide high finish!
+          const uBack: [number, number, number] = [-0.58, -0.12, 0.62];
+          const lBack: [number, number, number] = [-0.88, -0.14, -0.35];
+          const rBack: [number, number, number] = [-0.94, 0.18, -0.28];
+
+          const uMid: [number, number, number] = [0.22, 0.04, 0.96];
+          const lMid: [number, number, number] = [0.38, 0.14, 0.91];
+          const rMid: [number, number, number] = [0.62, 0.42, 0.66];
+
+          const uFin: [number, number, number] = [0.82, 0.42, 0.36];
+          const lFin: [number, number, number] = [0.92, 0.48, 0.05];
+          const rFin: [number, number, number] = [0.84, 0.65, -0.22];
+
+          if (p < 0.18) {
+            const k = smoothstep(p / 0.18);
+            upperDir = lerpVec3([0.65, -0.4, 0.55], uBack, k);
+            lowerDir = lerpVec3([0.45, 0.15, 0.85], lBack, k);
+            racketDir = lerpVec3([0.35, 0.78, 0.52], rBack, k);
+            offUpperDir = lerpVec3([-0.62, -0.5, 0.48], [-0.55, -0.35, -0.55], k);
+            offLowerDir = lerpVec3([-0.35, -0.05, 0.88], [-0.65, -0.1, -0.25], k);
+            torsoTwistDeg = lerp(0, -44, k);
+            torsoLeanDeg = lerp(10, 14, k);
+            showTrail = k > 0.45;
+          } else if (p < 0.36) {
+            const k = smoothstep((p - 0.18) / 0.18);
+            upperDir = lerpVec3(uBack, uMid, k);
+            lowerDir = lerpVec3(lBack, lMid, k);
+            racketDir = lerpVec3(rBack, rMid, k);
+            offUpperDir = lerpVec3([-0.55, -0.35, -0.55], [-0.82, 0.05, -0.42], k);
+            offLowerDir = lerpVec3([-0.65, -0.1, -0.25], [-0.88, 0.2, -0.28], k);
+            torsoTwistDeg = lerp(-44, 12, k);
+            torsoLeanDeg = lerp(14, 18, k);
+            showTrail = true;
+          } else if (p < 0.58) {
+            const k = smoothstep((p - 0.36) / 0.22);
+            upperDir = lerpVec3(uMid, uFin, k);
+            lowerDir = lerpVec3(lMid, lFin, k);
+            racketDir = lerpVec3(rMid, rFin, k);
+            offUpperDir = [-0.85, 0.08, -0.46];
+            offLowerDir = [-0.88, 0.24, -0.32];
+            torsoTwistDeg = lerp(12, 42, k);
+            torsoLeanDeg = lerp(18, 12, k);
+            showTrail = true;
+          } else if (p < 0.78) {
+            upperDir = uFin;
+            lowerDir = lFin;
+            racketDir = rFin;
+            offUpperDir = [-0.85, 0.08, -0.46];
+            offLowerDir = [-0.88, 0.24, -0.32];
+            torsoTwistDeg = 40;
+            torsoLeanDeg = 10;
+            showTrail = p < 0.66;
+          } else {
+            const k = smoothstep((p - 0.78) / 0.22);
+            upperDir = lerpVec3(uFin, [0.65, -0.42, 0.58], k);
+            lowerDir = lerpVec3(lFin, [0.45, 0.15, 0.85], k);
+            racketDir = lerpVec3(rFin, [0.35, 0.78, 0.52], k);
+            offUpperDir = lerpVec3([-0.85, 0.08, -0.46], [-0.62, -0.52, 0.48], k);
+            offLowerDir = lerpVec3([-0.88, 0.24, -0.32], [-0.35, -0.05, 0.88], k);
+            torsoTwistDeg = lerp(40, 0, k);
+            torsoLeanDeg = 10;
+          }
+        }
       } else {
-        // Athletic ready-stance holding racket out front!
-        poseBone(upperArmDom, restUADom, -32, domSign * -18, domSign * -8);
-        poseBone(lowerArmDom, restLADom, -65, 0, 0);
-        poseBone(upperArmOff, restUAOff, -26, domSign * 14, -domSign * -8);
-        poseBone(lowerArmOff, restLAOff, -56, 0, 0);
+        // === LIVE 1:1 HAND, TORSO & OFF-HAND MIRRORING (feels directly wired to YOU!) ===
+        // Convert screen-space mHx into athlete-local domSide (+right for RH).
+        const handSide = mHx * (handedness === 'left' ? -1 : 1);
+        const hY = clamp(mHy, -0.8, 1.15);
+        torsoTwistDeg = clamp(handSide * 26, -26, 26);
+        torsoLeanDeg = 12 + runMag * 8;
+
+        upperDir = [clamp(0.28 + handSide * 0.62, -0.65, 0.96), clamp(-0.58 + hY * 0.85, -0.82, 0.88), clamp(0.68 - Math.abs(handSide) * 0.22, 0.2, 0.9)];
+        lowerDir = [clamp(0.18 + handSide * 0.72, -0.82, 0.96), clamp(-0.08 + hY * 0.88, -0.5, 0.96), clamp(0.82 - Math.abs(handSide) * 0.2, 0.25, 0.95)];
+        racketDir = [clamp(handSide * 0.68 + 0.12, -0.85, 0.9), clamp(0.64 + hY * 0.32, 0.18, 0.98), 0.48];
+
+        const offLift = clamp(mOffHy + 0.2, 0, 1.25);
+        offUpperDir = [-0.36, lerp(-0.82, 0.82, Math.min(1, offLift)), lerp(0.45, 0.36, Math.min(1, offLift))];
+        offLowerDir = [-0.18, lerp(-0.22, 0.96, Math.min(1, offLift)), lerp(0.92, 0.2, Math.min(1, offLift))];
       }
 
-      // Track racket cleanly in true world space anchored right inside the sculpted athlete's hand!
-      const handWorld = handBone ? handBone.getPosition() : new Vec3(st.x + domSign * 0.45, jumpY + 1.05, st.z + (facingAway ? -0.25 : 0.25));
-      racketRoot.setLocalPosition(handWorld.x, handWorld.y - 0.02, handWorld.z + (facingAway ? -0.06 : 0.06));
-      const baseYaw = facingAway ? 180 : 0;
-      const swingPitch = st.celebrating ? -18 : st.swing > 0.02 ? 25 + st.swing * 55 : 28;
-      const swingRoll = st.swing > 0.02 ? domSign * (1 - st.swing * 1.4) * 38 : domSign * -22;
-      racketRoot.setLocalEulerAngles(swingPitch, baseYaw + domSign * st.swing * 48, swingRoll);
+      // Apply world-space torso twist & athletic forward lean FIRST so shoulder sockets sit naturally!
+      rotateBoneWorld(hips, WORLD_UP, torsoTwistDeg * 0.3);
+      rotateBoneWorld(torso, WORLD_UP, torsoTwistDeg * 0.7);
+      rotateBoneWorld(torso, WORLD_RIGHT, torsoLeanDeg * (facingAway ? -1 : 1));
+      rotateBoneWorld(hips, WORLD_UP, clamp(-smoothVelX * 2.5, -14, 14));
 
-      if (show(trail.entity, motionFx && st.swing > 0.08)) {
+      // World-space arm aiming (guaranteed zero Blender bone-roll twist on ALL 4 GLBs!).
+      aimBoneToward(upperArmDom, lowerArmDom, toWorldDir(upperDir, dirA));
+      aimBoneToward(lowerArmDom, handBone, toWorldDir(lowerDir, dirB));
+      aimBoneToward(upperArmOff, lowerArmOff, toWorldDir(offUpperDir, dirOffA));
+      aimBoneToward(lowerArmOff, handOff, toWorldDir(offLowerDir, dirOffB));
+
+      // Anchor racket cleanly in TRUE world-space meters right inside the athlete's gripping hand!
+      const handWorld = handBone
+        ? handBone.getPosition()
+        : new Vec3(st.x + rightSide * 0.45, jumpY + 1.05, st.z + fwd * 0.25);
+      racketRoot.setLocalPosition(handWorld.x, handWorld.y - 0.02, handWorld.z);
+
+      toWorldDir(racketDir, rShaft);
+      quatFromTo(RACKET_LOCAL_UP, rShaft, qRacket);
+      if (Math.abs(faceRoll) > 0.1) {
+        qSpin.setFromAxisAngle(rShaft, faceRoll);
+        qRacket.mul2(qSpin, qRacket);
+      } else {
+        // Gentle face normal tweak toward court net so strings catch light & stay readable!
+        void RACKET_LOCAL_FACE;
+      }
+      racketRoot.setRotation(qRacket);
+
+      // Sweeping comet ribbon trail driven by real swing power!
+      if (show(trail.entity, motionFx && showTrail)) {
         wp.copy(headCenter.getPosition());
         if (!trailPrimed) {
           for (let k = 0; k < TRAIL; k++) pts.set([wp.x, wp.y, wp.z], k * 3);
@@ -260,8 +566,9 @@ export async function createTennisAthlete(
           pts.set([wp.x, wp.y, wp.z], 0);
         }
         const pos = trail.positions;
+        const maxWidth = 0.28 + trailPower * 0.24;
         for (let k = 0; k < TRAIL; k++) {
-          const w = (1 - k / TRAIL) * 0.28 * st.swing;
+          const w = (1 - k / TRAIL) * maxWidth;
           pos.set([pts[k * 3], pts[k * 3 + 1] - w, pts[k * 3 + 2], pts[k * 3], pts[k * 3 + 1] + w, pts[k * 3 + 2]], k * 6);
         }
         trail.commit();

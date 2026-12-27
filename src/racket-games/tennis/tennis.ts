@@ -126,16 +126,27 @@ export default async function lawnTennis({
     delete (window as Window & { advanceTime?: unknown }).advanceTime;
   });
 
-  const buildInputs = (now: number): { inputs: PlayerSwingInput[]; anyValid: boolean; upperBodyOnly: boolean; reason: string } => {
+  const buildInputs = (
+    now: number,
+  ): {
+    inputs: PlayerSwingInput[];
+    livePose: Array<{ hx: number; hy: number; offHy: number }>;
+    anyValid: boolean;
+    upperBodyOnly: boolean;
+    reason: string;
+  } => {
     if (sim && poseSamples[0].sequence === 0) {
       const idx = dominantHandIndex(hand);
+      const offIdx = hand === 'left' ? 1 : 0;
       const h = players[0].hands[idx];
+      const offH = players[0].hands[offIdx];
       simSeq++;
       const spd = Math.hypot(h.vx, h.vy);
       return {
         anyValid: true,
         upperBodyOnly: false,
         reason: '',
+        livePose: [{ hx: h.x, hy: h.y, offHy: offH.y }],
         inputs: [
           {
             slot: 0,
@@ -146,8 +157,8 @@ export default async function lawnTennis({
             vy: h.vy,
             speed: spd,
             jumping: false,
-            tossUp: players[0].hands[hand === 'left' ? 1 : 0].y > 0.65,
-            aimBias: h.x * 0.6,
+            tossUp: offH.y > 0.65,
+            aimBias: Math.max(-1, Math.min(1, h.vx / 4.0 * 0.7 + h.x * 0.3)),
             on: h.seen,
           },
         ],
@@ -156,6 +167,10 @@ export default async function lawnTennis({
 
     const sorted = coop ? sortDoublesPlayers(players.slice(0, 2)) : [players[0], null];
     const inputs: PlayerSwingInput[] = [];
+    const livePose: Array<{ hx: number; hy: number; offHy: number }> = [
+      { hx: hand === 'left' ? -0.35 : 0.35, hy: 0.05, offHy: -0.35 },
+      { hx: cfg.p2Hand === 'left' ? -0.35 : 0.35, hy: 0.05, offHy: -0.35 },
+    ];
     let anyValid = false;
     let upperBodyOnly = false;
     let reason = 'Step into view';
@@ -166,6 +181,8 @@ export default async function lawnTennis({
       if (!pl || !pl.present) continue;
       if (!calibrations[slot]) calibrations[slot] = calibrateBodyProportions(pl.body);
       const pHand = slot === 1 ? cfg.p2Hand : hand;
+      const domIdx = dominantHandIndex(pHand);
+      const offIdx = domIdx === 0 ? 1 : 0;
       const reading = trackers[slot].read(
         {
           present: pl.present,
@@ -174,6 +191,10 @@ export default async function lawnTennis({
           sequence: ps.sequence,
           capturedAt: ps.capturedAt,
           receivedAt: ps.receivedAt,
+          hand: pl.hands[domIdx],
+          offHand: pl.hands[offIdx],
+          steer: pl.steer,
+          lean: pl.lean,
         },
         pHand,
         calibrations[slot],
@@ -182,13 +203,14 @@ export default async function lawnTennis({
       if (reading.valid) {
         anyValid = true;
         if (reading.upperBodyOnly) upperBodyOnly = true;
+        livePose[slot] = { hx: reading.hx, hy: reading.hy, offHy: reading.offHy };
         inputs.push({
           slot: slot as 0 | 1,
-          x: reading.moveX * 4.6,
+          x: reading.moveX * 4.7,
           hx: reading.hx,
           hy: reading.hy,
-          vx: reading.vx,
-          vy: reading.vy,
+          vx: reading.swingVx,
+          vy: reading.swingVy,
           speed: reading.speed,
           jumping: reading.jumping,
           tossUp: reading.tossUp,
@@ -199,7 +221,7 @@ export default async function lawnTennis({
         reason = reading.reason;
       }
     }
-    return { inputs, anyValid, upperBodyOnly, reason };
+    return { inputs, livePose, anyValid, upperBodyOnly, reason };
   };
 
   const advance = (ms: number) => {
@@ -223,9 +245,17 @@ export default async function lawnTennis({
     aces: state.aces,
     winners: state.winners,
     winner: state.match.winner,
+    lastShot: state.lastShot,
+    lastWing: state.lastWing,
+    lastShotKmh: state.lastShotKmh,
+    lastShotPower: state.lastShotPower,
+    lastShotAim: state.lastShotAim,
+    lastShotDirLabel: state.lastShotDirLabel,
+    targetX: state.targetX,
+    targetZ: state.targetZ,
     ball: { x: state.ball.x, y: state.ball.y, z: state.ball.z },
-    hero: { x: state.nearPlayers[0].x, z: state.nearPlayers[0].z, id: cfg.hero },
-    rival: { x: state.farPlayers[0].x, z: state.farPlayers[0].z, id: cfg.rival },
+    hero: { x: state.nearPlayers[0].x, z: state.nearPlayers[0].z, swing: state.nearPlayers[0].swing, id: cfg.hero },
+    rival: { x: state.farPlayers[0].x, z: state.farPlayers[0].z, swing: state.farPlayers[0].swing, id: cfg.rival },
   });
   Object.assign(window, { __tennis: { state, snapshot, advance }, advanceTime: advance });
 
@@ -246,7 +276,7 @@ export default async function lawnTennis({
       return;
     }
 
-    const { inputs, anyValid, upperBodyOnly, reason } = buildInputs(now);
+    const { inputs, livePose, anyValid, upperBodyOnly, reason } = buildInputs(now);
     if (!anyValid) {
       lostSince ??= now;
       recoveryReason = reason;
@@ -269,13 +299,20 @@ export default async function lawnTennis({
           playCourtBounce(cfg.surface);
         } else if (ev.kind === 'hit') {
           playTennisHit(ev.shot, ev.powered);
+          arena.triggerHit(ev.x, ev.y, ev.z, ev.power);
+          const dirTag = ev.dirLabel === 'CENTER' ? 'DEEP' : ev.dirLabel;
+          const speedNote = `${ev.kmh} KM/H · ${dirTag}`;
           if (ev.powered || ev.shot === 'smash') {
-            if (motionFx) hitStop(0.05);
-            hud.flash(ev.powered ? 'POWER SHOT!' : 'SMASH!', `${ev.wing.toUpperCase()}`, 'power', 0.85);
-          } else if (ev.shot === 'slice' || ev.shot === 'topspin') {
-            hud.flash(`${ev.shot.toUpperCase()}!`, ev.wing.toUpperCase(), 'hit', 0.65);
+            if (motionFx) hitStop(0.055);
+            hud.flash(ev.powered ? 'POWER SHOT!' : 'SMASH!', `${ev.wing.toUpperCase()} · ${speedNote}`, 'power', 0.95);
+          } else if (ev.shot === 'serve') {
+            hud.flash(ev.power > 0.65 ? 'BIG SERVE!' : 'SERVE!', speedNote, ev.power > 0.65 ? 'power' : 'hit', 0.85);
+          } else if (ev.shot === 'drop' || ev.shot === 'slice' || ev.shot === 'topspin' || ev.shot === 'lob') {
+            hud.flash(`${ev.shot.toUpperCase()}!`, `${ev.wing.toUpperCase()} · ${speedNote}`, 'hit', 0.85);
+          } else {
+            hud.flash(ev.power > 0.68 ? `${ev.wing.toUpperCase()} DRIVE!` : ev.wing.toUpperCase(), speedNote, ev.power > 0.68 ? 'power' : 'hit', 0.78);
           }
-          setTennisMusicIntensity(Math.min(1, 0.35 + state.rallyHits * 0.06));
+          setTennisMusicIntensity(Math.min(1, 0.35 + state.rallyHits * 0.06 + ev.power * 0.2));
         } else if (ev.kind === 'net') {
           sfx('impactWood_light', { vol: 0.38, rate: 0.72 });
           hud.flash('NET!', 'Clipped the tape', 'fault', 0.85);
@@ -303,12 +340,33 @@ export default async function lawnTennis({
       }
     }
 
-    const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && state.lastOutcome.includes('WINNER'));
+    const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && (state.lastOutcome.includes('WINNER') || state.lastOutcome.includes('PASSING') || state.lastOutcome.includes('ACE')));
     const rivalWon = state.match.winner === 'opponent';
-    heroRig.update(dt, { x: state.nearPlayers[0].x, z: state.nearPlayers[0].z, swing: state.nearPlayers[0].swing, celebrating: playerWon, jumping: inputs[0]?.jumping }, motionFx);
-    partnerRig?.update(dt, { x: state.nearPlayers[1].x, z: state.nearPlayers[1].z, swing: state.nearPlayers[1].swing, celebrating: playerWon }, motionFx);
-    rivalRig.update(dt, { x: state.farPlayers[0].x, z: state.farPlayers[0].z, swing: state.farPlayers[0].swing, celebrating: rivalWon }, motionFx);
-    rival2Rig?.update(dt, { x: state.farPlayers[1].x, z: state.farPlayers[1].z, swing: state.farPlayers[1].swing, celebrating: rivalWon }, motionFx);
+    heroRig.update(
+      dt,
+      {
+        ...state.nearPlayers[0],
+        liveHx: livePose[0]?.hx,
+        liveHy: livePose[0]?.hy,
+        liveOffHy: livePose[0]?.offHy,
+        celebrating: playerWon,
+        jumping: inputs[0]?.jumping,
+      },
+      motionFx,
+    );
+    partnerRig?.update(
+      dt,
+      {
+        ...state.nearPlayers[1],
+        liveHx: coop ? livePose[1]?.hx : undefined,
+        liveHy: coop ? livePose[1]?.hy : undefined,
+        liveOffHy: coop ? livePose[1]?.offHy : undefined,
+        celebrating: playerWon,
+      },
+      motionFx,
+    );
+    rivalRig.update(dt, { ...state.farPlayers[0], celebrating: rivalWon }, motionFx);
+    rival2Rig?.update(dt, { ...state.farPlayers[1], celebrating: rivalWon }, motionFx);
 
     arena.update(state, dt, motionFx, cfg.targetGuides);
     hud.update(state, dt, { paused: manual, recovering, reason: recoveryReason, upperBodyOnly });
