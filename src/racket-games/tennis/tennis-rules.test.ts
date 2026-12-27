@@ -161,13 +161,21 @@ const tossEv = srvC.step(srvS, 1 / 60, [
 ]);
 assert.equal(tossEv?.kind, 'toss');
 assert.equal(srvS.phase, 'tossFlight');
-for (let i = 0; i < 24; i++) {
+assert.equal(srvS.swingArmed, false, 'racket-lift toss must disarm so the same lift cannot hit the serve');
+// Verify continuing the same lift right after tossing does NOT accidentally serve.
+for (let i = 0; i < 12; i++) {
+  const acc = srvC.step(srvS, 1 / 60, [{ slot: 0, x: 0, hx: 0.2, hy: 0.7, vx: 0, vy: 2.2, speed: 2.2, jumping: false, tossUp: false, tossLift: true, aimBias: 0, on: true }]);
+  assert.equal(acc, null, 'same upward lift must not immediately serve');
+}
+for (let i = 0; i < 18; i++) {
   srvC.step(srvS, 1 / 60, [{ slot: 0, x: 0, hx: 0.2, hy: 0.3, vx: 0, vy: 0, speed: 0, jumping: false, tossUp: false, aimBias: 0, on: true }]);
 }
 assert.equal(srvS.serveQuality, 'perfect', `ball at apex (y=${srvS.ball.y.toFixed(2)}) must be in golden perfect window`);
+const linedUpTargetX = srvS.targetX;
 const perfEv = srvC.step(srvS, 1 / 60, [
-  { slot: 0, x: 0, hx: 0.2, hy: 0.8, vx: -1.5, vy: -1.2, speed: 2.2, jumping: false, tossUp: false, aimBias: -0.3, on: true },
+  { slot: 0, x: 0, hx: 0.2, hy: 0.8, vx: 0, vy: -1.2, speed: 2.2, jumping: false, tossUp: false, aimBias: 0, on: true },
 ]);
 assert.ok(perfEv?.kind === 'hit' && srvS.lastOutcome.includes('PERFECT SERVE'), `expected PERFECT SERVE, got ${srvS.lastOutcome}`);
+assert.ok(Math.abs(srvS.targetX - linedUpTargetX) < 0.25, `serve preserves live lined-up targetX (${linedUpTargetX} -> ${srvS.targetX})`);
 
 console.log('PASS lawn tennis rules: real scoring, deuce/ad, break points, tiebreak, super-tiebreak, BO3/BO5, 4 surfaces, directional aiming, swing-speed power, hybrid footwork, direction-first backhand, golden serve apex, full swing arc, doubles & stationary guard.');

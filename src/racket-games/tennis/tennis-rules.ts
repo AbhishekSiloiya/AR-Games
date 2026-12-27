@@ -599,7 +599,8 @@ export function createTennisController(initial: TennisState) {
             s.ball.vy = 6.0;
             s.ball.vx = 0;
             s.ball.vz = 0;
-            s.swingArmed = true;
+            // Require a fresh stroke after a dominant-hand tossLift so the toss itself cannot trigger the serve hit.
+            s.swingArmed = !bestSwing.tossLift;
             s.lastOutcome = 'SWING AT PEAK!';
             return { kind: 'toss' };
           }
@@ -805,7 +806,7 @@ export function createTennisController(initial: TennisState) {
     // Full court width unlocked on Club & Pro so angled swings genuinely create winners!
     const widthFrac = s.pace === 'pro' ? 0.94 : s.pace === 'club' ? 0.88 : 0.72;
     const targetX = isServe
-      ? clamp((s.match.deuceSide === 'deuce' ? -1.45 : 1.45) + aim * 1.9, -halfW * 0.82, halfW * 0.82)
+      ? clamp(s.targetX + aim * 0.85, -halfW * 0.82, halfW * 0.82)
       : aim * halfW * widthFrac;
 
     // Depth scales directly with swing power (soft touch = short, hard whip = deep baseline drive!).
