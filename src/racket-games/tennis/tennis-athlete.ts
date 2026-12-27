@@ -539,20 +539,20 @@ export async function createTennisAthlete(
         torsoLeanDeg = -10;
       } else {
         // === LIVE 1:1 HAND, TORSO & OFF-HAND MIRRORING (clear athletic silhouette!) ===
-        // Hold racket cleanly out to dominant side & forward — NEVER hidden behind head!
-        const handSide = mHx * (handedness === 'left' ? -1 : 1);
-        const hY = clamp(mHy, -0.8, 1.15);
-        torsoTwistDeg = clamp(handSide * 24, -26, 26);
+        // Softly clamp extreme down-at-desk wrists so the athlete keeps a natural tennis ready posture (never scarecrow T-pose!).
+        const handSide = clamp(mHx * (handedness === 'left' ? -1 : 1), -0.82, 0.88);
+        const hY = clamp(mHy, -0.45, 1.05);
+        torsoTwistDeg = clamp(handSide * 22, -22, 22);
         torsoLeanDeg = 12 + runMag * 8;
 
-        upperDir = [clamp(0.56 + handSide * 0.46, -0.58, 0.98), clamp(-0.56 + hY * 0.78, -0.82, 0.86), clamp(0.56 - Math.abs(handSide) * 0.16, 0.22, 0.82)];
-        lowerDir = [clamp(0.46 + handSide * 0.56, -0.78, 0.98), clamp(-0.14 + hY * 0.82, -0.48, 0.94), clamp(0.72 - Math.abs(handSide) * 0.16, 0.25, 0.92)];
+        upperDir = [clamp(0.46 + handSide * 0.34, -0.42, 0.82), clamp(-0.56 + hY * 0.65, -0.78, 0.82), clamp(0.62 - Math.abs(handSide) * 0.14, 0.32, 0.85)];
+        lowerDir = [clamp(0.38 + handSide * 0.42, -0.62, 0.84), clamp(-0.14 + hY * 0.72, -0.42, 0.9), clamp(0.78 - Math.abs(handSide) * 0.14, 0.36, 0.94)];
         // Natural laid-back tennis wrist angle pointing racket hoop outward/up cleanly!
-        racketDir = [clamp(0.48 + handSide * 0.52, -0.82, 0.94), clamp(0.68 + hY * 0.28, 0.22, 0.98), 0.38];
+        racketDir = [clamp(0.42 + handSide * 0.44, -0.75, 0.88), clamp(0.72 + hY * 0.24, 0.32, 0.98), 0.42];
 
-        const offLift = clamp(mOffHy + 0.2, 0, 1.25);
-        offUpperDir = [-0.36, lerp(-0.68, 0.82, Math.min(1, offLift)), lerp(0.58, 0.36, Math.min(1, offLift))];
-        offLowerDir = [-0.08, lerp(-0.12, 0.96, Math.min(1, offLift)), lerp(0.92, 0.2, Math.min(1, offLift))];
+        const offLift = clamp(mOffHy + 0.12, 0, 1.15);
+        offUpperDir = [-0.34, lerp(-0.72, 0.82, Math.min(1, offLift)), lerp(0.52, 0.36, Math.min(1, offLift))];
+        offLowerDir = [-0.14, lerp(-0.16, 0.96, Math.min(1, offLift)), lerp(0.92, 0.2, Math.min(1, offLift))];
       }
 
       // Apply world-space torso twist & athletic forward lean FIRST so shoulder sockets sit naturally!

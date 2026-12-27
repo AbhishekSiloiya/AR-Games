@@ -86,17 +86,31 @@ const jointOk = (q: number[] | undefined, margin = -0.06): q is number[] =>
   q[1] >= margin &&
   q[1] <= 1 - margin;
 
+/**
+ * Only trust hip/leg landmarks that are genuinely INSIDE the visible webcam frame
+ * (MediaPipe guesses off-screen hips near y=0.95–1.05 with decent confidence, which caused floating!).
+ */
+const inFrameJoint = (q: number[] | undefined, maxY = 0.88, minVis = 0.5): q is number[] =>
+  !!q &&
+  q.length >= 3 &&
+  q.slice(0, 3).every(Number.isFinite) &&
+  q[2] >= minVis &&
+  q[0] >= 0.02 &&
+  q[0] <= 0.98 &&
+  q[1] >= 0.02 &&
+  q[1] <= maxY;
+
 /** Auto-calibrates standing proportions so kids and adults get equally fair reach, stride, and swing speed. */
 export function calibrateBodyProportions(body: number[][]): BodyCalibration | null {
   if (!jointOk(body[11], -0.03) || !jointOk(body[12], -0.03)) return null;
   const shoulderSpan = clamp(Math.abs(body[12][0] - body[11][0]), 0.06, 0.45);
   const shMidY = (body[11][1] + body[12][1]) * 0.5;
-  const hasHips = jointOk(body[23], -0.06) && jointOk(body[24], -0.06);
+  const hasHips = inFrameJoint(body[23], 0.88, 0.5) && inFrameJoint(body[24], 0.88, 0.5);
   const hipX = hasHips ? (body[23][0] + body[24][0]) * 0.5 : (body[11][0] + body[12][0]) * 0.5;
   const hipY = hasHips ? (body[23][1] + body[24][1]) * 0.5 : shMidY + shoulderSpan * 1.45;
   const torsoHeight = clamp(Math.abs(hipY - shMidY), 0.08, 0.42);
   const legsVisible =
-    hasHips && (jointOk(body[25], -0.04) || jointOk(body[26], -0.04)) && (jointOk(body[27], -0.04) || jointOk(body[28], -0.04));
+    hasHips && (inFrameJoint(body[25], 0.96, 0.5) || inFrameJoint(body[26], 0.96, 0.5)) && (inFrameJoint(body[27], 0.98, 0.45) || inFrameJoint(body[28], 0.98, 0.45));
   // Reference adult shoulder span ≈ 0.22; kids ≈ 0.11–0.16 get boosted cleanly.
   const scale = clamp(0.22 / shoulderSpan, 0.72, 1.85);
   return { hipX, hipY, shoulderSpan, torsoHeight, legsVisible, scale };
@@ -136,6 +150,8 @@ export function tennisMotionTracker() {
   let smoothHx = 0;
   let smoothHy = 0;
   let dynamicHipX: number | null = null;
+  let dynamicHipY: number | null = null;
+  let dynamicSw: number | null = null;
   let velWindow: VelSample[] = [];
   let lastReading: TennisBodyReading = {
     valid: false,
@@ -170,9 +186,13 @@ export function tennisMotionTracker() {
     /** Gently updates neutral center X while standing idle so initial off-center calibration never traps the player. */
     driftCenter(body: number[][], strength = 0.04) {
       if (!jointOk(body[11], -0.04) || !jointOk(body[12], -0.04)) return;
-      const hasHips = jointOk(body[23], -0.06) && jointOk(body[24], -0.06);
+      const hasHips = inFrameJoint(body[23], 0.88, 0.5) && inFrameJoint(body[24], 0.88, 0.5);
       const cx = hasHips ? (body[23][0] + body[24][0]) * 0.5 : (body[11][0] + body[12][0]) * 0.5;
       dynamicHipX = dynamicHipX === null ? cx : dynamicHipX + (cx - dynamicHipX) * strength;
+      if (hasHips) {
+        const cy = (body[23][1] + body[24][1]) * 0.5;
+        dynamicHipY = dynamicHipY === null ? cy : dynamicHipY + (cy - dynamicHipY) * strength;
+      }
     },
     read(sample: TennisPoseInput, hand: Handedness, cal: BodyCalibration | null, now: number): TennisBodyReading {
       if (
@@ -209,46 +229,62 @@ export function tennisMotionTracker() {
         return { ...lastReading, fresh: false };
       }
 
-      const activeCal = cal ?? calibrateBodyProportions(b)!;
-      const sw = Math.max(0.06, activeCal.shoulderSpan);
-      const hasHips = jointOk(b[23], -0.06) && jointOk(b[24], -0.06);
-      const hipX = hasHips ? (b[23][0] + b[24][0]) * 0.5 : (b[11][0] + b[12][0]) * 0.5;
-      const hipY = hasHips ? (b[23][1] + b[24][1]) * 0.5 : (b[11][1] + b[12][1]) * 0.5 + activeCal.torsoHeight;
-      const kneesOk = jointOk(b[25], -0.05) || jointOk(b[26], -0.05);
-      const upperBodyOnly = !hasHips || !kneesOk;
-
-      if (dynamicHipX === null) dynamicHipX = activeCal.hipX;
-
-      // Responsive living-room court movement:
-      // Comfortable lean OR small sidestep spans the FULL court width smoothly!
-      const shiftX = (hipX - dynamicHipX) / (sw * 0.72);
-      const leanRaw = Number.isFinite(sample.lean)
-        ? sample.lean!
-        : (b[11][0] + b[12][0]) * 0.5 - hipX > -1
-          ? (((b[11][0] + b[12][0]) * 0.5 - hipX) / sw)
-          : 0;
-      const leanTerm = clamp(leanRaw * 1.75, -1.15, 1.15);
-      const steerTerm = Number.isFinite(sample.steer) ? clamp(sample.steer! * 0.55, -0.6, 0.6) : 0;
-      const rawMoveX = upperBodyOnly
-        ? clamp(shiftX * 0.9 + leanTerm * 0.95 + steerTerm * 0.5, -1.15, 1.15)
-        : clamp(shiftX * 1.0 + leanTerm * 0.85 + steerTerm * 0.35, -1.15, 1.15);
-      const targetMoveX = Math.abs(rawMoveX) < 0.045 ? 0 : rawMoveX;
-
+      const liveCal = calibrateBodyProportions(b)!;
+      const activeCal = cal ?? liveCal;
       const dt = prev && sample.capturedAt > prev.t && sample.capturedAt - prev.t <= 260
         ? (sample.capturedAt - prev.t) / 1000
         : 1 / 30;
+
+      // Always adapt shoulder width live (lightly smoothed) so clicking Start up close & stepping back never breaks scale!
+      dynamicSw = dynamicSw === null ? liveCal.shoulderSpan : dynamicSw + (liveCal.shoulderSpan - dynamicSw) * (1 - Math.exp(-dt * 4));
+      const sw = Math.max(0.06, dynamicSw);
+      const liveScale = clamp(0.22 / sw, 0.72, 1.85);
+
+      const hasHips = inFrameJoint(b[23], 0.88, 0.5) && inFrameJoint(b[24], 0.88, 0.5);
+      const shMidX = (b[11][0] + b[12][0]) * 0.5;
+      const shMidY = (b[11][1] + b[12][1]) * 0.5;
+      const hipX = hasHips ? (b[23][0] + b[24][0]) * 0.5 : shMidX;
+      const hipY = hasHips ? (b[23][1] + b[24][1]) * 0.5 : shMidY + sw * 1.45;
+      const torsoH = hasHips ? clamp(Math.abs(hipY - shMidY), 0.08, 0.42) : clamp(sw * 1.45, 0.08, 0.42);
+      const kneesOk = hasHips && (inFrameJoint(b[25], 0.96, 0.5) || inFrameJoint(b[26], 0.96, 0.5));
+      const upperBodyOnly = !hasHips || !kneesOk;
+
+      if (dynamicHipX === null) dynamicHipX = hasHips ? activeCal.hipX : shMidX;
+      if (hasHips && kneesOk) {
+        if (dynamicHipY === null) dynamicHipY = activeCal.legsVisible ? activeCal.hipY : hipY;
+        // Slowly follow real camera-distance changes when standing calmly (prevents false permanent jump!).
+        if (Math.abs(hipY - dynamicHipY) < torsoH * 0.25) {
+          dynamicHipY += (hipY - dynamicHipY) * (1 - Math.exp(-dt * 1.2));
+        }
+      } else {
+        dynamicHipY = null;
+      }
+
+      // Responsive living-room court movement:
+      // In upper-body close-ups, move cleanly via shoulder center shift (never hallucinated off-screen hips!).
+      const shiftX = (hipX - dynamicHipX) / (sw * 0.72);
+      const leanRaw = upperBodyOnly
+        ? 0
+        : Number.isFinite(sample.lean)
+          ? sample.lean!
+          : (shMidX - hipX) / sw;
+      const leanTerm = clamp(leanRaw * 1.75, -1.15, 1.15);
+      const steerTerm = Number.isFinite(sample.steer) ? clamp(sample.steer! * 0.55, -0.6, 0.6) : 0;
+      const rawMoveX = upperBodyOnly
+        ? clamp(shiftX * 1.15 + steerTerm * 0.35, -1.15, 1.15)
+        : clamp(shiftX * 1.0 + leanTerm * 0.85 + steerTerm * 0.35, -1.15, 1.15);
+      const targetMoveX = Math.abs(rawMoveX) < 0.045 ? 0 : rawMoveX;
+
       const moveAlpha = 1 - Math.exp(-dt * 11);
       smoothMoveX = prev ? smoothMoveX + (targetMoveX - smoothMoveX) * moveAlpha : targetMoveX;
 
       // Mirror-faithful 3D hand coordinates: +X = screen-right, +Y = UP, +Z = pushing forward toward screen/net!
-      const shMidX = (b[11][0] + b[12][0]) * 0.5;
-      const shMidY = (b[11][1] + b[12][1]) * 0.5;
       const rawHx = useSmoothedHand
         ? clamp(sample.hand!.x * 1.18, -1.35, 1.35)
         : clamp((domW[0] - shMidX) / (sw * 1.15), -1.35, 1.35);
       const rawHy = useSmoothedHand
         ? clamp(sample.hand!.y * 1.12, -1.25, 1.35)
-        : clamp((shMidY + activeCal.torsoHeight * 0.42 - domW[1]) / (activeCal.torsoHeight * 1.05), -1.25, 1.35);
+        : clamp((shMidY + torsoH * 0.42 - domW[1]) / (torsoH * 1.05), -1.25, 1.35);
       // Optional MediaPipe depth z (more negative = closer to camera = forward swing punch!).
       const rawHz = domW && domW.length >= 4 && Number.isFinite(domW[3]) ? -domW[3] / sw : 0;
       const elbow = b[domElIdx];
@@ -293,7 +329,7 @@ export function tennisMotionTracker() {
       const handSign = hand === 'left' ? -1 : 1;
       const isBackhandMotion = vx * handSign > 0.4 || (Math.abs(vx) < 0.4 && smoothHx * handSign < -0.15);
       const backhandBoost = isBackhandMotion ? 1.18 : 1.0;
-      const scaleGain = clamp(Math.sqrt(activeCal.scale), 0.85, 1.35) * backhandBoost;
+      const scaleGain = clamp(Math.sqrt(liveScale), 0.85, 1.35) * backhandBoost;
 
       // Full 3D stroke speed combines lateral whip, vertical topspin/slice, AND forward push toward camera!
       const instSpeed = Math.hypot(vx, vy * 1.05, vz * 0.85) * scaleGain;
@@ -306,21 +342,25 @@ export function tennisMotionTracker() {
         if (s.speed >= peak.speed) peak = s;
       }
 
-      // Off-hand toss check relative to the player's own shoulder height (forgiving & natural).
+      // Off-hand toss check works even in close-up laptop framing (chin/shoulder height triggers cleanly!).
       const offW = b[offIdx];
       const offSh = hand === 'left' ? b[12] : b[11];
       const offHy = sample.offHand?.seen
         ? clamp(sample.offHand.y, -1.2, 1.4)
         : jointOk(offW, -0.05) && jointOk(offSh, -0.04)
-          ? clamp((offSh[1] - offW[1]) / activeCal.torsoHeight + 0.1, -1.2, 1.4)
+          ? clamp((offSh[1] - offW[1]) / torsoH + 0.1, -1.2, 1.4)
           : -0.4;
       const tossUp =
-        (jointOk(offW, -0.05) && jointOk(offSh, -0.04) && offW[1] < offSh[1] - sw * 0.16) ||
-        (!!sample.offHand?.seen && sample.offHand.y > 0.52);
-      const tossLift = vy > 1.75 && rawHy > -0.25;
+        (jointOk(offW, -0.05) && jointOk(offSh, -0.04) && offW[1] < offSh[1] + sw * 0.12) ||
+        (!!sample.offHand?.seen && sample.offHand.y > 0.25);
+      const tossLift = vy > 1.6 && rawHy > -0.35;
 
-      // Jump detection relative to player's own standing hip baseline.
-      const jumping = hasHips && activeCal.hipY - hipY > activeCal.torsoHeight * 0.22;
+      // STRICT grounded jump gate: NEVER float when hips/knees are clipped or hallucinated off-screen!
+      const jumping =
+        hasHips &&
+        kneesOk &&
+        dynamicHipY !== null &&
+        dynamicHipY - hipY > torsoH * 0.26;
 
       // Aim bias (+1 = screen-right, -1 = screen-left) driven by TRUE swing direction + racket placement.
       const velDir = peak.speed > 0.4 ? clamp(peak.vx / 3.8, -1, 1) : 0;

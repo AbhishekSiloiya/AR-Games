@@ -604,7 +604,7 @@ export function createTennisController(initial: TennisState) {
             s.lastOutcome = 'SWING AT PEAK!';
             return { kind: 'toss' };
           }
-          if (s.swingArmed && bestSwing.speed >= pace.minSwing * 1.1 && contactGate.consume(s.swingId, 'direct-serve')) {
+          if (s.swingArmed && bestSwing.speed >= pace.minSwing * 0.9 && contactGate.consume(s.swingId, 'direct-serve')) {
             s.swingArmed = false;
             s.swingId++;
             return executePlayerHit(s, bestSwing, true);

@@ -212,4 +212,34 @@ liftTracker.read({ present: true, body: poseBody({ rightWrist: [0.66, 0.58, 1] }
 const liftR = liftTracker.read({ present: true, body: poseBody({ rightWrist: [0.66, 0.24, 1] }), aspect: 16 / 9, sequence: 41, capturedAt: 5060, receivedAt: 5065 }, 'right', adultCal, 5070);
 assert.equal(liftR.tossLift, true, 'upward racket lift triggers serve toss');
 
-console.log('PASS lawn tennis motion: mirror-faithful tracking, 3D depth punch, lean movement, backhand fairness, toss lift, kid/adult scaling, upper-body fallback, peak swing window, jump, dedupe, stale & doubles lane sorting.');
+// 15. Regression for close-up laptop framing (Screenshot 15.28.43): clipped/hallucinated hips NEVER trigger floating jump!
+const closeUpBody = poseBody({ cx: 0.5, shoulderSpan: 0.36, legs: false });
+closeUpBody[23] = [0.42, 0.96, 0.7]; // hallucinated near bottom edge
+closeUpBody[24] = [0.58, 0.96, 0.7];
+const closeTracker = tennisMotionTracker();
+const closeCal = calibrateBodyProportions(closeUpBody)!;
+assert.equal(closeCal.legsVisible, false, 'bottom-edge hips do not count as legs visible');
+const closeShifted = poseBody({ cx: 0.5, shoulderSpan: 0.36, legs: false });
+closeShifted[23] = [0.42, 0.72, 0.8]; // sudden upward hip jump glitch while knees missing
+closeShifted[24] = [0.58, 0.72, 0.8];
+const c1 = closeTracker.read({ present: true, body: closeShifted, aspect: 16 / 9, sequence: 50, capturedAt: 6000, receivedAt: 6005 }, 'right', closeCal, 6010);
+assert.equal(c1.jumping, false, 'upper-body close-up must NEVER float in the air');
+assert.equal(c1.upperBodyOnly, true);
+
+// 16. Live camera-distance rescaling: starting close-up (sw=0.40) and stepping back (sw=0.18) still moves cleanly!
+const distTracker = tennisMotionTracker();
+const closeStart = calibrateBodyProportions(poseBody({ cx: 0.5, shoulderSpan: 0.40 }))!;
+for (let i = 0; i < 8; i++) {
+  distTracker.read({ present: true, body: poseBody({ cx: 0.5, shoulderSpan: 0.18 }), aspect: 16 / 9, sequence: 60 + i, capturedAt: 7000 + i * 60, receivedAt: 7005 + i * 60 }, 'right', closeStart, 7010 + i * 60);
+}
+const movedBack = distTracker.read({ present: true, body: poseBody({ cx: 0.62, shoulderSpan: 0.18 }), aspect: 16 / 9, sequence: 70, capturedAt: 7540, receivedAt: 7545 }, 'right', closeStart, 7550);
+assert.ok(movedBack.moveX > 0.35, `live shoulder rescale keeps sidesteps responsive after stepping back, got ${movedBack.moveX}`);
+
+// 17. Stepping back from close-up Start (synthetic hipY) into full-body view does NOT trigger a false jump!
+const transitionTracker = tennisMotionTracker();
+const closeNoLegsCal = calibrateBodyProportions(poseBody({ cx: 0.5, shoulderSpan: 0.40, legs: false }))!;
+const fullBodyBack = poseBody({ cx: 0.5, shoulderSpan: 0.18, legs: true });
+const tBack = transitionTracker.read({ present: true, body: fullBodyBack, aspect: 16 / 9, sequence: 80, capturedAt: 8000, receivedAt: 8005 }, 'right', closeNoLegsCal, 8010);
+assert.equal(tBack.jumping, false, 'stepping back from close-up Start into full-body view must stay grounded');
+
+console.log('PASS lawn tennis motion: mirror-faithful tracking, grounded jump gate, live rescale, 3D depth punch, lean movement, backhand fairness, toss lift, kid/adult scaling, upper-body fallback, peak swing window, dedupe, stale & doubles lane sorting.');

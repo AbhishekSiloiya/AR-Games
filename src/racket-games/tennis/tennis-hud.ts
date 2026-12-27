@@ -156,7 +156,7 @@ export function createTennisHud(
         const srv = m.server === 'player' || m.format === 'practice';
         put(cueLabel, `${s.serveCourt.toUpperCase()} COURT`);
         put(cueTitle, srv ? 'TOSS TO SERVE!' : 'READY TO RETURN');
-        put(cueHint, srv ? 'Tilt/step to aim · raise off-hand or lift racket' : 'Watch the ball toss');
+        put(cueHint, srv ? 'Lean/step to aim · swing or raise hand' : 'Watch the ball toss');
       } else if (s.phase === 'tossFlight') {
         put(cueLabel, s.serveQuality === 'perfect' ? 'GOLDEN PEAK' : 'BALL IN THE AIR');
         put(cueTitle, s.serveQuality === 'perfect' ? 'SWING NOW!' : 'GET READY…');
