@@ -165,6 +165,10 @@ export function createTennisHud(
         put(cueLabel, `RALLY ${s.rallyHits}`);
         put(cueTitle, s.powerReady ? 'POWER SHOT!' : 'SWING!');
         put(cueHint, 'Forehand, backhand, slice or topspin');
+      } else if (s.phase === 'toOpponent') {
+        put(cueLabel, `RALLY ${s.rallyHits} · ${s.lastShotDirLabel}`);
+        put(cueTitle, s.lastOutcome || 'IN PLAY');
+        put(cueHint, s.lastShotKmh ? `${s.lastShotDirLabel === 'CENTER' ? 'Down the middle' : `Aimed ${s.lastShotDirLabel.toLowerCase()}`}` : 'Reset to baseline');
       } else {
         put(cueLabel, `RALLY ${s.rallyHits}`);
         put(cueTitle, s.lastOutcome || 'IN PLAY');
