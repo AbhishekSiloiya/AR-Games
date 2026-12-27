@@ -33,7 +33,7 @@ try {
   assert.equal(response.status(), 200);
   await page.getByRole('heading', { name: 'Your room. Your court.' }).waitFor();
   assert.equal(await page.locator('.game').count(), 4);
-  await page.getByRole('link', { name: 'Play table tennis' }).click();
+  await page.locator('.game[data-game="tabletennis"]').click();
   await page.locator('.tt-lobby').waitFor();
 
   await page.goto(`${base}/racket-games/table-tennis.html?sim`);
