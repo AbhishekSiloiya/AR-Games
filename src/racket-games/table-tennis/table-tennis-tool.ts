@@ -1,7 +1,7 @@
 import { Quat, type Entity } from 'playcanvas';
 import { flat, lit, node, ribbon, shapes, show, tint, trailLook, type Scene } from '../../engine.ts';
 import { toolRoll } from '../../gear-motion.ts';
-import { players, predict } from '../../pose.ts';
+import { players } from '../../pose.ts';
 import type { ForearmMetrics } from '../../sport-input.ts';
 import { TABLE, paddleFromHand, type PaddleState } from './table-tennis-rules.ts';
 import { dominantHandIndex, type Handedness } from './table-tennis-settings.ts';
@@ -66,7 +66,7 @@ function buildToolGeometry(
 
   const blade = node(spinPivot, shapes.cylinder(0.42, 0.052, 28), wood);
   blade.setLocalEulerAngles(90, 0, 0);
-  const edge = node(spinPivot, shapes.cylinder(0.426, 0.036, 28), edgeMat);
+  const edge = node(spinPivot, shapes.cylinder(TABLE.bladeRadius, 0.036, 28), edgeMat);
   edge.setLocalEulerAngles(90, 0, 0);
   const frontRubber = node(spinPivot, shapes.cylinder(0.398, 0.016, 28), frontMat, [0, 0, 0.029]);
   frontRubber.setLocalEulerAngles(90, 0, 0);
@@ -120,8 +120,8 @@ export function createTableTennisTool(
   let wasOn = false;
   let holdTimer = 0;
   let lastHandT = -1;
-  let predOffsetX = 0;
-  let predOffsetY = 0;
+  let heldMs = Infinity;
+  let lastMeasuredSwing = { vx: 0, vy: 0, speed: 0 };
   let visVx = 0;
   let visVy = 0;
   let isBackhand = false;
@@ -150,8 +150,9 @@ export function createTableTennisTool(
       wasOn = false;
       holdTimer = 0;
       lastHandT = -1;
-      predOffsetX = 0;
-      predOffsetY = 0;
+      heldMs = Infinity;
+      lastMeasuredSwing = { vx: 0, vy: 0, speed: 0 };
+      state.on = false;
       state.vx = 0;
       state.vy = 0;
       state.speed = 0;
@@ -183,7 +184,7 @@ export function createTableTennisTool(
       if (!on) {
         if (wasOn && holdTimer < 0.22) {
           holdTimer += dt;
-          state = { ...state, on: true, vx: state.vx * 0.7, vy: state.vy * 0.7, speed: state.speed * 0.7 };
+          state = { ...state, on: false, px: state.x, py: state.y, pz: state.z, vx: 0, vy: 0, speed: 0 };
           show(root, true);
           show(guideDisc, true);
           show(trail.entity, false);
@@ -193,8 +194,8 @@ export function createTableTennisTool(
         wasOn = false;
         holdTimer = 0;
         lastHandT = -1;
-        predOffsetX = 0;
-        predOffsetY = 0;
+        heldMs = Infinity;
+        lastMeasuredSwing = { vx: 0, vy: 0, speed: 0 };
         show(root, false);
         show(guideDisc, false);
         show(trail.entity, false);
@@ -205,22 +206,29 @@ export function createTableTennisTool(
       show(root, true);
       show(guideDisc, true);
 
-      // Compute prediction ONLY on fresh camera arrivals without raw acceleration jitter to stop 30Hz sawtooth jumps.
-      if (!wasOn || (fresh && h.t !== lastHandT)) {
+      // Real position and collider share a single trusted, measured pose.
+      // Reused camera frames hold the paddle still; reacquisition cannot sweep
+      // through the ball from a previous location.
+      const hx = anchored ? anchored.x : h.x;
+      const hy = anchored ? anchored.y : h.y;
+      const sourceNew = fresh && h.t !== lastHandT;
+      const rebase = !wasOn || !state.on || (sourceNew && (h.t - lastHandT > 150 || h.t < lastHandT));
+      let next: PaddleState;
+      if (rebase || sourceNew) {
         lastHandT = h.t;
-        const calmHand = { ...h, ax: 0, ay: 0 };
-        const at = objectInput ? h : predict(calmHand, undefined, 0.16);
-        predOffsetX = at.x - h.x;
-        predOffsetY = at.y - h.y;
+        heldMs = 0;
+        next = paddleFromHand({ x: hx, y: hy, vx: rebase ? 0 : h.vx, vy: rebase ? 0 : h.vy, extension: forearm.extension },
+          hand, rebase ? { ...state, on: false } : state, dt);
+        lastMeasuredSwing = { vx: next.vx, vy: next.vy, speed: next.speed };
+      } else {
+        // Up to 50ms of swing intent is retained at the measured centre so a
+        // 30fps camera can contact a 60fps ball. No repeated sweep, prediction,
+        // or stale velocity on a frozen camera.
+        heldMs += dt * 1000;
+        const strength = clamp(1 - Math.max(0, heldMs - 16) / 34, 0, 1);
+        next = { ...state, px: state.x, py: state.y, pz: state.z,
+          vx: lastMeasuredSwing.vx * strength, vy: lastMeasuredSwing.vy * strength, speed: lastMeasuredSwing.speed * strength };
       }
-      const hx = (anchored ? anchored.x : h.x) + predOffsetX;
-      const hy = (anchored ? anchored.y : h.y) + predOffsetY;
-      const next = paddleFromHand(
-        { x: hx, y: hy, vx: h.vx, vy: h.vy, extension: forearm.extension },
-        hand,
-        wasOn ? state : { ...state, x: hx * 3.45, y: -0.52 + hy * 1.55, z: TABLE.strikeZ },
-        dt,
-      );
       state = next;
 
       // Damped visual velocities eliminate 30Hz/60Hz sawtooth jitter on blade pitch & roll.
@@ -258,7 +266,7 @@ export function createTableTennisTool(
       qTarget.setFromEulerAngles(bladePitch - impact * 16, 0, frameRoll);
       qFrame.slerp(qFrame, qTarget, wasOn ? 1 - Math.exp(-dt / 0.06) : 1);
 
-      root.setLocalPosition(next.x, next.y, next.z - impact * 0.14);
+      root.setLocalPosition(next.x, next.y, next.z);
       root.setLocalRotation(qFrame);
       const swell = 1 + impact * 0.14;
       root.setLocalScale(swell, swell, swell);

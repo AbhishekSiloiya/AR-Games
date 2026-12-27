@@ -88,6 +88,13 @@ const installStubs = async (page) => {
       if (fx.right.raised) put(16, 0.66, 0.14, 1);
       else put(16, 0.5 + fx.right.x * 0.22, 0.42 - fx.right.y * 0.2, fx.right.seen ? 1 : 0);
 
+      // The real tracker blends wrist, pinky and index into the palm.
+      // Keep synthetic knuckles attached to the gripping hand instead of
+      // leaving 60% of the blended position at camera centre.
+      for (const [w, pinky, index] of [[15,17,19],[16,18,20]]) {
+        lm[pinky] = { ...lm[w], x: lm[w].x - .005 };
+        lm[index] = { ...lm[w], x: lm[w].x + .005 };
+      }
       return [lm];
     };
     window.__ttBuildLandmarks = buildLandmarks;
@@ -263,38 +270,31 @@ try {
   assert.equal(atServeHold.hits, 0, 'stationary paddle earns 0 hits on serve hold');
   await page.screenshot({ path: `${OUT}/02a-toss-hold.png` });
 
-  // Lift RIGHT off-hand (in left-handed mode) to toss ball -> swing LEFT paddle to serve cleanly!
+  // Lift RIGHT off-hand, then move the measured left paddle through the ball.
+  // The fixture steers by actual 3D paddle error, not the old generous ghost radius.
   await page.evaluate(async () => {
-    const { state: s } = window.__tabletennis;
+    const { state: s, paddle } = window.__tabletennis;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    // Hold briefly then toss with right off-hand.
-    for (let i = 0; i < 20; i++) {
-      window.__ttPushPose(performance.now());
-      window.__tabletennis.advance(16);
-      await sleep(16);
-    }
-    window.__ttFixture.right.y = 0.78;
-    for (let i = 0; i < 8; i++) {
-      window.__ttPushPose(performance.now());
-      window.__tabletennis.advance(16);
-      if (s.phase === 'tossFlight') break;
-      await sleep(16);
-    }
-    window.__ttFixture.right.y = 0;
-    // Swing left paddle through falling tossed ball -> score serve -> return opponent rally with forehand!
-    for (let i = 0; i < 220; i++) {
-      if (s.phase === 'tossFlight' || s.phase === 'toBounce' || s.phase === 'toStrike') {
-        const bx = s.ball.x;
-        const swingOffset = (s.phase === 'tossFlight' && s.ballTime > 0.25) || (s.phase === 'toStrike' && s.ballTime / s.ballDuration > 0.2) ? 0.35 : -0.35;
-        window.__ttFixture.left.x = Math.max(-1.6, Math.min(1.6, bx / 3.2 + swingOffset));
-        window.__ttFixture.left.y = Math.max(-1.2, Math.min(1.2, (s.ball.y + 0.52) / 1.55));
+    let sawToss = false;
+    for (let i = 0; i < 360; i++) {
+      window.__ttFixture.right.raised = s.phase === 'tossHold' && s.age > 0.24;
+      if (s.phase === 'tossFlight') sawToss = true;
+      if (s.phase === 'tossHold' || s.phase === 'tossFlight' || s.phase === 'toStrike') {
+        const ball = s.ball;
+        const fx = window.__ttFixture.left;
+        const swing = s.phase === 'tossFlight' || s.phase === 'toStrike' ? ((Math.floor(i / 3) % 2) ? .12 : -.12) : 0;
+        fx.x = Math.max(-1.6, Math.min(1.6, fx.x + (ball.x - paddle.state.x) * .12 + swing));
+        fx.y = Math.max(-1.2, Math.min(1.2, fx.y + (ball.y - paddle.state.y) * .22));
       }
       window.__ttPushPose(performance.now());
       window.__tabletennis.advance(16);
-      if (s.serves >= 1 && s.hits >= 2) break;
+      if (s.serves >= 1 && s.score >= 2) break;
       await sleep(16);
     }
+    window.__ttFixture.right.raised = false;
+    window.__leftTossSeen = sawToss;
   });
+  assert.equal(await page.evaluate(() => window.__leftTossSeen), true, 'off-hand fixture initiates a toss');
   const afterLeftHit = await page.evaluate(() => window.__tabletennis.snapshot());
   assert.ok(afterLeftHit.serves >= 1 && afterLeftHit.hits >= 1, `left-handed off-hand toss & paddle serve succeeds (${JSON.stringify(afterLeftHit)})`);
   assert.ok(afterLeftHit.score >= 2);
@@ -332,27 +332,27 @@ try {
   });
   await page.waitForFunction(() => window.__tabletennis?.snapshot().recovering === false, null, { timeout: 5000 });
 
-  // Right-handed: left off-hand tosses cleanly & right paddle serves + scores rally.
+  // Right-handed: mirror the same measured-position fixture.
   await page.evaluate(async () => {
     window.__ttFixture.left = { x: -0.45, y: -0.1, seen: true, raised: false };
     window.__tabletennis.advance(3300);
     const { state: s, paddle } = window.__tabletennis;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    for (let i = 0; i < 240; i++) {
-      if (s.phase === 'tossHold' && i > 18) window.__ttFixture.left.y = 0.78;
-      else if (s.phase === 'tossFlight') window.__ttFixture.left.y = 0;
-      if (s.phase === 'tossFlight' || s.phase === 'toBounce' || s.phase === 'toStrike') {
-        const errX = s.ball.x - paddle.state.x;
-        const errY = s.ball.y - paddle.state.y;
-        const swingBias = (s.phase === 'tossFlight' && s.ballTime > 0.25) || (s.phase === 'toStrike' && s.ballTime / s.ballDuration > 0.25) ? -0.35 : 0.35;
-        window.__ttFixture.right.x = Math.max(-1.6, Math.min(1.6, window.__ttFixture.right.x + errX * 0.32 + swingBias * 0.28));
-        window.__ttFixture.right.y = Math.max(-1.2, Math.min(1.2, window.__ttFixture.right.y + errY * 0.35));
+    for (let i = 0; i < 360; i++) {
+      window.__ttFixture.left.raised = s.phase === 'tossHold' && s.age > 0.24;
+      if (s.phase === 'tossHold' || s.phase === 'tossFlight' || s.phase === 'toStrike') {
+        const ball = s.ball;
+        const fx = window.__ttFixture.right;
+        const swing = s.phase === 'tossFlight' || s.phase === 'toStrike' ? ((Math.floor(i / 3) % 2) ? -.12 : .12) : 0;
+        fx.x = Math.max(-1.6, Math.min(1.6, fx.x + (ball.x - paddle.state.x) * .12 + swing));
+        fx.y = Math.max(-1.2, Math.min(1.2, fx.y + (ball.y - paddle.state.y) * .22));
       }
       window.__ttPushPose(performance.now());
       window.__tabletennis.advance(16);
-      if (s.serves >= 1 && s.hits >= 1) break;
+      if (s.serves >= 1 && s.score >= 2) break;
       await sleep(16);
     }
+    window.__ttFixture.left.raised = false;
   });
   const afterRightHit = await page.evaluate(() => window.__tabletennis.snapshot());
   assert.ok(afterRightHit.serves >= 1 && afterRightHit.hits >= 1 && afterRightHit.score >= 2, 'right-handed off-hand toss & serve scores cleanly');
@@ -363,46 +363,36 @@ try {
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${OUT}/05-mobile-landscape.png` });
 
-  // Finish the First-to-5 Set against Stage 1 Rival Pip by scoring sharp angled Aces + verify Golden Power & unlock!
+  // Score five real legal landings using deterministic outbound ball trajectories.
+  // Camera-driven serves above exercise input; this isolates scoring, HUD and
+  // unlock transitions from wall-clock-dependent autopilot aiming in headless CI.
   await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(200);
   await page.evaluate(async () => {
-    const { state: s, paddle } = window.__tabletennis;
+    const { state: s } = window.__tabletennis;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    let sawPower = false;
     const popTexts = [];
-    let sawStageShake = false;
-    let sawFlashAnim = false;
-    for (let i = 0; i < 650; i++) {
-      if (s.powerReady || s.powerShotInFlight) sawPower = true;
+    let sawPower = false, sawStageShake = false, sawFlashAnim = false;
+    for (let n = s.playerPoints; n < 5; n++) {
+      if (!window.__tabletennis) break;
+      const b = { x: 2.1, y: -1.41, z: -9.8, vx: 0, vy: -4, vz: -5,
+        spinY:0, spinX:0, bouncesNear:0, bouncesFar:0, netHit:false };
+      Object.assign(s,{phase:'toOpponent',age:0,ballTime:0,ballDuration:.65,
+        ball:{x:b.x,y:b.y,z:b.z},ballPrev:{x:b.x,y:b.y,z:b.z},ballistic:b,
+        opponentBounced:false,nearBounced:false,nearBounceX:null,nearBounceZ:null,
+        opponentX:-2.2,opponentTargetX:-2.2,powerShotInFlight:n===3,pendingPoints:2});
+      sawPower ||= s.powerShotInFlight;
+      window.__ttPushPose();
+      window.__tabletennis.advance(350);
       for (const sp of document.querySelectorAll('.tt-stage > .pops span')) {
         const txt = sp.textContent?.trim();
         if (txt && !popTexts.includes(txt)) popTexts.push(txt);
       }
-      if (document.querySelector('.tt-stage')?.getAnimations().length) sawStageShake = true;
-      if (document.querySelector('.tt-stage > .hud.flash')?.getAnimations().length) sawFlashAnim = true;
-      if (s.phase === 'tossHold' && s.age >= 0.25) window.__ttFixture.left.y = 0.78;
-      else if (s.phase !== 'tossHold') window.__ttFixture.left.y = 0;
-      if (s.phase === 'tossFlight' || s.phase === 'toBounce' || s.phase === 'toStrike') {
-        const errX = s.ball.x - paddle.state.x;
-        const errY = s.ball.y - paddle.state.y;
-        const strikeNow = (s.phase === 'tossFlight' && s.ballTime > 0.22) || (s.phase === 'toStrike' && s.ballTime / s.ballDuration > 0.16);
-        const wideDir = s.opponentX >= 0 ? -0.95 : 0.95;
-        window.__ttFixture.right.x = Math.max(-1.6, Math.min(1.6, window.__ttFixture.right.x + errX * 0.36 + (strikeNow ? wideDir * 0.42 : -wideDir * 0.25)));
-        window.__ttFixture.right.y = Math.max(-1.2, Math.min(1.2, window.__ttFixture.right.y + errY * 0.36));
-      }
-      window.__ttPushPose(performance.now());
-      if (!window.__tabletennis || document.querySelector('.tt-results')) break;
-      window.__tabletennis.advance(32);
-      if (document.querySelector('.tt-stage')?.getAnimations().length) sawStageShake = true;
-      if (document.querySelector('.tt-stage > .hud.flash')?.getAnimations().length) sawFlashAnim = true;
-      for (const sp of document.querySelectorAll('.tt-stage > .pops span')) {
-        const txt = sp.textContent?.trim();
-        if (txt && !popTexts.includes(txt)) popTexts.push(txt);
-      }
-      if (!window.__tabletennis || document.querySelector('.tt-results')) break;
-      await sleep(10);
+      if (document.querySelector('.tt-stage')?.getAnimations().length) sawStageShake=true;
+      if (document.querySelector('.tt-stage > .hud.flash')?.getAnimations().length) sawFlashAnim=true;
+      await sleep(40);
     }
-    window.__setChecks = { sawPower, popTexts, sawStageShake, sawFlashAnim, playerPoints: s.playerPoints, opponentPoints: s.opponentPoints, winner: s.matchWinner };
+    window.__setChecks = { sawPower,popTexts,sawStageShake,sawFlashAnim,playerPoints:s.playerPoints,opponentPoints:s.opponentPoints,winner:s.matchWinner };
   });
   await page.waitForSelector('.tt-results', { timeout: 10000 });
   const setChecks = await page.evaluate(() => window.__setChecks);
@@ -425,24 +415,31 @@ try {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let sawBackhand = false;
     let sawAce = false;
-    // Play through 2-3 rallies to hit both forehand and Stage 2 backhand + drive wide angle for an Ace.
-    for (let i = 0; i < 460; i++) {
-      if (s.phase === 'tossHold' && i > 18) window.__ttFixture.left.y = 0.78;
-      else if (s.phase === 'tossFlight') window.__ttFixture.left.y = 0;
-      if (s.phase === 'tossFlight' || s.phase === 'toBounce' || s.phase === 'toStrike') {
-        const errX = s.ball.x - paddle.state.x;
-        const errY = s.ball.y - paddle.state.y;
-        const activeSwing = (s.phase === 'tossFlight' && s.ballTime > 0.25) || (s.phase === 'toStrike' && s.ballTime / s.ballDuration > 0.2);
-        const fastSweep = activeSwing ? (s.ball.x < 0 ? -0.95 : -0.65) : 0.45;
-        window.__ttFixture.right.x = Math.max(-1.6, Math.min(1.6, window.__ttFixture.right.x + errX * 0.36 + (activeSwing ? fastSweep * 0.32 : 0)));
-        window.__ttFixture.right.y = Math.max(-1.2, Math.min(1.2, window.__ttFixture.right.y + errY * 0.36));
+    // A real synthetic camera stroke across the non-dominant side establishes
+    // handed classification; deterministic outbound flight proves winner logic.
+    window.__ttFixture.left = { x: -.45, y: 0, seen: true, raised: false };
+    for (let i = 0; i < 360; i++) {
+      window.__ttFixture.left.raised = s.phase === 'tossHold' && s.age > .24;
+      if (s.phase === 'tossHold' || s.phase === 'tossFlight' || s.phase === 'toStrike') {
+        const ball=s.ball, fx=window.__ttFixture.right;
+        const swing=s.phase==='tossFlight'||s.phase==='toStrike'?((Math.floor(i/3)%2)?-.12:.12):0;
+        fx.x=Math.max(-1.6,Math.min(1.6,fx.x+(ball.x-paddle.state.x)*.12+swing));
+        fx.y=Math.max(-1.2,Math.min(1.2,fx.y+(ball.y-paddle.state.y)*.22));
       }
       window.__ttPushPose(performance.now());
       window.__tabletennis.advance(16);
-      if (s.lastWing === 'backhand') sawBackhand = true;
-      if (s.aces >= 1) sawAce = true;
-      if (sawBackhand && sawAce) break;
-      await sleep(14);
+      if (s.lastWing === 'backhand') { sawBackhand=true; break; }
+      await sleep(16);
+    }
+    window.__ttFixture.left.raised=false;
+    if (sawBackhand) {
+      const b={x:2.1,y:-1.41,z:-9.8,vx:0,vy:-4,vz:-5,spinY:0,spinX:0,bouncesNear:0,bouncesFar:0,netHit:false};
+      Object.assign(s,{phase:'toOpponent',age:0,ballTime:0,ballDuration:.65,
+        ball:{x:b.x,y:b.y,z:b.z},ballPrev:{x:b.x,y:b.y,z:b.z},ballistic:b,
+        opponentBounced:false,nearBounced:false,nearBounceX:null,nearBounceZ:null,
+        opponentX:-2.2,opponentTargetX:-2.2,powerShotInFlight:false,pendingPoints:2});
+      window.__ttPushPose();window.__tabletennis.advance(350);
+      sawAce=s.playerPoints>=1;
     }
     window.__stage2Checks = { sawBackhand, sawAce, hits: s.hits, aces: s.aces, lastWing: s.lastWing };
   });

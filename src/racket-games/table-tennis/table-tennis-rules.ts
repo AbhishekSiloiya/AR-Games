@@ -12,7 +12,9 @@ export const TABLE = {
   netH: 0.54,
   strikeZ: -0.75,
   ballRadius: 0.14,
-  hitRadius: 1.04,
+  bladeRadius: 0.426,
+  // Visible blade + ball radius + small tracking tolerance (world units).
+  hitRadius: 0.426 + 0.14 + 0.045,
   minSwingSpeed: 2.2,
   smashSpeed: 9.0,
 } as const;
@@ -57,7 +59,7 @@ export type TableTennisEvent =
   | { kind: 'toss'; auto: boolean }
   | { kind: 'toss-miss'; reason: string }
   | { kind: 'bounce'; x: number; z: number }
-  | { kind: 'opponent-bounce'; x: number; z: number }
+  | { kind: 'opponent-bounce'; x: number; z: number; points: number }
   | {
       kind: 'hit' | 'smash' | 'serve-hit';
       wing: Wing;
@@ -118,6 +120,7 @@ export type TableTennisState = {
   opponentTargetX: number;
   opponentSwing: number;
   opponentBounced: boolean;
+  pendingPoints: number;
   armed: boolean;
   nearMissDuringFlight: boolean;
   ballistic: BallisticState | null;
@@ -172,13 +175,14 @@ export function paddleFromHand(
   const centerY = -0.52;
   const x = clamp(handInput.x * gainX, -3.55, 3.55);
   const y = clamp(centerY + handInput.y * gainY, TABLE.topY + 0.16, 1.4);
-  const hasInputVel = Number.isFinite(handInput.vx + handInput.vy) && Math.hypot(handInput.vx, handInput.vy) > 0.05;
+  if (!prev.on) return { x, y, z: TABLE.strikeZ, px: x, py: y, pz: TABLE.strikeZ, vx: 0, vy: 0, speed: 0, on: true };
+  const hasInputVel = Number.isFinite(handInput.vx + handInput.vy);
   const vx = Number.isFinite(handInput.vx) ? handInput.vx * gainX : (x - prev.x) / Math.max(1e-3, dt);
   const vy = Number.isFinite(handInput.vy) ? handInput.vy * gainY : (y - prev.y) / Math.max(1e-3, dt);
   const inputSpeed = Math.hypot(vx, vy);
   const stepSpeed = Math.hypot(x - prev.x, y - prev.y) / Math.max(1e-3, dt);
   // Anchor speed to smoothed OneEuro velocity so 30Hz camera arrivals never sawtooth 60/120Hz motion.
-  const speed = hasInputVel ? inputSpeed * 0.8 + Math.min(inputSpeed * 1.45, stepSpeed) * 0.2 : stepSpeed;
+  const speed = hasInputVel ? inputSpeed * 0.8 + Math.min(inputSpeed * 1.45, stepSpeed) * 0.2 : 0;
   const extPush = clamp(handInput.extension ?? 0, 0, 1) * 0.36;
   const swingPush = Math.min(0.62, speed * 0.044);
   const targetZ = clamp(TABLE.strikeZ + 0.08 - extPush - swingPush, TABLE.strikeZ - 0.92, TABLE.strikeZ + 0.08);
@@ -258,6 +262,7 @@ export function newTableTennis(opts: {
     opponentTargetX: 0,
     opponentSwing: 0,
     opponentBounced: false,
+    pendingPoints: 0,
     armed: true,
     nearMissDuringFlight: false,
     ballistic: null,
@@ -307,65 +312,11 @@ function arcPoint(from: Vec3Point, to: Vec3Point, apexHeight: number, u: number,
   };
 }
 
-function opponentArcPoint(
-  from: Vec3Point,
-  nearX: number | null,
-  nearZ: number | null,
-  bounceX: number,
-  bounceZ: number,
-  u: number,
-  apexHeight: number,
-): Vec3Point {
-  const bounceY = TABLE.topY + TABLE.ballRadius;
-  if (nearX !== null && nearZ !== null) {
-    // Player serve: quick bounce on near court half -> high arc over net -> bounce on opponent side -> strike height.
-    const s1 = 0.28;
-    const s2 = 0.78;
-    if (u <= s1) {
-      const k = clamp(u / s1, 0, 1);
-      return {
-        x: from.x + (nearX - from.x) * k,
-        y: from.y + (bounceY - from.y) * k + 4 * 0.14 * k * (1 - k),
-        z: from.z + (nearZ - from.z) * k,
-      };
-    }
-    if (u <= s2) {
-      const k = clamp((u - s1) / (s2 - s1), 0, 1);
-      return {
-        x: nearX + (bounceX - nearX) * k,
-        y: bounceY + 4 * apexHeight * k * (1 - k),
-        z: nearZ + (bounceZ - nearZ) * k,
-      };
-    }
-    const k = clamp((u - s2) / (1 - s2), 0, 1);
-    return {
-      x: bounceX,
-      y: bounceY + (TABLE.topY + 0.65 - bounceY) * k + 4 * 0.22 * k * (1 - k),
-      z: bounceZ + (TABLE.farZ - bounceZ) * k,
-    };
-  }
-
-  const split = 0.72;
-  if (u <= split) {
-    const k = clamp(u / split, 0, 1);
-    return {
-      x: from.x + (bounceX - from.x) * k,
-      y: from.y + (bounceY - from.y) * k + 4 * apexHeight * k * (1 - k),
-      z: from.z + (bounceZ - from.z) * k,
-    };
-  }
-  const k = clamp((u - split) / (1 - split), 0, 1);
-  return {
-    x: bounceX,
-    y: bounceY + (TABLE.topY + 0.65 - bounceY) * k + 4 * 0.25 * k * (1 - k),
-    z: bounceZ + (TABLE.farZ - bounceZ) * k,
-  };
-}
-
 function recordMissPenalty(s: TableTennisState, reason: string) {
   s.phase = 'missed';
   s.age = 0;
   s.ballistic = null;
+  s.pendingPoints = 0;
   s.lastOutcome = reason;
   if (!s.practice) {
     s.misses++;
@@ -404,21 +355,49 @@ function launchPlayerShot(
   s.ballTime = 0;
   s.ballDuration = duration;
   s.ballApex = apex;
-  s.ballistic = solveCourtLaunch({
+  const court = nearBounce ? { ...TT_COURT, serveReboundMinVy: 3.9 + spinY * 0.22 } : TT_COURT;
+  const solve = (flight: number) => solveCourtLaunch({
     from: s.ballFrom,
     targetX: opX,
     targetZ: opZ,
     farZ: TABLE.farZ,
-    duration,
+    duration: flight,
     spinY,
     spinX,
     nearBounce,
     nearBounceZ: nearBounceZ ?? undefined,
     profile: SPORT_PHYSICS.tabletennis,
-    court: nearBounce ? { ...TT_COURT, serveReboundMinVy: 3.9 + spinY * 0.22 } : TT_COURT,
+    court,
     forgiveNet: s.practice || s.stage === 1,
     paddleVy: paddle.vy,
   });
+  s.ballistic = solve(duration);
+  // Avoid an assisted low shot being lifted over the net and then flying long.
+  // Only the easy/practice profile adjusts the requested launch; advanced
+  // stages retain genuine net/long faults. All resulting landings are simulated.
+  if (s.practice || s.stage === 1) {
+    const legal = (initial: BallisticState) => {
+      const b = { ...initial };
+      for (let frame = 0; frame < 240; frame++) {
+        const ev = stepBallistics(b, 1 / 120, SPORT_PHYSICS.tabletennis, court);
+        if (ev.hitNet || b.bouncesNear > (nearBounce ? 1 : 0)) return false;
+        if (ev.bouncedFar) return !nearBounce || b.bouncesNear === 1;
+        if (ev.passedFarLine || ev.outOfBounds || b.y < TABLE.topY - 0.18) return false;
+      }
+      return false;
+    };
+    if (!legal(s.ballistic)) {
+      for (const scale of [1.18, 1.38, 1.65, 1.9, 2.2]) {
+        const flight = Math.min(1.7, duration * scale);
+        const candidate = solve(flight);
+        if (legal(candidate)) {
+          s.ballistic = candidate;
+          s.ballDuration = flight;
+          break;
+        }
+      }
+    }
+  }
   s.ballVel = { x: s.ballistic.vx, y: s.ballistic.vy, z: s.ballistic.vz };
   s.opponentBounced = false;
   s.phase = 'toOpponent';
@@ -438,9 +417,10 @@ function beginFeed(s: TableTennisState, t: number, fromOpponentCurrent: boolean)
   s.targetZone = feed.targetZone;
   s.bounceX = feed.x;
   s.bounceZ = feed.z;
-  const startX = fromOpponentCurrent ? s.opponentX : clamp(feed.x * 0.35, -1.6, 1.6);
+  const startX = fromOpponentCurrent ? s.ball.x : clamp(feed.x * 0.35, -1.6, 1.6);
   s.opponentTargetX = startX;
-  s.ballFrom = { x: startX, y: TABLE.topY + 0.65, z: TABLE.farZ - 0.15 };
+  // A rally return starts at the actual contact position, not an unrelated scripted spawn.
+  s.ballFrom = fromOpponentCurrent ? { ...s.ball } : { x: startX, y: TABLE.topY + 0.65, z: TABLE.farZ - 0.15 };
   s.ballTo = { x: feed.x, y: TABLE.topY + TABLE.ballRadius, z: feed.z };
   s.ballApex = feed.lob ? 1.55 : 0.85;
   s.ballTime = 0;
@@ -536,8 +516,9 @@ export function stepTableTennis(
     s.ball = arcPoint(s.ballFrom, s.ballTo, s.ballApex, u, 0);
 
     if (paddle.on && s.armed && u >= 0.12) {
-      const contact = sweepContact(s.ballPrev, s.ball, { x: paddle.px, y: paddle.py, z: paddle.pz }, paddle, TABLE.hitRadius + 0.14);
+      const contact = sweepContact(s.ballPrev, s.ball, { x: paddle.px, y: paddle.py, z: paddle.pz }, paddle, TABLE.hitRadius);
       if (contact !== null && paddle.speed >= TABLE.minSwingSpeed) {
+        s.ball = { x: s.ballPrev.x + (s.ball.x - s.ballPrev.x) * contact, y: s.ballPrev.y + (s.ball.y - s.ballPrev.y) * contact, z: s.ballPrev.z + (s.ball.z - s.ballPrev.z) * contact };
         s.armed = false;
         const wing = classifyWing(paddle.x, paddle.vx, s.hand);
         const shot = classifyShot(paddle, s.hand, false, u);
@@ -570,7 +551,6 @@ export function stepTableTennis(
         );
 
         if (s.practice) {
-          s.practiceHits++;
           s.lastOutcome = 'SERVE!';
         } else {
           s.serves++;
@@ -578,7 +558,7 @@ export function stepTableTennis(
           if (smash) s.smashes++;
           s.streak++;
           s.bestStreak = Math.max(s.bestStreak, s.streak);
-          s.score += points;
+          s.pendingPoints = points;
           s.lastOutcome = powered
             ? 'GOLDEN SERVE!'
             : shot === 'slice'
@@ -668,6 +648,7 @@ export function stepTableTennis(
         if (paddle.speed < TABLE.minSwingSpeed) {
           s.nearMissDuringFlight = true;
         } else {
+          s.ball = { x: s.ballPrev.x + (s.ball.x - s.ballPrev.x) * contact, y: s.ballPrev.y + (s.ball.y - s.ballPrev.y) * contact, z: s.ballPrev.z + (s.ball.z - s.ballPrev.z) * contact };
           s.armed = false;
           const timing: 'early' | 'peak' | 'late' = u < 0.42 ? 'early' : u > 0.72 ? 'late' : 'peak';
           const wing = classifyWing(paddle.x, paddle.vx, s.hand);
@@ -701,14 +682,13 @@ export function stepTableTennis(
           );
 
           if (s.practice) {
-            s.practiceHits++;
             s.lastOutcome = `${shot.toUpperCase()} · NICE`;
           } else {
             s.hits++;
             if (smash) s.smashes++;
             s.streak++;
             s.bestStreak = Math.max(s.bestStreak, s.streak);
-            s.score += points;
+            s.pendingPoints = points;
             s.lastOutcome = powered
               ? 'POWER SHOT!'
               : smash
@@ -747,61 +727,53 @@ export function stepTableTennis(
   if (s.phase === 'toOpponent') {
     s.ballPrev = { ...s.ball };
     s.ballTime += dt;
-    const u = s.ballTime / s.ballDuration;
-
-    if (s.ballistic && Math.abs(s.ball.z - s.ballistic.z) <= 0.35) {
-      const spinServeRebound = s.nearBounceX !== null ? 3.9 + s.ballistic.spinY * 0.22 : undefined;
-      const step = stepBallistics(
-        s.ballistic,
-        dt,
-        SPORT_PHYSICS.tabletennis,
-        spinServeRebound ? { ...TT_COURT, serveReboundMinVy: spinServeRebound } : TT_COURT,
-      );
-      s.ball = { x: s.ballistic.x, y: s.ballistic.y, z: s.ballistic.z };
-      s.ballVel = { x: s.ballistic.vx, y: s.ballistic.vy, z: s.ballistic.vz };
-
-      if (step.hitNet) {
-        s.netShudder = 1;
-        recordMissPenalty(s, 'NET!');
-        return { kind: 'net', x: s.ball.x, y: s.ball.y, reason: 'NET!' };
-      }
-
-      if (s.nearBounceX !== null && !s.nearBounced && step.bouncedNear) {
-        s.nearBounced = true;
-        return { kind: 'bounce', x: s.ball.x, z: s.ball.z };
-      }
-
-      if (!s.opponentBounced && step.bouncedFar) {
-        s.opponentBounced = true;
-        return { kind: 'opponent-bounce', x: s.ball.x, z: s.ball.z };
-      }
-
-      if (!step.passedFarLine && s.ball.z > TABLE.farZ && !step.outOfBounds && s.ballTime < s.ballDuration * 1.45) {
-        return null;
-      }
-      s.targetX = clamp(s.ball.x, -2.75, 2.75);
-      s.ballistic = null;
-    } else {
-      s.ballistic = null;
-      s.ball = opponentArcPoint(s.ballFrom, s.nearBounceX, s.nearBounceZ, s.targetX, s.targetZ, u, s.ballApex);
-
-      if (s.nearBounceX !== null && s.nearBounceZ !== null && !s.nearBounced && u >= 0.28) {
-        s.nearBounced = true;
-        return { kind: 'bounce', x: s.ball.x, z: s.ball.z };
-      }
-
-      const oppSplit = s.nearBounceX !== null ? 0.78 : 0.72;
-      if (!s.opponentBounced && u >= oppSplit) {
-        s.opponentBounced = true;
-        return { kind: 'opponent-bounce', x: s.targetX, z: s.targetZ };
-      }
-      if (u < 1) return null;
+    const fault = (reason: string): TableTennisEvent => {
+      recordMissPenalty(s, reason);
+      return { kind: 'miss', reason };
+    };
+    // Live shots always have a ballistic state. Never synthesize a landing from
+    // elapsed time: an invalid/missing state is not evidence of a legal bounce.
+    if (!s.ballistic || Math.abs(s.ball.z - s.ballistic.z) > 0.35) return fault('OUT!');
+    const spinServeRebound = s.nearBounceX !== null ? 3.9 + s.ballistic.spinY * 0.22 : undefined;
+    const step = stepBallistics(
+      s.ballistic, dt, SPORT_PHYSICS.tabletennis,
+      spinServeRebound ? { ...TT_COURT, serveReboundMinVy: spinServeRebound } : TT_COURT,
+    );
+    s.ball = { x: s.ballistic.x, y: s.ballistic.y, z: s.ballistic.z };
+    s.ballVel = { x: s.ballistic.vx, y: s.ballistic.vy, z: s.ballistic.vz };
+    if (step.hitNet) {
+      s.netShudder = 1;
+      recordMissPenalty(s, 'NET!');
+      return { kind: 'net', x: s.ball.x, y: s.ball.y, reason: 'NET!' };
     }
-
-    const gap = Math.abs(s.opponentX - s.targetX);
+    const serve = s.nearBounceX !== null;
+    if (s.ballistic.bouncesNear > (serve ? 1 : 0)) return fault(serve ? 'SERVE FAULT' : 'OUT!');
+    if (serve && !s.nearBounced && step.bouncedNear) {
+      s.nearBounced = true;
+      return { kind: 'bounce', x: s.ball.x, z: s.ball.z };
+    }
+    if (!s.opponentBounced && step.bouncedFar) {
+      if (serve && !s.nearBounced) return fault('SERVE FAULT');
+      s.opponentBounced = true;
+      const points = s.pendingPoints;
+      s.pendingPoints = 0;
+      s.score += points;
+      if (s.practice) s.practiceHits++;
+      return { kind: 'opponent-bounce', x: s.ball.x, z: s.ball.z, points };
+    }
+    const passed = step.passedFarLine || s.ball.z <= TABLE.farZ;
+    const escaped = step.outOfBounds || s.ball.y < TABLE.topY - 0.18 || s.ballTime > Math.max(1.8, s.ballDuration * 2);
+    if (!s.opponentBounced && (passed || escaped)) return fault(serve ? 'SERVE FAULT' : 'OUT!');
+    if (!s.opponentBounced) return null;
+    // Opponent may intercept only after the legal first bounce. Evaluate its
+    // real reach at the far edge, or award a winner if the ball escapes/double-bounces.
+    const unreturnable = escaped || s.ballistic.bouncesFar >= 2;
+    if (!passed && !unreturnable) return null;
+    const gap = Math.abs(s.opponentX - s.ball.x);
     const tireFactor = Math.max(0.55, 1 - s.rallyHits * 0.06);
     const powerFactor = s.powerShotInFlight ? 0.62 : 1;
-    const outpaced = gap > spec.opponentReach * tireFactor * powerFactor;
+    const outpaced = unreturnable || gap > spec.opponentReach * tireFactor * powerFactor;
+    s.targetX = s.ball.x;
     if (!s.practice && outpaced) {
       const powered = s.powerShotInFlight;
       const points = powered ? 4 : 3;
@@ -810,14 +782,21 @@ export function stepTableTennis(
       s.score += points;
       s.rallyHits = 0;
       s.powerShotInFlight = false;
+      s.ballistic = null;
       s.phase = 'pointWon';
       s.age = 0;
-      s.lastOutcome = powered ? 'GOLDEN ACE! +4' : 'ACE! +3';
+      s.lastOutcome = powered ? 'GOLDEN WINNER!' : 'POINT WON!';
       if (s.matchMode === 'set' && s.playerPoints >= s.targetPoints) s.matchWinner = 'player';
-      return { kind: 'ace', points, powered, x: s.targetX, z: s.targetZ };
+      return { kind: 'ace', points, powered, x: s.ball.x, z: s.ball.z };
     }
-    // Opponent reaches the shot and immediately continues the rally!
     s.powerShotInFlight = false;
+    if (s.practice && outpaced) {
+      // Practice reset rather than pretend the rival reached an impossible ball.
+      s.phase = 'pointWon';
+      s.ballistic = null;
+      s.age = 0;
+      return null;
+    }
     s.opponentSwing = 1;
     beginFeed(s, t, true);
     s.phase = 'toBounce';

@@ -54,7 +54,8 @@ for (const hand of ['right', 'left'] as const) {
   assert.ok(hitEvent, `${hand}-handed deliberate swing must hit stage 1 forehand feed`);
   assert.equal(hitEvent.wing, 'forehand', `${hand}-handed stage 1 onboarding feed must register as forehand`);
   assert.equal(s.hits, 1);
-  assert.ok(s.score >= 1);
+  assert.equal(s.score, 0, 'credit waits for a legal first far-side bounce');
+  assert.ok(s.pendingPoints >= 1);
   assert.equal(s.phase, 'toOpponent', 'hit ball flies back over the net');
   assert.ok(s.ballVel.z < 0);
 
@@ -102,7 +103,7 @@ for (const hand of ['right', 'left'] as const) {
   const ev = stepTableTennis(prac, 1 / 60, 1, true, { x: 1.0, y: -0.9, z: TABLE.strikeZ, px: 1.15, py: -0.9, pz: TABLE.strikeZ, vx: -7, vy: 0, speed: 7, on: true });
   assert.ok(ev && (ev.kind === 'hit' || ev.kind === 'smash'));
   assert.equal(prac.score, 0, 'practice hits never award real match score');
-  assert.equal(prac.practiceHits, 1);
+  assert.equal(prac.practiceHits, 0, 'warm-up counts legal landings, not just contact');
 }
 
 // 6. Early swing before bounce produces clear feedback without freezing rally flow.
@@ -119,25 +120,68 @@ for (const hand of ['right', 'left'] as const) {
   assert.equal(early.phase, 'toBounce', 'early swing hint does not abort incoming ball');
 }
 
-// 7. Continuous rally continues when opponent reaches return, or scores Ace when angled wide/fast.
-{
-  const aceState = newTableTennis({ stage: 1, hand: 'right', pace: 1, practice: false });
-  aceState.phase = 'toOpponent';
-  aceState.opponentX = -2.2;
-  aceState.ball = { x: 2.1, y: -1.1, z: TABLE.farZ + 0.05 };
-  aceState.ballPrev = { x: 2.0, y: -1.2, z: TABLE.farZ + 0.5 };
-  aceState.targetX = 2.1;
-  aceState.targetZ = TABLE.farZ + 0.8;
-  aceState.ballDuration = 0.55;
-  aceState.ballTime = 0.54;
-  let aceFound = false;
-  for (let i = 0; i < 15; i++) {
-    const ev = stepTableTennis(aceState, 1 / 60, 5 + i / 60, true, idlePaddle());
-    if (ev?.kind === 'ace') { aceFound = true; break; }
-  }
-  assert.equal(aceFound, true, 'wide angled shot out of opponent reach scores an Ace');
-  assert.ok(aceState.aces >= 1 && aceState.score >= 3);
+// 7. Actual outgoing flight must land legally; only then can it win a point.
+function outgoing(payload: Partial<NonNullable<ReturnType<typeof newTableTennis>['ballistic']>> = {}, bounced = false) {
+  const s = newTableTennis({ stage: 1, hand: 'right', matchMode: 'set', targetPoints: 5 });
+  s.phase = 'toOpponent';
+  s.opponentX = -2.2;
+  s.targetX = 2.1;
+  s.opponentTargetX = -2.2;
+  const b = { x: 2.1, y: TABLE.topY + TABLE.ballRadius + 0.05, z: TABLE.farZ + 0.65, vx: 0, vy: -4, vz: -5, spinX: 0, spinY: 0, bouncesNear: 0, bouncesFar: bounced ? 1 : 0, netHit: false, ...payload };
+  s.ballistic = b;
+  s.ball = { x: b.x, y: b.y, z: b.z };
+  s.ballPrev = { ...s.ball };
+  s.opponentBounced = bounced;
+  s.ballDuration = 0.55;
+  s.pendingPoints = bounced ? 0 : 2;
+  return s;
 }
+function resolveOutgoing(s: ReturnType<typeof outgoing>, hz = 60) {
+  const events = [];
+  for (let i = 0; i < 240 && s.phase === 'toOpponent'; i++) {
+    const event = stepTableTennis(s, 1 / hz, 5 + i / hz, true, idlePaddle());
+    if (event) events.push(event);
+  }
+  return events;
+}
+for (const hz of [30, 60, 120]) {
+  const winner = outgoing();
+  const events = resolveOutgoing(winner, hz);
+  assert.equal(events[0]?.kind, 'opponent-bounce', 'actual legal landing must precede winner');
+  assert.equal(events.at(-1)?.kind, 'ace');
+  assert.equal(winner.playerPoints, 1);
+  assert.equal(winner.score, 5);
+  assert.equal(winner.opponentPoints, 0);
+
+  const out = outgoing({x: TABLE.halfW + 0.8, y: -0.5, z: TABLE.farZ + 0.05, vz: -9, vy: 0});
+  const fault = resolveOutgoing(out, hz);
+  assert.equal(fault.at(-1)?.kind, 'miss', 'outgoing ball past far line without legal bounce is a fault');
+  assert.equal(out.aces, 0); assert.equal(out.score, 0);
+  assert.equal(out.playerPoints, 0); assert.equal(out.opponentPoints, 1);
+  assert.equal(out.pendingPoints, 0);
+  stepTableTennis(out, 1 / hz, 8, true, idlePaddle());
+  assert.equal(out.opponentPoints, 1, 'one fault cannot score twice');
+}
+{
+  const wrongSide=outgoing({x:0,y:TABLE.topY+TABLE.ballRadius+.02,z:TABLE.netZ+1,vz:-1,vy:-4});
+  assert.equal(resolveOutgoing(wrongSide).at(-1)?.kind,'miss');
+  assert.equal(wrongSide.score,0);
+  const badServe=outgoing(); badServe.nearBounceX=0;badServe.nearBounceZ=-2;
+  assert.equal(resolveOutgoing(badServe).at(-1)?.kind,'miss');assert.equal(badServe.score,0);
+  const missing=outgoing(); missing.ballistic=null;
+  assert.equal(resolveOutgoing(missing).at(-1)?.kind,'miss');
+  const returned=outgoing({x:0,z:TABLE.farZ+.04,y:-1.0,vz:-5,vy:2},true);
+  returned.opponentX=returned.opponentTargetX=0;
+  const events=resolveOutgoing(returned);
+  assert.equal(events.at(-1)?.kind,'serve');
+  assert.deepEqual(returned.ball,returned.ballFrom,'rival return originates at actual contact');
+  assert.ok(Math.abs(returned.ball.z-TABLE.farZ)<.1);
+}
+assert.ok(TABLE.hitRadius < .65,'collision envelope stays near visible blade plus ball');
+assert.equal(sweepContact({x:0,y:.85,z:0},{x:0,y:.85,z:0},{x:-.3,y:0,z:0},{x:.3,y:0,z:0},TABLE.hitRadius),null,'old invisible radius no longer returns an obvious miss');
+assert.notEqual(sweepContact({x:0,y:.45,z:0},{x:0,y:.45,z:0},{x:-.3,y:0,z:0},{x:.3,y:0,z:0},TABLE.hitRadius),null,'visible edge contact is accepted');
+const relocked=paddleFromHand({x:.9,y:.2,vx:12,vy:5},'right',{...idlePaddle(-2),on:false},1/60);
+assert.equal(relocked.speed,0);assert.equal(relocked.px,relocked.x);assert.equal(relocked.py,relocked.y);
 
 // 8. Smooth slew-rate z extension push + topspin vs slice shot classification and flight shaping.
 {
@@ -255,17 +299,11 @@ for (const hand of ['right', 'left'] as const) {
   assert.equal(poweredSeen, true, '4th consecutive return unleashes Golden Power Shot after 3 hits');
   assert.equal(s.powerCharge, 0, 'power charge consumes cleanly on trigger');
 
-  // Winning 5 Ace points completes First-to-5 Set cleanly for player.
+  // Win 5 points using real legal landing trajectories.
   for (let p = 0; p < 5; p++) {
-    s.phase = 'toOpponent';
-    s.opponentX = -2.4;
-    s.targetX = 2.4;
-    s.ball = { x: 2.4, y: -1.1, z: TABLE.farZ + 0.05 };
-    s.ballPrev = { x: 2.3, y: -1.2, z: TABLE.farZ + 0.4 };
-    s.ballTime = 0.54;
-    s.ballDuration = 0.55;
-    s.opponentBounced = true;
-    stepTableTennis(s, 1 / 60, 10 + p, true, idlePaddle());
+    const shot=outgoing();
+    Object.assign(s, shot, { playerPoints:p, score:s.score, matchWinner:null, targetPoints:5 });
+    resolveOutgoing(s);
     if (s.matchWinner) break;
   }
   assert.equal(s.playerPoints, 5);
@@ -306,7 +344,7 @@ for (const hand of ['right', 'left'] as const) {
     let netEv: ReturnType<typeof stepTableTennis> = null;
     for (let i = 0; i < 60; i++) {
       const ev = stepTableTennis(s, 1 / 60, 1 + i / 60, true, idlePaddle());
-      if (ev?.kind === 'net') {
+      if (ev?.kind === 'net' || ev?.kind === 'miss') {
         netEv = ev;
         break;
       }
@@ -316,8 +354,9 @@ for (const hand of ['right', 'left'] as const) {
   };
 
   const strict = lowBallSetup(2);
-  assert.equal(strict.netEv?.kind, 'net', 'Stage 2 downward low chop triggers net fault');
-  assert.ok(strict.s.netShudder > 0 && strict.s.opponentPoints === 1);
+  assert.ok(strict.netEv?.kind === 'net' || strict.netEv?.kind === 'miss', 'Stage 2 low chop must be a fault if it bounces on own side or hits net');
+  assert.equal(strict.s.opponentPoints, 1);
+  assert.equal(strict.s.score, 0);
 
   const forgiving = lowBallSetup(1);
   assert.equal(forgiving.netEv, null, 'Stage 1 keeps low returns forgiving over the net');
