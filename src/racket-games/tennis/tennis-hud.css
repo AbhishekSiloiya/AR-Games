@@ -1,24 +1,33 @@
-/* Phase 3 standard: zero backdrop blur, >=4.5:1 contrast, pointer-events: none wrapper, portrait <=520px. */
+/* GAME_VISUALS.md B+ Camera-Controlled Sports HUD:
+ * UI-1 clear hierarchy | UI-2 8pt grid & >=44px touch targets | UI-3 strict 4-size type scale
+ * Zero backdrop blur, >=4.5:1 contrast, pointer-events: none wrapper, safe-area insets. */
 .lt-stage > .hud:not(.flash) {
   display: none !important;
 }
+
 .lt-live .player-inset {
   position: fixed;
-  bottom: 14px;
-  right: 14px;
-  width: clamp(132px, 16vw, 220px);
+  bottom: max(16px, env(safe-area-inset-bottom));
+  right: max(16px, env(safe-area-inset-right));
+  width: clamp(144px, 16vw, 224px);
   border: 2px solid #fde047;
-  border-radius: 12px;
+  border-radius: 16px;
   background: #0f172a;
   z-index: 8;
 }
 .lt-live .player-inset span {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   color: #fde047;
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
+  padding: 4px 8px;
 }
+
 .lt-hud {
+  --lt-t-micro: 12px;
+  --lt-t-body: 15px;
+  --lt-t-head: 22px;
+  --lt-t-hero: 48px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -27,24 +36,25 @@
   color: #f8fafc;
 }
 
+/* Primary scoreboard — top-left */
 .lt-board {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
   background: rgba(11, 20, 38, 0.92);
   border: 2px solid rgba(255, 255, 255, 0.24);
-  border-radius: 10px;
+  border-radius: 16px;
   overflow: hidden;
-  min-width: 196px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  min-width: 224px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
 
 .lt-board-head {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-  padding: 5px 10px;
-  font-size: 10px;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: var(--lt-t-micro);
   font-weight: 800;
   letter-spacing: 0.08em;
   background: #1d3557;
@@ -53,11 +63,11 @@
 
 .lt-row {
   display: grid;
-  grid-template-columns: 1fr 26px 26px 34px;
+  grid-template-columns: 1fr 24px 24px 40px;
   align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
-  font-size: 13px;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: var(--lt-t-body);
   font-variant-numeric: tabular-nums;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
@@ -77,8 +87,8 @@
 .lt-row .lt-pts {
   background: #fef08a;
   color: #0f172a;
-  border-radius: 5px;
-  padding: 2px 0;
+  border-radius: 8px;
+  padding: 4px 0;
   font-weight: 900;
 }
 
@@ -87,30 +97,31 @@
   color: #0f172a;
 }
 
+/* Primary serve / rally cue — top-center */
 .lt-cue {
   position: absolute;
-  top: 14px;
+  top: max(16px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   border: 2px solid #fde047;
-  border-radius: 12px;
-  padding: 6px 16px 8px;
-  min-width: 170px;
+  border-radius: 16px;
+  padding: 8px 16px;
+  min-width: 192px;
 }
 
 .lt-cue small {
   display: block;
-  font-size: 9.5px;
+  font-size: var(--lt-t-micro);
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: #fde047;
 }
 
 .lt-cue strong {
   display: block;
-  font-size: clamp(16px, 2.2vw, 22px);
+  font-size: var(--lt-t-head);
   font-weight: 900;
   letter-spacing: -0.01em;
   line-height: 1.15;
@@ -118,20 +129,21 @@
 
 .lt-cue > span {
   display: block;
-  font-size: 11px;
+  font-size: var(--lt-t-micro);
   color: #cbd5e1;
+  margin-top: 4px;
 }
 
 .lt-power {
   display: flex;
   justify-content: center;
-  gap: 5px;
-  margin-top: 5px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .lt-power i {
   width: 24px;
-  height: 5px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.22);
 }
@@ -151,10 +163,11 @@
   border-color: #fca5a5;
 }
 
+/* Action controls — top-right (44×44px minimum touch target) */
 .lt-tools {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -165,93 +178,108 @@
   border: 2px solid #fde047;
   color: #fef08a;
   font-weight: 900;
-  font-size: 12px;
+  font-size: var(--lt-t-micro);
   letter-spacing: 0.06em;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 8px 16px;
+  border-radius: 12px;
 }
 
 .lt-tools button {
   pointer-events: auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   border: 2px solid rgba(255, 255, 255, 0.35);
   background: #1d3557;
   color: #ffffff;
-  font-size: 16px;
+  font-size: var(--lt-t-body);
   font-weight: 900;
   cursor: pointer;
 }
+.lt-tools button:focus-visible {
+  outline: 3px solid #fde047;
+  outline-offset: 2px;
+}
 
+/* Tracking recovery banner */
 .lt-recovery {
   position: absolute;
-  bottom: 22px;
+  bottom: max(24px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   background: #7c2d12;
   border: 2px solid #fdba74;
   color: #fff7ed;
-  border-radius: 12px;
-  padding: 10px 18px;
+  border-radius: 16px;
+  padding: 16px 24px;
   text-align: center;
 }
 
 .lt-recovery strong {
   display: block;
-  font-size: 15px;
+  font-size: var(--lt-t-body);
 }
 
 .lt-recovery small {
-  font-size: 12px;
+  display: block;
+  font-size: var(--lt-t-micro);
   color: #ffedd5;
+  margin-top: 4px;
 }
 
 .lt-badge {
   position: absolute;
-  bottom: 14px;
-  left: 14px;
-  background: rgba(15, 23, 42, 0.88);
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
+  background: rgba(15, 23, 42, 0.9);
   border: 1px solid #38bdf8;
   color: #e0f2fe;
-  font-size: 10.5px;
+  font-size: var(--lt-t-micro);
   font-weight: 800;
   letter-spacing: 0.06em;
-  padding: 5px 10px;
+  padding: 8px 16px;
   border-radius: 999px;
 }
 
 @media (max-width: 520px) {
   .lt-board {
-    top: 8px;
-    left: 8px;
-    min-width: 148px;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    min-width: 176px;
+    border-radius: 12px;
+  }
+  .lt-board-head {
+    padding: 4px 8px;
   }
   .lt-row {
-    grid-template-columns: 1fr 20px 20px 26px;
-    font-size: 11px;
-    padding: 4px 7px;
+    grid-template-columns: 1fr 20px 20px 32px;
+    font-size: var(--lt-t-micro);
+    padding: 4px 8px;
+    gap: 4px;
   }
   .lt-cue {
     top: auto;
-    bottom: 12px;
-    min-width: 150px;
-    padding: 5px 12px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    min-width: 168px;
+    padding: 8px 16px;
   }
   .lt-cue > span {
     display: none;
   }
   .lt-tools {
-    top: 8px;
-    right: 8px;
-    gap: 5px;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 8px;
   }
   .lt-call {
     display: none;
   }
   .lt-tools button {
-    width: 34px;
-    height: 34px;
-    font-size: 14px;
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
   }
 }
