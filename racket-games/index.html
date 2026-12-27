@@ -64,7 +64,7 @@ button{font-family:inherit;color:inherit}
   padding-bottom:10px;
   border-bottom:1px solid var(--stroke);
 }
-.brand-group{display:flex;align-items:center;gap:18px;min-width:0}
+.brand-group{display:flex;align-items:center;gap:18px;min-width:0;flex:1}
 .logo{
   font-family:var(--display);
   font-weight:800;
@@ -129,24 +129,6 @@ button{font-family:inherit;color:inherit}
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.head-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.quick-cta{
-  min-height:42px;
-  padding:0 18px;
-  border-radius:12px;
-  background:var(--acid);
-  color:var(--ink);
-  font-size:13px;
-  font-weight:700;
-  letter-spacing:.02em;
-  display:inline-flex;
-  align-items:center;
-  gap:8px;
-  white-space:nowrap;
-  transition:transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
-}
-.quick-cta:hover{transform:translateY(-1px);background:#eaff9c;box-shadow:0 6px 20px rgba(222,255,117,.2)}
-.quick-cta span{font-size:15px;line-height:1}
 
 /* Deck wrapper */
 .deck{
@@ -320,8 +302,42 @@ button{font-family:inherit;color:inherit}
   pointer-events:none;
   transition:transform 420ms cubic-bezier(.2,.8,.2,1);
 }
-.game[data-game='tabletennis'] .poster-art img{object-position:62% 26%}
+.game[data-game='tabletennis'] .poster-art img.tt-bg{object-position:50% 42%}
 .game[data-game='lawntennis'] .poster-art img{object-position:55% 42%}
+.tt-scene{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:1;
+  pointer-events:none;
+}
+.tt-hero-badge{
+  position:absolute;
+  right:6%;
+  top:14%;
+  z-index:2;
+  width:34%;
+  max-width:176px;
+  aspect-ratio:1/1;
+  border-radius:26px;
+  overflow:hidden;
+  border:3px solid #7ef7df;
+  background:#15364a;
+  box-shadow:0 16px 36px rgba(0,0,0,.46), 0 0 0 5px rgba(126,247,223,.18);
+  transform:rotate(2.5deg);
+  transition:transform 360ms cubic-bezier(.2,.8,.2,1);
+}
+.tt-hero-badge img{
+  width:100% !important;
+  height:100% !important;
+  object-fit:cover !important;
+  object-position:50% 24% !important;
+  transform:scale(1.24) !important;
+  display:block;
+}
+.game[data-game='tabletennis']:hover .tt-hero-badge{transform:rotate(-1deg) scale(1.04)}
+.game[data-game='tabletennis']:hover .poster-art .tt-hero-badge img{transform:scale(1.28) !important}
 .game:hover .poster-art img,
 .game:hover .poster-art svg{transform:scale(1.035)}
 
@@ -588,7 +604,6 @@ a:focus-visible,button:focus-visible,.grab-rail:focus-visible{
   .masthead{padding-bottom:10px}
   .logo{font-size:28px}
   .logo-mark{width:28px;height:28px;font-size:16px}
-  .quick-cta{min-height:38px;padding:0 13px;font-size:12px}
   .mobile-hero{margin:0}
   .mobile-hero h1{margin:0;font-family:var(--display);font-size:32px;line-height:.98;font-weight:800}
   .mobile-hero h1 em{font-style:normal;color:var(--acid)}
@@ -635,9 +650,6 @@ a:focus-visible,button:focus-visible,.grab-rail:focus-visible{
         <p>Step in front of your camera · pick a sport · rally.</p>
       </div>
     </div>
-    <div class="head-actions">
-      <a class="quick-cta" href="/racket-games/table-tennis.html">Play table tennis <span aria-hidden="true">↗</span></a>
-    </div>
   </header>
 
   <div class="mobile-hero">
@@ -681,7 +693,49 @@ a:focus-visible,button:focus-visible,.grab-rail:focus-visible{
       <!-- 01 Table Tennis -->
       <a class="game live" data-game="tabletennis" data-status="playable" href="/racket-games/table-tennis.html" draggable="false" style="--world:var(--mint)">
         <div class="poster-art">
-          <img src="/assets/moon/cards/tabletennis-v1.webp" alt="" loading="eager" draggable="false">
+          <img class="tt-bg" src="/assets/moon/tabletennis/arena-day-v1.jpg" alt="" loading="eager" draggable="false">
+          <svg class="tt-scene" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <defs>
+              <linearGradient id="ttTable" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#275f96"/>
+                <stop offset="100%" stop-color="#143255"/>
+              </linearGradient>
+              <linearGradient id="ttStreak" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#7ef7df" stop-opacity="0"/>
+                <stop offset="65%" stop-color="#7ef7df" stop-opacity=".85"/>
+                <stop offset="100%" stop-color="#fff4b0" stop-opacity=".95"/>
+              </linearGradient>
+            </defs>
+            <!-- Soft vignette behind foreground action -->
+            <ellipse cx="320" cy="435" rx="340" ry="72" fill="#091524" opacity=".46"/>
+            <!-- Table legs -->
+            <rect x="132" y="392" width="16" height="84" rx="4" fill="#182738"/>
+            <rect x="462" y="392" width="16" height="84" rx="4" fill="#182738"/>
+            <!-- Perspective blue ping-pong table -->
+            <polygon points="108,332 496,332 584,458 28,458" fill="url(#ttTable)" stroke="#f8fafc" stroke-width="6" stroke-linejoin="round"/>
+            <line x1="302" y1="332" x2="306" y2="458" stroke="#f8fafc" stroke-width="4" opacity=".92"/>
+            <line x1="72" y1="392" x2="538" y2="392" stroke="#ffffff" stroke-width="3" opacity=".32"/>
+            <!-- Crisp taut net -->
+            <polygon points="62,388 548,388 548,342 62,342" fill="rgba(226,232,240,.28)" stroke="#f8fafc" stroke-width="4"/>
+            <line x1="62" y1="358" x2="548" y2="358" stroke="#e2e8f0" stroke-width="1.5" opacity=".55"/>
+            <line x1="62" y1="373" x2="548" y2="373" stroke="#e2e8f0" stroke-width="1.5" opacity=".55"/>
+            <line x1="62" y1="342" x2="548" y2="342" stroke="#f8fafc" stroke-width="6"/>
+            <!-- Glowing mint-gold ping-pong ball arc streak -->
+            <path d="M238,246 Q356,144 476,262" fill="none" stroke="url(#ttStreak)" stroke-width="15" stroke-linecap="round"/>
+            <path d="M238,246 Q356,144 476,262" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="12 12" opacity=".72"/>
+            <!-- Bright red wooden table-tennis paddle clearly visible in left-center foreground -->
+            <g transform="translate(182 288) rotate(-26)">
+              <rect x="-11" y="52" width="22" height="72" rx="8" fill="#c98e54" stroke="#6b4423" stroke-width="3"/>
+              <ellipse cx="0" cy="4" rx="50" ry="60" fill="#dc3535" stroke="#f3dfb3" stroke-width="7"/>
+              <ellipse cx="-14" cy="-16" rx="17" ry="25" fill="#ff6b6b" opacity=".28"/>
+            </g>
+            <!-- Orange table-tennis ball soaring off the paddle -->
+            <circle cx="268" cy="228" r="20" fill="#ff7f2a" stroke="#fff3c4" stroke-width="2.5"/>
+            <circle cx="261" cy="221" r="6" fill="#ffd9a8" opacity=".82"/>
+          </svg>
+          <div class="tt-hero-badge">
+            <img src="/assets/racket-games/tennis/portrait-kai.jpg" alt="Kai" loading="eager" draggable="false">
+          </div>
           <div class="poster-top">
             <span class="poster-index">01</span>
             <span class="poster-badge">Live</span>
