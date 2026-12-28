@@ -52,6 +52,8 @@ export type TennisBodyReading = {
   hy: number;
   /** Live off-hand height [-1.2..1.4] (+Y = UP) for serve trophy mirroring. */
   offHy: number;
+  offHx: number;
+  handDepth: number;
   /** Instantaneous smoothed swing velocity (+X = screen-right, +Y = UP, +Z = toward camera/net). */
   vx: number;
   vy: number;
@@ -152,6 +154,7 @@ export function tennisMotionTracker() {
   let dynamicHipX: number | null = null;
   let dynamicHipY: number | null = null;
   let dynamicSw: number | null = null;
+  let hipOffsetX = 0;
   let velWindow: VelSample[] = [];
   let lastReading: TennisBodyReading = {
     valid: false,
@@ -161,6 +164,8 @@ export function tennisMotionTracker() {
     hx: 0,
     hy: 0,
     offHy: -0.4,
+    offHx: -0.4,
+    handDepth: 0,
     vx: 0,
     vy: 0,
     vz: 0,
@@ -187,7 +192,7 @@ export function tennisMotionTracker() {
     driftCenter(body: number[][], strength = 0.04) {
       if (!jointOk(body[11], -0.04) || !jointOk(body[12], -0.04)) return;
       const hasHips = inFrameJoint(body[23], 0.88, 0.5) && inFrameJoint(body[24], 0.88, 0.5);
-      const cx = hasHips ? (body[23][0] + body[24][0]) * 0.5 : (body[11][0] + body[12][0]) * 0.5;
+      const cx = (body[11][0] + body[12][0]) * 0.5;
       dynamicHipX = dynamicHipX === null ? cx : dynamicHipX + (cx - dynamicHipX) * strength;
       if (hasHips) {
         const cy = (body[23][1] + body[24][1]) * 0.5;
@@ -249,13 +254,16 @@ export function tennisMotionTracker() {
       const hasHips = inFrameJoint(b[23], 0.88, 0.5) && inFrameJoint(b[24], 0.88, 0.5);
       const shMidX = (b[11][0] + b[12][0]) * 0.5;
       const shMidY = (b[11][1] + b[12][1]) * 0.5;
-      const hipX = hasHips ? (b[23][0] + b[24][0]) * 0.5 : shMidX;
+      // Use shoulders as the continuous lateral reference. Hips may enter/exit frame
+      // mid-swing; their geometry is useful for lean/jump, not an abrupt centre change.
+      const hipX = hasHips ? (b[23][0] + b[24][0]) * 0.5 : shMidX+hipOffsetX;
+      if (hasHips) hipOffsetX += (hipX-shMidX-hipOffsetX)*Math.min(1,dt*3);
       const hipY = hasHips ? (b[23][1] + b[24][1]) * 0.5 : shMidY + sw * 1.45;
       const torsoH = hasHips ? clamp(Math.abs(hipY - shMidY), 0.08, 0.42) : clamp(sw * 1.45, 0.08, 0.42);
       const kneesOk = hasHips && (inFrameJoint(b[25], 0.96, 0.5) || inFrameJoint(b[26], 0.96, 0.5));
       const upperBodyOnly = !hasHips || !kneesOk;
 
-      if (dynamicHipX === null) dynamicHipX = hasHips ? activeCal.hipX : shMidX;
+      if (dynamicHipX === null) dynamicHipX = shMidX;
       if (hasHips && kneesOk) {
         if (dynamicHipY === null) dynamicHipY = activeCal.legsVisible ? activeCal.hipY : hipY;
         // Slowly follow real camera-distance changes when standing calmly (prevents false permanent jump!).
@@ -268,7 +276,7 @@ export function tennisMotionTracker() {
 
       // Responsive living-room court movement:
       // In upper-body close-ups, move cleanly via shoulder center shift (never hallucinated off-screen hips!).
-      const shiftX = (hipX - dynamicHipX) / (sw * 0.72);
+      const shiftX = (shMidX - dynamicHipX) / (sw * 0.92);
       const leanRaw = upperBodyOnly
         ? 0
         : Number.isFinite(sample.lean)
@@ -302,7 +310,7 @@ export function tennisMotionTracker() {
             ? Math.hypot((elbow[0] - sh[0]) * sample.aspect, elbow[1] - sh[1]) / sw
             : 1.0;
 
-      const handAlpha = 1 - Math.exp(-dt * 20);
+      const handAlpha = useSmoothedHand ? 1 : 1 - Math.exp(-dt * 32);
       smoothHx = prev ? smoothHx + (rawHx - smoothHx) * handAlpha : rawHx;
       smoothHy = prev ? smoothHy + (rawHy - smoothHy) * handAlpha : rawHy;
 
@@ -356,6 +364,10 @@ export function tennisMotionTracker() {
         : jointOk(offW, -0.05) && jointOk(offSh, -0.04)
           ? clamp((offSh[1] - offW[1]) / torsoH + 0.1, -1.2, 1.4)
           : -0.4;
+      const offHx = sample.offHand?.seen && Number.isFinite(sample.offHand.x) ? clamp(sample.offHand.x*1.18,-1.35,1.35) :
+        jointOk(offW,-0.05) ? clamp((offW[0]-shMidX)/(sw*1.15),-1.35,1.35) : (hand==='left'?0.4:-0.4);
+      const shoulderDepth = Number.isFinite(sh?.[3]) ? -sh[3]/sw : 0;
+      const handDepth = clamp(rawHz-shoulderDepth,-1,1);
       const tossUp =
         (jointOk(offW, -0.05) && jointOk(offSh, -0.04) && offW[1] < offSh[1] + sw * 0.12) ||
         (!!sample.offHand?.seen && sample.offHand.y > 0.25);
@@ -380,6 +392,8 @@ export function tennisMotionTracker() {
         hx: smoothHx,
         hy: smoothHy,
         offHy,
+        offHx,
+        handDepth,
         vx,
         vy,
         vz,

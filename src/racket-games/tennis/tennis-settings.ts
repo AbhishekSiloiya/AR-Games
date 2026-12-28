@@ -4,6 +4,7 @@ import type { TennisSurfaceId } from './tennis-surfaces.ts';
 export type Handedness = 'left' | 'right';
 export type TennisPace = 'chill' | 'club' | 'pro';
 export type TennisMatchFormat = 'practice' | 'rally' | 'quick' | 'bo3' | 'bo5';
+export type TennisFootwork = 'assisted' | 'body-led';
 export type TennisTeamMode = 'singles' | 'solo-doubles' | 'coop-doubles';
 export type TennisMusicChoice = 'auto' | 'procedural' | 'funky-disco' | 'city-loop' | 'ascend-loop' | 'off';
 
@@ -14,6 +15,7 @@ export type TennisSettings = {
   pace: TennisPace;
   format: TennisMatchFormat;
   teamMode: TennisTeamMode;
+  footwork: TennisFootwork;
   hero: TennisAthleteId;
   partner: TennisAthleteId;
   rival: TennisAthleteId;
@@ -46,6 +48,7 @@ export function defaultTennisSettings(): TennisSettings {
     pace: 'club',
     format: 'quick',
     teamMode: 'singles',
+    footwork: 'assisted',
     hero: 'leo',
     partner: defaultPartnerFor('leo'),
     rival,
@@ -91,6 +94,7 @@ export function tennisSettings(): TennisSettings {
       pace: isPace(raw.pace) ? raw.pace : fallback.pace,
       format: isFormat(raw.format) ? raw.format : fallback.format,
       teamMode: isTeamMode(raw.teamMode) ? raw.teamMode : fallback.teamMode,
+      footwork: raw.footwork === 'body-led' ? 'body-led' : 'assisted',
       hero,
       partner,
       rival,

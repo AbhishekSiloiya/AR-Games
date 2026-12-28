@@ -7,6 +7,7 @@ export const installStubs = async (page) => {
 
     const fx = {
       present: true,
+      bodyShiftX: 0,
       racket: { visible: true, x: .5, y: .45, color: '#dc2332', rx: 60, ry: 72 },
       left: { x: -0.45, y: 0, seen: true, raised: false },
       right: { x: 0.45, y: 0, seen: true, raised: false },
@@ -17,7 +18,7 @@ export const installStubs = async (page) => {
       if (!fx.present) return [];
       const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
       const put = (j, mx, y, v = 1) => {
-        lm[j] = { x: 1 - mx, y, z: 0, visibility: v };
+        lm[j] = { x: 1 - mx - (fx.bodyShiftX || 0), y, z: 0, visibility: v };
       };
       put(0, 0.5, 0.16);
       put(11, 0.42, 0.34);

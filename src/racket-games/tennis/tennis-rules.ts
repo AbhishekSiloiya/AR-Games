@@ -1,3 +1,4 @@
+import { moveAthlete, type PlanarMotion } from './tennis-kinematics.ts';
 import { createSweptContactGate } from '../shared/sport-contract.ts';
 import { stepBallistics, type BallisticState, type CourtBounds } from '../../sport-physics.ts';
 import {
@@ -5,6 +6,7 @@ import {
   type Handedness,
   type TennisMatchFormat,
   type TennisPace,
+  type TennisFootwork,
   type TennisTeamMode,
 } from './tennis-settings.ts';
 import { TENNIS_SURFACES, type TennisSurfaceId } from './tennis-surfaces.ts';
@@ -100,6 +102,7 @@ export type TennisState = {
   pace: TennisPace;
   hand: Handedness;
   teamMode: TennisTeamMode;
+  footwork: TennisFootwork;
   match: TennisMatchScore;
   phase: RallyPhase;
   phaseTimer: number;
@@ -122,6 +125,9 @@ export type TennisState = {
   lastPlayerSlot: 0 | 1;
   legalLanding: boolean;
   contactReady: boolean;
+  contactSoon: boolean;
+  receiveMark: CourtPoint | null;
+  receiveWing: Wing;
   lastShot: ShotKind;
   lastWing: Wing | '';
   /** Last player shot telemetry (0..1 power, simulated km/h, aim -1..1 + direction label). */
@@ -133,6 +139,7 @@ export type TennisState = {
   serveQuality: 'wait' | 'ok' | 'perfect';
   serveTiming: number;
   lastOutcome: string;
+  lastPointWinner: Side | null;
   nearPlayers: [AthletePoseState, AthletePoseState];
   farPlayers: [AthletePoseState, AthletePoseState];
   rivalTargetX: number;
@@ -416,6 +423,7 @@ export function newTennisState(opts: {
   format: TennisMatchFormat;
   teamMode: TennisTeamMode;
   finalSetSuperTiebreak?: boolean;
+  footwork?: TennisFootwork;
 }): TennisState {
   const match = createMatchScore(opts.format, opts.finalSetSuperTiebreak ?? true);
   const doubles = opts.teamMode !== 'singles';
@@ -424,6 +432,7 @@ export function newTennisState(opts: {
     pace: opts.pace,
     hand: opts.hand,
     teamMode: opts.teamMode,
+    footwork: opts.footwork??'assisted',
     match,
     phase: 'serveHold',
     phaseTimer: 0.4,
@@ -440,7 +449,7 @@ export function newTennisState(opts: {
     powerCharge: 0,
     powerReady: false,
     serveCourt: 'deuce',
-    serveInFlight: null, flightWasServe: false, lastPlayerSlot: 0, legalLanding: false, contactReady: false,
+    serveInFlight: null, flightWasServe: false, lastPlayerSlot: 0, legalLanding: false, contactReady: false, contactSoon: false, receiveMark: null, receiveWing: 'forehand',
     lastShot: 'serve',
     lastWing: '',
     lastShotPower: 0.5,
@@ -450,6 +459,7 @@ export function newTennisState(opts: {
     serveQuality: 'wait',
     serveTiming: 0,
     lastOutcome: 'SERVE READY',
+    lastPointWinner: null,
     nearPlayers: doubles
       ? [mkPose(1.6, COURT.nearBaselineZ), mkPose(-1.8, 4.1)]
       : [mkPose(1.1, COURT.nearBaselineZ), mkPose(0, 0)],
@@ -472,18 +482,31 @@ export function createTennisController(initial: TennisState) {
   const clearSwings = () => { bufferedSwing.fill(null); armed.fill(false); contactGate.reset(); };
   let lastRivalAim = 0;
   let feedCounter = 0;
+  const nearMotion: PlanarMotion[] = [{x:0,z:0,vx:0,vz:0},{x:0,z:0,vx:0,vz:0}];
+  const farMotion: PlanarMotion[] = [{x:0,z:0,vx:0,vz:0},{x:0,z:0,vx:0,vz:0}];
+  let receiveAim: CourtPoint | null = null;
+  let aimedAfterBounce = false;
+  const resetPlan = () => {receiveAim=null;aimedAfterBounce=false;};
+  const move = (p:AthletePoseState,m:PlanarMotion,x:number,z:number,dt:number,speed:number,accel:number) => {
+    // Whenever a point resets athlete coordinates, rebase momentum, not a full-court glide.
+    if(Math.hypot(p.x-m.x,p.z-m.z)>.7){m.vx=0;m.vz=0;}
+    const next=moveAthlete({...m,x:p.x,z:p.z},x,z,dt,speed,accel);
+    Object.assign(m,next);p.x=next.x;p.z=next.z;
+  };
 
   const positionForServe = (s: TennisState) => {
     const sign = s.match.deuceSide === 'deuce' ? 1 : -1;
     const isPlayerServing = s.match.server === 'player' && s.match.format !== 'practice';
     s.serveCourt = s.match.deuceSide;
     s.rallyHits = 0;
+    s.lastPointWinner = null;
     s.ballAge = 0;
     s.lastBounce = null;
     clearSwings();
     armed.fill(true);
     s.swingArmed = true;
-    s.serveInFlight = null; s.flightWasServe = false; s.legalLanding = false; s.contactReady = false;
+    s.serveInFlight = null; s.flightWasServe = false; s.legalLanding = false; s.contactReady = false; s.contactSoon=false; s.receiveMark=null;resetPlan();
+    for(const m of [...nearMotion,...farMotion]){m.vx=0;m.vz=0;}
     s.ball.bouncesNear = 0;
     s.ball.bouncesFar = 0;
     s.ball.netHit = false;
@@ -528,6 +551,7 @@ export function createTennisController(initial: TennisState) {
     if (ace && winner === 'player') s.aces++;
     if ((reason === 'WINNER!' || reason === 'PASSING SHOT!') && winner === 'player') s.winners++;
     s.lastOutcome = res.matchWon ? res.call : reason;
+    s.lastPointWinner = winner;
     s.phase = 'pointEnd';
     s.phaseTimer = res.matchWon ? 2.0 : res.setWon ? 1.5 : 1.15;
     s.ballVisible = false;
@@ -551,7 +575,8 @@ export function createTennisController(initial: TennisState) {
     const tz = isServe
       ? COURT.serviceBoxZ * (0.66 + Math.abs(flip) * 0.24)
       : COURT.nearBaselineZ - (1.7 + Math.abs(rawPick) * 2.3);
-    const duration = (isServe ? 1.04 : 1.40) / pace.ballSpeed;
+    // Extra reading time for living-room Club/Chill. Pro still uses its faster profile.
+    const duration = (isServe ? 1.22 : 1.63) / pace.ballSpeed;
     const spinY = s.pace === 'pro' ? 2.6 : s.pace === 'club' ? 1.1 : 0.3;
     // Rally returns launch from actual contact; serves use a deliberate arcade launch.
     const origin = { x: s.ball.x, y: s.ball.y, z: s.ball.z };
@@ -562,6 +587,8 @@ export function createTennisController(initial: TennisState) {
     s.targetX = tx;
     s.targetZ = tz;
     s.phase = 'toBounce';
+    s.lastOutcome = 'RIVAL RETURN';
+    resetPlan(); s.receiveMark=null;
     s.ballAge = 0;
     s.ballVisible = true;
     const rival = s.farPlayers[slot];
@@ -599,42 +626,62 @@ export function createTennisController(initial: TennisState) {
         else if (buffer) buffer.ttl -= dt;
       }
 
-      // Update near human athlete positions using Wii-Sports hybrid footwork + smooth athletic stride!
+      // Footwork follows a planned interception on the receiving side, independent
+      // of the racket hand. Stable marks avoid chasing every camera noise sample.
       const activeHumanSlots = s.teamMode === 'coop-doubles' ? 2 : 1;
       const incoming = s.phase === 'toBounce' || s.phase === 'toStrike';
-      const assistFrac = s.pace === 'chill' ? 0.72 : s.pace === 'club' ? 0.52 : 0.28;
+      const assistFrac = s.footwork==='body-led' ? .22 : s.pace === 'chill' ? .90 : s.pace === 'club' ? .79 : .43;
       let bestSwing: PlayerSwingInput | null = null;
       const serverSlot = s.teamMode === 'coop-doubles' ? s.match.serverSlot : 0;
+      if(incoming){
+        if(!receiveAim || (!aimedAfterBounce && s.legalLanding)){
+          const t = s.legalLanding ? clamp(s.ball.vy/13,0.13,.29) : .22;
+          receiveAim = {
+            x:clamp((s.legalLanding?s.ball.x:s.targetX)+s.ball.vx*t,-halfW+.12,halfW-.12),
+            y:s.legalLanding?clamp(s.ball.y+s.ball.vy*t-4.9*t*t,.45,1.7):1,
+            z:clamp((s.legalLanding?s.ball.z:s.targetZ)+s.ball.vz*t,3.0,COURT.nearBaselineZ+.75),
+          };
+          aimedAfterBounce=s.legalLanding;
+        }
+        s.receiveMark=receiveAim;
+      }else{s.receiveMark=null;resetPlan();}
       for (let i = 0; i < activeHumanSlots; i++) {
         const inp = playersInput.find(p => p.slot === i);
         if (!inp || !inp.on) continue;
-        const manualX = clamp(inp.x, -halfW - 0.6, halfW + 0.6);
-        let desiredX = manualX;
-        if (incoming && (i === 0 || s.teamMode === 'coop-doubles')) {
-          // Hybrid footwork: auto-assist tracks ball line so small living rooms stay fun,
-          // while leaning/stepping left-right adjusts court angle & forehand/backhand setup!
-          const ballLineX = clamp(s.ball.x + s.ball.vx * 0.16, -halfW + 0.3, halfW - 0.3);
-          const laneBias = s.teamMode === 'coop-doubles' ? (i === 0 ? -0.75 : 0.75) : 0;
-          desiredX = clamp((ballLineX - inp.hx*0.62 + laneBias) * assistFrac + manualX * (1 - assistFrac), -halfW - 0.6, halfW + 0.6);
-          const desiredZ = clamp((s.legalLanding ? s.ball.z+s.ball.vz*0.13 : s.targetZ+2.1) + 0.8,
-            s.teamMode === 'coop-doubles' && i === 1 ? 2.0 : 4.3, COURT.nearBaselineZ+1);
-          const p = s.nearPlayers[i];
-          p.z += clamp(desiredZ-p.z, -8.2*dt, 8.2*dt);
-        } else if (s.phase === 'serveHold' && i === serverSlot) {
-          // Full manual baseline sliding on serve so players aim wide vs down-the-T cleanly!
-          desiredX = clamp(manualX * 0.75 + (s.match.deuceSide === 'deuce' ? 1.15 : -1.15), -halfW + 0.65, halfW - 0.65);
+        const p=s.nearPlayers[i];
+        const manualX = clamp(inp.x, -halfW+.45, halfW-.45);
+        let desiredX=manualX*.76;
+        let desiredZ=i===1&&s.teamMode==='coop-doubles'?4.1:COURT.nearBaselineZ-1.2;
+        if (incoming && receiveAim) {
+          const handSign=(inp.hand??s.hand)==='left'?-1:1;
+          // Which side of the body the incoming ball occupies. Keep a real reach
+          // corridor instead of moving the whole body opposite each hand sweep.
+          const side = receiveAim.x >= manualX ? 1 : -1;
+          const laneBias = s.teamMode==='coop-doubles' ? (i===0?-.6:.6) : 0;
+          const stanceX=receiveAim.x-side*.64+laneBias;
+          desiredX=stanceX*assistFrac+manualX*(1-assistFrac);
+          desiredZ=clamp(receiveAim.z+.55,i===1&&s.teamMode==='coop-doubles'?2.0:4.0,COURT.nearBaselineZ+1.0);
+          if(i===0)s.receiveWing=side===handSign?'forehand':'backhand';
+          // Do not pursue an already missed ball off the court.
+          if(s.legalLanding&&s.ball.z>receiveAim.z+.6) desiredZ=clamp(s.ball.z+.4,4.0,COURT.nearBaselineZ+1.0);
+        } else if (s.phase==='serveHold' && i===serverSlot && s.match.server==='player' && s.match.format!=='practice') {
+          const sign=s.match.deuceSide==='deuce'?1:-1;
+          desiredX=sign*clamp(1.35+manualX*sign*.38,.7,halfW-.55);
+          desiredZ=COURT.nearBaselineZ;
+        } else if(s.phase==='tossFlight'||s.phase==='pointEnd') {
+          desiredX=p.x;desiredZ=p.z;
         }
-        const curX = s.nearPlayers[i].x;
-        const maxStep = (s.phase === 'serveHold' ? 6.5 : 10.5) * dt;
-        s.nearPlayers[i].x = curX + clamp((desiredX - curX) * Math.min(1, dt * 10.5), -maxStep, maxStep);
-        if (inp.speed < pace.minSwing * 0.48) armed[i] = true;
-        if (i === serverSlot) { s.swingArmed = armed[i]; bestSwing = inp; }
+        desiredX=clamp(desiredX,-halfW-.15,halfW+.15);
+        const maxSpeed=s.phase==='serveHold'?4.8:s.pace==='pro'?7.6:8.2;
+        move(p,nearMotion[i],desiredX,desiredZ,dt,maxSpeed,38);
+        if(inp.speed<pace.minSwing*.48)armed[i]=true;
+        if(i===serverSlot){s.swingArmed=armed[i];bestSwing=inp;}
       }
 
       // AI partner movement for solo doubles.
       if (s.teamMode === 'solo-doubles') {
         const partnerTarget = clamp(-s.nearPlayers[0].x * 0.55 + s.ball.x * 0.35, -halfW + 0.7, halfW - 0.7);
-        s.nearPlayers[1].x += (partnerTarget - s.nearPlayers[1].x) * Math.min(1, dt * 4.8);
+        move(s.nearPlayers[1],nearMotion[1],partnerTarget,incoming?clamp((s.receiveMark?.z??5)+.6,2.8,8.4):4.1,dt,5.6,27);
       }
 
       // Rivals chase the actual flight and can only return from reachable space.
@@ -648,9 +695,7 @@ export function createTennisController(initial: TennisState) {
         const chaseX = outgoing ? clamp((s.legalLanding ? s.ball.x+s.ball.vx*0.12 : s.targetX)-offsetX, -halfW - 0.3, halfW + 0.3) : (slot === 0 ? 0 : 1.8);
         const chaseZ = outgoing ? clamp((s.legalLanding ? s.ball.z + s.ball.vz * 0.14 : s.targetZ - 1.8)-offsetZ, COURT.farBaselineZ - 1.5, -1.3) : (slot === 0 ? COURT.farBaselineZ : -4.1);
         if (outgoing || s.phase === 'toBounce' || s.phase === 'toStrike') {
-          const dx = chaseX - rival.x, dz = chaseZ - rival.z;
-          const k = Math.min(1, aiTrackSpeed * dt / Math.max(1e-6, Math.hypot(dx,dz)));
-          rival.x += dx*k; rival.z += dz*k;
+          move(rival,farMotion[slot],chaseX,chaseZ,dt,aiTrackSpeed,26);
         }
       }
 

@@ -3,6 +3,7 @@ import { app, flat, lit, node, ribbon, show, shapes, trailLook, type Scene } fro
 import type { TennisAthleteProfile } from './tennis-cast.ts';
 import type { RacketSkin } from './tennis-progression.ts';
 import type { ShotKind, Wing } from './tennis-rules.ts';
+import { liveWristTarget, liveRacketAxis, solveLimb, type Point3 } from './tennis-kinematics.ts';
 
 export type AthleteVisualState = {
   x: number;
@@ -16,6 +17,10 @@ export type AthleteVisualState = {
   liveHx?: number;
   liveHy?: number;
   liveOffHy?: number;
+  liveOffHx?: number;
+  liveDepth?: number;
+  liveControlled?: boolean;
+  liveSpeed?: number;
   /** True while player's own serve ball is airborne so athlete holds automatic trophy pose! */
   serveTossActive?: boolean;
   jumping?: boolean;
@@ -39,6 +44,8 @@ function loadGlb(url: string): Promise<ContainerResource> {
   }
   return pending;
 }
+
+export const preloadTennisAthlete = (profile:TennisAthleteProfile) => profile.glbUrl ? loadGlb(profile.glbUrl) : Promise.resolve(null);
 
 const hexToColor = (hex: string) => new Color().fromString(hex);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -84,6 +91,17 @@ function aimBoneToward(bone: Entity | null, child: Entity | null, worldDir: Vec3
   quatFromTo(cur, worldDir, tmpQ);
   tmpNext.mul2(tmpQ, bone.getRotation());
   bone.setRotation(tmpNext);
+}
+
+function aimArmIK(upper:Entity|null,lower:Entity|null,end:Entity|null,target:Point3,pole:Point3) {
+  if (!upper || !lower || !end) return;
+  const a = upper.getPosition().clone(), b = lower.getPosition().clone(), c = end.getPosition().clone();
+  const l1 = a.distance(b), l2 = b.distance(c);
+  if (l1<.01 || l2<.01) return;
+  const solved = solveLimb(a,target,l1,l2,pole);
+  aimBoneToward(upper,lower,new Vec3(solved.elbow.x-a.x,solved.elbow.y-a.y,solved.elbow.z-a.z));
+  const at=lower.getPosition();
+  aimBoneToward(lower,end,new Vec3(solved.end.x-at.x,solved.end.y-at.y,solved.end.z-at.z));
 }
 
 /** Applies a world-space rotation around `axis` (degrees) to a bone without relying on local Euler axes. */
@@ -255,7 +273,7 @@ export async function createTennisAthlete(
   }
 
   // Long sweeping comet ribbon trail for dramatic full racket swings!
-  const TRAIL = 16;
+  const TRAIL = 9;
   const trailHex = trailHexOverride || skin.trailHex || profile.trailHex;
   const trail = ribbon(scene.root, TRAIL, trailLook(trailHex));
   const pts = new Float32Array(TRAIL * 3);
@@ -281,38 +299,55 @@ export async function createTennisAthlete(
     out.set(d[0] * rightSide, d[1], d[2] * fwd).normalize();
 
   let tClock = 0;
-  let prevX = 0;
-  let smoothVelX = 0;
+  let prevX: number | null = null;
+  let prevZ: number | null = null;
+  let smoothVelX = 0, smoothVelZ = 0, stridePhase=0;
   let mHx = handedness === 'left' ? -0.35 : 0.35;
   let mHy = 0.05;
-  let mOffHy = -0.35;
+  let mOffHy = -0.35, mOffHx = -mHx, mDepth=0;
+  let trackedPose = false;
 
   return {
     root,
     racketHead() { const p = headCenter.getPosition(); return { x: p.x, y: p.y, z: p.z }; },
+    motionSnapshot() {
+      const point=(e:Entity|null)=>{const p=e?.getPosition();return p?{x:p.x,y:p.y,z:p.z}:null;};
+      return {root:point(root),grip:point(handBone),offHand:point(handOff),leftFoot:point(footL),rightFoot:point(footR),head:point(headCenter),stridePhase};
+    },
     reset() {
+      trackedPose=false; prevX=null; prevZ=null; smoothVelX=0; smoothVelZ=0;
       trailPrimed = false;
       show(trail.entity, false);
     },
     update(dt: number, st: AthleteVisualState, motionFx: boolean) {
       tClock += dt;
-      const rawVel = dt > 0 ? (st.x - prevX) / dt : 0;
-      prevX = st.x;
-      smoothVelX += (rawVel - smoothVelX) * Math.min(1, dt * 12);
-      const runMag = Math.min(1, Math.abs(st.running ?? smoothVelX) / 3.8);
+      const dx = prevX===null ? 0 : st.x-prevX, dz = prevZ===null ? 0 : st.z-prevZ;
+      const discontinuity = Math.hypot(dx,dz)>1.3;
+      prevX=st.x;prevZ=st.z;
+      const rawX=dt>0&&!discontinuity?dx/dt:0,rawZ=dt>0&&!discontinuity?dz/dt:0;
+      const alpha=1-Math.exp(-dt*14);
+      smoothVelX+=(rawX-smoothVelX)*alpha;smoothVelZ+=(rawZ-smoothVelZ)*alpha;
+      const speed=Math.hypot(smoothVelX,smoothVelZ);
+      const runMag=Math.min(1,speed/4.2);
+      if(!discontinuity)stridePhase+=Math.hypot(dx,dz)*Math.PI*2/1.45;
+      const live = !!st.liveControlled && Number.isFinite(st.liveHx) && Number.isFinite(st.liveHy);
+      const handBlend = live ? (!trackedPose?1:1-Math.exp(-dt*55)) : 1-Math.exp(-dt*24);
+      trackedPose=live;
+      const targetHx = Number.isFinite(st.liveHx) ? clamp(st.liveHx!, -1.35, 1.35) : handedness === 'left' ? -0.45 : 0.45;
+      const targetHy = Number.isFinite(st.liveHy) ? clamp(st.liveHy!, -1.25, 1.35) : 0.08;
+      const targetOffHy = Number.isFinite(st.liveOffHy) ? clamp(st.liveOffHy!, -1.25, 1.35) : -0.3;
+      const targetOffHx = Number.isFinite(st.liveOffHx) ? clamp(st.liveOffHx!, -1.35, 1.35) : -targetHx;
+      mHx += (targetHx-mHx)*handBlend;mHy += (targetHy-mHy)*handBlend;
+      mOffHx += (targetOffHx-mOffHx)*handBlend;mOffHy += (targetOffHy-mOffHy)*handBlend;
+      mDepth += (clamp(st.liveDepth??0,-1,1)-mDepth)*handBlend;
 
-      // Smoothly mirror live hand coordinates (screen-right positive!).
-      const handBlend = Math.min(1, dt * 35);
-      const targetHx = Number.isFinite(st.liveHx) ? clamp(st.liveHx!, -1.25, 1.25) : handedness === 'left' ? -0.45 : 0.45;
-      const targetHy = Number.isFinite(st.liveHy) ? clamp(st.liveHy!, -1.0, 1.25) : 0.08;
-      const targetOffHy = Number.isFinite(st.liveOffHy) ? clamp(st.liveOffHy!, -0.8, 1.3) : -0.3;
-      mHx += (targetHx - mHx) * handBlend;
-      mHy += (targetHy - mHy) * handBlend;
-      mOffHy += (targetOffHy - mOffHy) * handBlend;
-
-      const jumpY = st.jumping ? 0.46 : st.celebrating ? Math.abs(Math.sin(tClock * 9)) * 0.36 : 0;
-      const readyBounce = Math.abs(Math.sin(tClock * (4.4 + runMag * 4.5) + (facingAway ? 0 : 1.5))) * (0.04 + runMag * 0.05);
-      root.setLocalPosition(st.x, jumpY + readyBounce, st.z);
+      const jumpY = st.jumping ? 0.36 : st.celebrating ? Math.abs(Math.sin(tClock*9))*.22 : 0;
+      const stepBob = runMag*.025*Math.abs(Math.sin(stridePhase));
+      // Lower the pelvis slightly into an athletic ready stance rather than
+      // keeping both knees locked like a sliding mannequin.
+      const crouchY = st.jumping||st.celebrating ? 0 : .11+runMag*.035;
+      const rootY=jumpY+stepBob-crouchY;
+      root.setLocalPosition(st.x, rootY, st.z);
       shadow.setLocalPosition(st.x, 0.028, st.z);
       const shScale = Math.max(0.62, 1 - jumpY * 0.4);
       shadow.setLocalScale(shScale, shScale, 1);
@@ -329,13 +364,15 @@ export async function createTennisAthlete(
       lowerLegL?.setLocalRotation(restShinL);
       lowerLegR?.setLocalRotation(restShinR);
 
-      // World-space leg athletic ready stance & running stride!
-      const stride = Math.sin(tClock * 15) * (runMag * 0.48);
-      aimBoneToward(upperLegL, lowerLegL, dirA.set(-0.22, -0.94, fwd * (0.14 + stride)));
-      aimBoneToward(upperLegR, lowerLegR, dirA.set(0.22, -0.94, fwd * (0.14 - stride)));
-      aimBoneToward(lowerLegL, footL, dirA.set(-0.18, -0.96, fwd * (-0.18 - Math.max(0, stride * 0.7))));
-      aimBoneToward(lowerLegR, footR, dirA.set(0.18, -0.96, fwd * (-0.18 - Math.max(0, -stride * 0.7))));
-
+      // Distance-driven alternating side steps and forward/backward strides.
+      // Solve actual hip-to-foot targets, reducing the skating/rigid T stance.
+      const moveX=speed>.15?smoothVelX/speed:0,moveZ=speed>.15?smoothVelZ/speed:0;
+      const stride=Math.sin(stridePhase)*runMag*.30;
+      const liftL=Math.max(0,Math.cos(stridePhase))*runMag*.13;
+      const liftR=Math.max(0,-Math.cos(stridePhase))*runMag*.13;
+      const floorY=jumpY+0.035;
+      aimArmIK(upperLegL,lowerLegL,footL,{x:st.x+(facingAway?-.28:.28)+moveX*stride,y:floorY+liftL,z:st.z+moveZ*stride+fwd*.08}, {x:0,y:0,z:fwd});
+      aimArmIK(upperLegR,lowerLegR,footR,{x:st.x+(facingAway?.28:-.28)-moveX*stride,y:floorY+liftR,z:st.z-moveZ*stride-fwd*.08}, {x:0,y:0,z:fwd});
       // Athlete-local target vectors: [domSide (+right for RH), up (+Y), forward (+toward net)].
       let upperDir: [number, number, number] = [0.65, -0.45, 0.55];
       let lowerDir: [number, number, number] = [0.45, 0.15, 0.85];
@@ -348,7 +385,14 @@ export async function createTennisAthlete(
       let trailPower = 0.5;
       let faceRoll = 0;
 
-      if (st.celebrating) {
+      if (live && !st.celebrating) {
+        // Human-controlled athlete always follows camera wrists, including during a strike.
+        // The rival and victory pose retain authored animation.
+        torsoTwistDeg=clamp(mHx*17,-24,24);
+        torsoLeanDeg=9+runMag*8;
+        showTrail=(st.liveSpeed??0)>1.15 || st.swing>0.75;
+        trailPower=clamp((st.liveSpeed??0)/4,0.25,0.85);
+      } else if (st.celebrating) {
         const wave = Math.sin(tClock * 10) * 0.18;
         upperDir = [0.35 + wave, 0.92, 0.12];
         lowerDir = [0.15 + wave, 0.98, 0.1];
@@ -563,12 +607,19 @@ export async function createTennisAthlete(
       rotateBoneWorld(torso, WORLD_UP, torsoTwistDeg * 0.7);
       rotateBoneWorld(torso, WORLD_RIGHT, torsoLeanDeg * (facingAway ? -1 : 1));
       rotateBoneWorld(hips, WORLD_UP, clamp(-smoothVelX * 2.5, -14, 14));
+      rotateBoneWorld(torso,new Vec3(0,0,1),clamp(-smoothVelX*1.25,-9,9));
 
-      // World-space arm aiming (guaranteed zero Blender bone-roll twist on ALL 4 GLBs!).
-      aimBoneToward(upperArmDom, lowerArmDom, toWorldDir(upperDir, dirA));
-      aimBoneToward(lowerArmDom, handBone, toWorldDir(lowerDir, dirB));
-      aimBoneToward(upperArmOff, lowerArmOff, toWorldDir(offUpperDir, dirOffA));
-      aimBoneToward(lowerArmOff, handOff, toWorldDir(offLowerDir, dirOffB));
+      const direct = live && !st.celebrating;
+      if (direct) {
+        const rootPoint={x:st.x,y:rootY,z:st.z};
+        aimArmIK(upperArmDom,lowerArmDom,handBone,liveWristTarget(rootPoint,mHx,mHy,fwd,mDepth),{x:rightSide*.3,y:-1,z:-fwd*.25});
+        aimArmIK(upperArmOff,lowerArmOff,handOff,liveWristTarget(rootPoint,mOffHx,mOffHy,fwd,0),{x:-rightSide*.3,y:-1,z:-fwd*.25});
+      } else {
+        aimBoneToward(upperArmDom, lowerArmDom, toWorldDir(upperDir, dirA));
+        aimBoneToward(lowerArmDom, handBone, toWorldDir(lowerDir, dirB));
+        aimBoneToward(upperArmOff, lowerArmOff, toWorldDir(offUpperDir, dirOffA));
+        aimBoneToward(lowerArmOff, handOff, toWorldDir(offLowerDir, dirOffB));
+      }
 
       // Anchor grip snugly INSIDE the athlete's closed palm (extended slightly along forearm -> hand!).
       let handX = st.x + rightSide * 0.45;
@@ -592,7 +643,8 @@ export async function createTennisAthlete(
       }
       racketRoot.setLocalPosition(handX, handY, handZ);
 
-      toWorldDir(racketDir, rShaft);
+      if (direct) { const shaft=liveRacketAxis(mHx,mHy,fwd);rShaft.set(shaft.x,shaft.y,shaft.z); }
+      else toWorldDir(racketDir, rShaft);
       quatFromTo(RACKET_LOCAL_UP, rShaft, qRacket);
       if (Math.abs(faceRoll) > 0.1) {
         qSpin.setFromAxisAngle(rShaft, faceRoll);
@@ -614,7 +666,7 @@ export async function createTennisAthlete(
           pts.set([wp.x, wp.y, wp.z], 0);
         }
         const pos = trail.positions;
-        const maxWidth = 0.28 + trailPower * 0.24;
+        const maxWidth = 0.065 + trailPower * 0.10;
         for (let k = 0; k < TRAIL; k++) {
           const w = (1 - k / TRAIL) * maxWidth;
           pos.set([pts[k * 3], pts[k * 3 + 1] - w, pts[k * 3 + 2], pts[k * 3], pts[k * 3 + 1] + w, pts[k * 3 + 2]], k * 6);

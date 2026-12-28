@@ -15,11 +15,13 @@ export const Shell = createContext<PauseChange&{pause:()=>void}>({ paused: false
 
 // The shell mounts a game as a component; its code and models are only fetched when it is first played.
 // `warm()` starts fetching both ahead of time (the shell calls it on the briefing screen), so "Play" never waits on the network.
-export type Playable = FC<GameProps & { gameId?: string }> & { warm: () => void };
+type StageStartup = (state:'loading'|'ready'|'error')=>void;
+type StageProps = GameProps & { gameId?: string; onStartup?: StageStartup };
+export type Playable = FC<StageProps> & { warm: () => void };
 export const play = (load: () => Promise<GameModule>): Playable =>
-  Object.assign((props: GameProps & { gameId?: string }) => <Stage {...props} load={load} />, { warm: () => { void import('./engine.ts'); void load(); } });
+  Object.assign((props: StageProps) => <Stage {...props} load={load} />, { warm: () => { void import('./engine.ts'); void load(); } });
 
-function Stage({ gameId, n, stage, mode, team, best, cast, onEnd, load }: GameProps & { gameId?: string; load: () => Promise<GameModule> }) {
+function Stage({ gameId, n, stage, mode, team, best, cast, onEnd, onStartup, load }: StageProps & { load: () => Promise<GameModule> }) {
   const engine = useRef<typeof import('./engine.ts') | null>(null), paused = useRef(false);
   const loop=useRef<GameLoop|null>(null),pauseState=useRef<PauseChange>({paused:false,reason:null});
   const els = useRef<Record<string, HTMLElement | null>>({}), shown = useRef<Record<string, string>>({});
@@ -50,6 +52,7 @@ function Stage({ gameId, n, stage, mode, team, best, cast, onEnd, load }: GamePr
   }, []);
   const shell = useContext(Shell), finish = useRef(onEnd);
   finish.current = onEnd;
+  const startup=useRef(onStartup);startup.current=onStartup;
   useEffect(() => { paused.current = shell.paused;pauseState.current={paused:shell.paused,reason:shell.reason};loop.current?.onPauseChange?.(pauseState.current);engine.current?.pause(shell.paused); }, [shell.paused,shell.reason]);
   useEffect(() => {
     let gone = false, started = false, finished = false;
@@ -67,6 +70,7 @@ function Stage({ gameId, n, stage, mode, team, best, cast, onEnd, load }: GamePr
     let mountedEngine: typeof import('./engine.ts') | null = null, scene: import('./engine.ts').Scene | null = null;
     const host = els.current.stage!;
     hudActive.current = true;
+    startup.current?.('loading');
     void (async () => {
       const [pc, game] = await Promise.all([import('./engine.ts'), load()]);
       if (gone) return;
@@ -78,8 +82,8 @@ function Stage({ gameId, n, stage, mode, team, best, cast, onEnd, load }: GamePr
       loop.current=tick;tick.onPauseChange?.(pauseState.current);
       pc.run(tick, scene);
       pc.pause(paused.current);
-      started = true; log('started');
-    })().catch((err) => { if (!gone) log('startup_failed'); console.error('game failed to start', err); });
+      started = true; log('started'); startup.current?.('ready');
+    })().catch((err) => { if (!gone) { log('startup_failed'); startup.current?.('error'); console.error('game failed to start', err); } });
     return () => {
       if (started && !finished) log('exited');
       gone = true;loop.current=null; hudActive.current = false; clearTimeout(bannerTimer.current);

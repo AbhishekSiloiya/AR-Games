@@ -18,6 +18,8 @@ const loadTexture = (url: string) => {
   return pending;
 };
 
+export const preloadTennisCourt = (id:TennisSurfaceId)=>loadTexture(TENNIS_SURFACES[id].backdropUrl);
+
 /**
  * Baked Nintendo-style stadium arena (same architecture as Table Tennis V2):
  * camera-anchored painted stadium backplate + crisp 3D perspective court lines +
@@ -123,7 +125,7 @@ export async function createTennisArena(
   const ballShadow = node(scene.root, shapes.circle(0.28, 16), flat('#0a0f1c', { opacity: 0.36, fog: false }));
   ballShadow.setLocalEulerAngles(-90, 0, 0);
 
-  const BALL_TRAIL = 18;
+  const BALL_TRAIL = 10;
   const ballTrail = ribbon(scene.root, BALL_TRAIL, trailLook(s.ballTrailHex));
   const bPts = new Float32Array(BALL_TRAIL * 3);
   let trailOn = false;
@@ -187,7 +189,7 @@ export async function createTennisArena(
 
       // Subtle dynamic camera sway following hero + micro-kick on crisp contact (disabled under reduced motion).
       if (motionFx) {
-        const targetCamX = Math.max(-1.1, Math.min(1.1, st.nearPlayers[0].x * 0.22 + (st.ballVisible ? st.ball.x * 0.08 : 0)));
+        const targetCamX = Math.max(-0.30, Math.min(0.30, st.nearPlayers[0].x * 0.055));
         camX += (targetCamX - camX) * Math.min(1, dt * 4.5);
         camKick = Math.max(0, camKick - dt * 2.4);
         const kickZ = -camKick * 0.38;
@@ -226,7 +228,7 @@ export async function createTennisArena(
           bPts.set([st.ball.x, st.ball.y, st.ball.z], 0);
         }
         const pos = ballTrail.positions;
-        const baseW = st.lastShot === 'power' || st.lastShot === 'smash' ? 0.42 : 0.18 + (st.lastShotPower ?? 0.4) * 0.2;
+        const baseW = st.lastShot === 'power' || st.lastShot === 'smash' ? 0.15 : 0.065 + (st.lastShotPower ?? 0.4) * 0.075;
         for (let k = 0; k < BALL_TRAIL; k++) {
           const w = (1 - k / BALL_TRAIL) * baseW;
           pos.set([bPts[k * 3], bPts[k * 3 + 1] - w, bPts[k * 3 + 2], bPts[k * 3], bPts[k * 3 + 1] + w, bPts[k * 3 + 2]], k * 6);
@@ -240,7 +242,8 @@ export async function createTennisArena(
       const guideVisible = showGuides && (st.phase === 'serveHold' || st.phase === 'toBounce' || st.phase === 'toStrike' || st.phase === 'toOpponent');
       show(targetRing, guideVisible);
       if (guideVisible) {
-        targetRing.setLocalPosition(st.targetX, 0.03, st.targetZ);
+        const mark = st.receiveMark && st.legalLanding ? st.receiveMark : null;
+        targetRing.setLocalPosition(mark?.x??st.targetX, 0.03, mark?.z??st.targetZ);
         const pulse = (st.phase === 'toOpponent' ? 0.78 : 0.92) + Math.sin(clock * 7) * 0.08;
         targetRing.setLocalScale(pulse, pulse, 1);
       }
@@ -256,7 +259,7 @@ export async function createTennisArena(
       if (burstTimer > 0) {
         burstTimer = Math.max(0, burstTimer - dt);
         const progress = 1 - burstTimer / 0.28;
-        const maxS = 1.45 + burstPower * 1.4;
+        const maxS = 0.95 + burstPower * 0.85;
         const sNow = 0.35 + progress * maxS;
         hitBurst.setLocalScale(sNow, sNow, 1);
         hitCore.setLocalScale(Math.max(0.1, 1 - progress), Math.max(0.1, 1 - progress), 1);
