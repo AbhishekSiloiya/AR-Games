@@ -126,7 +126,7 @@ export function createTennisHud(
       const surface = TENNIS_SURFACES[s.surface];
       const m = s.match;
       data(root, 'surface', s.surface);
-      data(root, 'phase', toastTimer > 0 ? toastKind : s.phase);
+      data(root, 'phase', s.contactReady ? 'power' : (s.phase==='toStrike'||s.phase==='toBounce') ? 'idle' : toastTimer>0?toastKind:s.phase);
       data(root, 'power', String(s.powerReady));
 
       put(venueEl, surface.shortName.toUpperCase());
@@ -156,6 +156,10 @@ export function createTennisHud(
         put(cueLabel, 'TRACKING PAUSED');
         put(cueTitle, 'FINDING PLAYER');
         put(cueHint, opts.reason || 'Step back into view');
+      } else if (s.phase === 'toStrike' || s.phase === 'toBounce') {
+        put(cueLabel, `RALLY ${s.rallyHits} · ${s.receiveWing.toUpperCase()}`);
+        put(cueTitle, s.contactReady ? 'SWING NOW!' : s.contactSoon ? 'PREPARE SWING' : s.serveInFlight ? 'WATCH THE BOUNCE' : 'READ THE BALL');
+        put(cueHint,s.contactReady?'Meet the ball with the racket':s.contactSoon?'Swing as the ring lights up':s.legalLanding?'Lean gently · follow the strike ring':'Lean gently · follow the landing ring');
       } else if (toastTimer > 0) {
         put(cueLabel, bigPt ? `${bigPt.toUpperCase()} POINT` : call);
         put(cueTitle, toastTitle);
@@ -169,10 +173,6 @@ export function createTennisHud(
         put(cueLabel, s.serveQuality === 'perfect' ? 'GOLDEN PEAK' : 'BALL IN THE AIR');
         put(cueTitle, s.serveQuality === 'perfect' ? 'SWING NOW!' : 'GET READY…');
         put(cueHint, s.serveQuality === 'perfect' ? 'Swing smoothly at the peak' : 'Wait for the golden ring');
-      } else if (s.phase === 'toStrike') {
-        put(cueLabel, `RALLY ${s.rallyHits}`);
-        put(cueTitle, s.contactReady ? 'SWING NOW!' : 'GET READY');
-        put(cueHint, s.contactReady ? 'Meet the ball with the racket head' : 'Let the ball come to you');
       } else if (s.phase === 'toOpponent') {
         put(cueLabel, `RALLY ${s.rallyHits} · ${s.lastShotDirLabel}`);
         put(cueTitle, s.lastOutcome || 'IN PLAY');

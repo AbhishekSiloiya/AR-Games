@@ -1,8 +1,8 @@
-import { hitStop, sfx, whoosh, type Game, type PauseChange } from '../../kit.ts';
+import { sfx, whoosh, type Game, type PauseChange } from '../../kit.ts';
 import { effects } from '../../pace.ts';
 import { players, poseSamples, setPlayers, sim } from '../../pose.ts';
-import { createTennisArena } from './tennis-arena.ts';
-import { createTennisAthlete } from './tennis-athlete.ts';
+import { createTennisArena, preloadTennisCourt } from './tennis-arena.ts';
+import { createTennisAthlete, preloadTennisAthlete } from './tennis-athlete.ts';
 import { callUmpire, playCourtBounce, playTennisHit, setTennisMusicIntensity, startTennisMusic, stopTennisMusic } from './tennis-audio.ts';
 import { athleteOf } from './tennis-cast.ts';
 import { createTennisHud } from './tennis-hud.ts';
@@ -15,7 +15,7 @@ import {
   newTennisState,
   type PlayerSwingInput,
 } from './tennis-rules.ts';
-import { dominantHandIndex, tennisSettings } from './tennis-settings.ts';
+import { dominantHandIndex, tennisSettings, type TennisSettings } from './tennis-settings.ts';
 import { TENNIS_SURFACES } from './tennis-surfaces.ts';
 
 export const view = {
@@ -26,6 +26,11 @@ export const view = {
   lookAt: [0, 0.9, -2.5] as [number, number, number],
 };
 
+/** Warm only the selected venue and cast while the camera opens / player calibrates. */
+export async function prewarmTennisAssets(cfg:TennisSettings) {
+  const ids=cfg.teamMode==='singles'?[cfg.hero,cfg.rival]:[cfg.hero,cfg.rival,cfg.partner,cfg.rival2];
+  await Promise.all([preloadTennisCourt(cfg.surface),...Array.from(new Set(ids),id=>preloadTennisAthlete(athleteOf(id)))]);
+}
 export type TennisGameOptions = {
   onPauseToggle?: () => void;
 };
@@ -148,7 +153,7 @@ export default async function lawnTennis({
     now: number,
   ): {
     inputs: PlayerSwingInput[];
-    livePose: Array<{ hx: number; hy: number; offHy: number }>;
+    livePose: Array<{ hx: number; hy: number; offHy: number; offHx: number; depth: number }>;
     anyValid: boolean;
     upperBodyOnly: boolean;
     reason: string;
@@ -163,17 +168,17 @@ export default async function lawnTennis({
         anyValid: h.seen,
         upperBodyOnly: false,
         reason: '',
-        livePose: [{ hx: h.x, hy: h.y, offHy: offH.y }],
+        livePose: [{ hx: h.x, hy: h.y, offHy: offH.y, offHx: offH.x, depth: 0 }],
         inputs: [
           {
             slot: 0,
             hand,
-            x: h.x * 4.5,
+            x: players[0].steer * 3.2,
             hx: h.x,
             hy: h.y,
-            vx: h.vx,
-            vy: h.vy,
-            speed: spd,
+            vx: Math.max(-14,Math.min(14,h.vx)),
+            vy: Math.max(-14,Math.min(14,h.vy)),
+            speed: Math.min(spd,14),
             jumping: false,
             tossUp: offH.y > 0.65,
             aimBias: Math.max(-1, Math.min(1, h.vx / 4.0 * 0.7 + h.x * 0.3)),
@@ -185,9 +190,9 @@ export default async function lawnTennis({
 
     const sorted = coop ? sortDoublesPlayers(players.slice(0, 2)) : [players[0], null];
     const inputs: PlayerSwingInput[] = [];
-    const livePose: Array<{ hx: number; hy: number; offHy: number }> = [
-      { hx: hand === 'left' ? -0.35 : 0.35, hy: 0.05, offHy: -0.35 },
-      { hx: cfg.p2Hand === 'left' ? -0.35 : 0.35, hy: 0.05, offHy: -0.35 },
+    const livePose: Array<{ hx: number; hy: number; offHy: number; offHx: number; depth: number }> = [
+      { hx: hand === 'left' ? -0.35 : 0.35, hy: 0.05, offHy: -0.35, offHx: -.35, depth:0 },
+      { hx: cfg.p2Hand === 'left' ? -0.35 : 0.35, hy: 0.05, offHy: -0.35, offHx: -.35, depth:0 },
     ];
     let anyValid = false;
     let upperBodyOnly = false;
@@ -229,12 +234,12 @@ export default async function lawnTennis({
         if (state.phase === 'serveHold' && Math.abs(reading.moveX) < 0.15 && Math.abs(pl.lean) < 0.12) {
           trackers[slot].driftCenter(pl.body, 0.015);
         }
-        livePose[slot] = { hx: reading.hx, hy: reading.hy, offHy: reading.offHy };
+        livePose[slot] = { hx: reading.hx, hy: reading.hy, offHy: reading.offHy, offHx: reading.offHx, depth:reading.handDepth };
         inputs.push({
           slot: slot as 0 | 1,
           hand: pHand,
           fresh: reading.fresh,
-          x: reading.moveX * 4.7,
+          x: reading.moveX * 3.8,
           hx: reading.hx,
           hy: reading.hy,
           vx: reading.swingVx,
@@ -273,6 +278,10 @@ export default async function lawnTennis({
     warmingUp,
     practiceHits: state.practiceHits,
     racketHeads: contactHeads,
+    avatarMotion: heroRig.motionSnapshot(),
+    receiveMark: state.receiveMark,
+    receiveWing: state.receiveWing,
+    contactSoon: state.contactSoon,
     serveInFlight: state.serveInFlight,
     contactReady: state.contactReady,
     legalLanding: state.legalLanding,
@@ -321,12 +330,15 @@ export default async function lawnTennis({
       recoveryReason = reason;
       recovering = true;
       resetInput();
+      hud.update(state,0,{paused:false,recovering:true,reason:recoveryReason,upperBodyOnly});
+      return;
     } else {
+      if(recovering){heroRig.reset();partnerRig?.reset();}
       recovering = false;
     }
 
-    const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && (state.lastOutcome.includes('WINNER') || state.lastOutcome.includes('PASSING') || state.lastOutcome.includes('ACE')));
-    const rivalWon = state.match.winner === 'opponent';
+    const playerWon = state.match.winner === 'player' || (state.phase === 'pointEnd' && state.lastPointWinner==='player');
+    const rivalWon = state.match.winner === 'opponent' || (state.phase==='pointEnd'&&state.lastPointWinner==='opponent');
     const playerServingToss = state.phase === 'tossFlight' && (state.match.server === 'player' && state.match.format !== 'practice');
     // Hard max jump hang-time guard so a camera glitch can never leave the athlete hovering in the air!
     if (inputs.find(i=>i.slot===0)?.jumping) {
@@ -342,6 +354,10 @@ export default async function lawnTennis({
         liveHx: livePose[0]?.hx,
         liveHy: livePose[0]?.hy,
         liveOffHy: livePose[0]?.offHy,
+        liveOffHx: livePose[0]?.offHx,
+        liveDepth:livePose[0]?.depth,
+        liveControlled: !recovering && !!inputs.find(i=>i.slot===0),
+        liveSpeed: inputs.find(i=>i.slot===0)?.speed,
         serveTossActive: playerServingToss,
         celebrating: playerWon,
         jumping: groundedJump,
@@ -355,6 +371,10 @@ export default async function lawnTennis({
         liveHx: coop ? livePose[1]?.hx : (state.ball.x-state.nearPlayers[1].x)*0.8,
         liveHy: coop ? livePose[1]?.hy : Math.max(-1,Math.min(1,(state.ball.y-1.45)*1.3)),
         liveOffHy: coop ? livePose[1]?.offHy : undefined,
+        liveOffHx: coop ? livePose[1]?.offHx : undefined,
+        liveDepth:coop?livePose[1]?.depth:undefined,
+        liveControlled:coop&&!recovering&&!!inputs.find(i=>i.slot===1),
+        liveSpeed:inputs.find(i=>i.slot===1)?.speed,
         celebrating: playerWon,
       },
       motionFx,
@@ -397,12 +417,12 @@ export default async function lawnTennis({
           playTennisHit(ev.shot, ev.powered);
           arena.triggerHit(ev.x, ev.y, ev.z, ev.power);
           if (ev.side === 'opponent') {
-            hud.flash('RIVAL RETURN','Watch the bounce','hit',0.45);
+            hud.flash('RIVAL RETURN','Read the ball','hit',0.25);
           } else {
           const dirTag = ev.dirLabel === 'CENTER' ? 'DEEP' : ev.dirLabel;
           const speedNote = `${ev.kmh} KM/H · ${dirTag}`;
           if (ev.powered || ev.shot === 'smash') {
-            if (motionFx) hitStop(0.055);
+            // Keep camera-driven hand response live during a power shot; visual feedback only.
             hud.flash(ev.powered ? 'POWER SHOT!' : 'SMASH!', `${ev.wing.toUpperCase()} · ${speedNote}`, 'power', 0.95);
           } else if (ev.shot === 'serve') {
             hud.flash(ev.power > 0.65 ? 'BIG SERVE!' : 'SERVE!', speedNote, ev.power > 0.65 ? 'power' : 'hit', 0.85);
@@ -424,7 +444,8 @@ export default async function lawnTennis({
             arena.triggerCheer(ev.setWon ? 2.2 : 1.2);
             sfx('confirmation', { vol: 0.65 });
           }
-          hud.flash(ev.reason, ev.call, ev.winner === 'player' ? 'point' : 'fault', 1.35);
+          const pointLabel=ev.matchWon?ev.call:ev.ace&&ev.winner==='opponent'?'RIVAL ACE!':ev.reason.startsWith('OUT')&&ev.winner==='player'?'RIVAL '+ev.reason:ev.reason;
+          hud.flash(pointLabel, ev.call, ev.winner === 'player' ? 'point' : 'fault', 1.35);
           callUmpire(ev.call);
           setTennisMusicIntensity(ev.setWon ? 0.95 : 0.4);
           arena.resetTrail();
@@ -432,8 +453,10 @@ export default async function lawnTennis({
       }
     }
 
-    state.contactReady = !recovering && !state.serveInFlight && (state.phase==='toStrike' || state.phase==='toBounce') &&
-      inputs.some(i => i.racket && Math.hypot(i.racket.x-state.ball.x,i.racket.y-state.ball.y,i.racket.z-state.ball.z)<1.1);
+    const canReceive = !recovering && !state.serveInFlight && (state.phase==='toStrike' || state.phase==='toBounce');
+    state.contactReady = canReceive && inputs.some(i => i.racket && Math.hypot(i.racket.x-state.ball.x,i.racket.y-state.ball.y,i.racket.z-state.ball.z)<.95);
+    state.contactSoon = canReceive && inputs.some(i=>i.racket && Math.hypot(i.racket.x-state.ball.x-state.ball.vx*.15,
+      i.racket.y-state.ball.y-state.ball.vy*.15+.11,i.racket.z-state.ball.z-state.ball.vz*.15)<1.25);
     if (warmingUp && state.practiceHits >= 3) beginMatch();
     hud.setWarmup(warmingUp, state.practiceHits);
     if (state.match.winner) {

@@ -39,6 +39,15 @@ function App() {
   const [paused, setPaused] = useState(false);
   const [cameraReady, setCameraReady] = useState(sim);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState<''|'camera'|'court'>('');
+  const [startupElapsed,setStartupElapsed]=useState<number|null>(null);
+  const [cameraReadyMs,setCameraReadyMs]=useState<number|null>(null);
+  const startAt=useRef(0);
+  const cameraStarting=useRef(false);
+  const [calibrationPose,setCalibrationPose]=useState({ready:false,handX:0,handY:0});
+  const prewarm = (chosen= settings) => {
+    void import('../../engine.ts').then(()=>import('./tennis.ts')).then(m=>m.prewarmTennisAssets(chosen)).catch(()=>{});
+  };
   const [status, setStatus] = useState('Step into view so your shoulders and hands show clearly.');
   const [legsStatus, setLegsStatus] = useState('Checking full-body framing…');
   const [raisePct, setRaisePct] = useState<{ hand: Handedness | null; pct: number }>({ hand: null, pct: 0 });
@@ -53,9 +62,13 @@ function App() {
   const equipSkin = (id: RacketSkinId) => setProgress(selectTennisSkin(id));
 
   useEffect(() => {
-    void import('../../engine.ts').then(() => import('./tennis.ts')).catch(() => {});
     if (sim && video.current) void startPose(video.current);
   }, []);
+  // One selected court/cast only; prewarm after the lobby renders, not all models.
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>prewarm(settings),180);
+    return ()=>clearTimeout(timer);
+  },[settings.surface,settings.hero,settings.rival,settings.partner,settings.rival2,settings.teamMode]);
 
   const shell = useMemo(
     () => ({
@@ -89,6 +102,8 @@ function App() {
   const startPlay = async (chosen = settings) => {
     if (starting.current || !chosen.hand) return;
     starting.current = true;
+    if(!startAt.current)startAt.current=performance.now();
+    setLoading('court');prewarm(chosen);
     try {
       await import('../../engine.ts');
       setError('');
@@ -98,28 +113,34 @@ function App() {
       setScreen({ at: 'play', roundId: ++roundCounter.current });
     } catch {
       setError('3D graphics could not start. Enable hardware acceleration in a WebGL2-capable browser and retry.');
-      setScreen({ at: 'lobby' });
+      setScreen({ at: 'lobby' });setLoading('');startAt.current=0;
     } finally { starting.current = false; }
   };
 
-  const openSetup = async (quick = false) => {
+  const openSetup = async (quick = false, selected = false) => {
+    if(cameraStarting.current||starting.current)return;
+    cameraStarting.current=true;
+    startAt.current=performance.now();setStartupElapsed(null);setCameraReadyMs(cameraReady?0:null);
+    setLoading(cameraReady?'court':'camera');
     setError('');
     const chosen = quick ? saveTennisSettings({format: 'rally', teamMode: 'singles', pace:'chill'}) : settings;
     if (quick) setSettings(chosen);
+    prewarm(chosen);
     void setAudioPaused(false);
     void loadAudio();
     if (!cameraReady) {
       try {
         await startPose(video.current!);
-        setCameraReady(true);
+        setCameraReady(true);setCameraReadyMs(Math.round(performance.now()-startAt.current));
       } catch (err) {
         setError(`Camera unavailable: ${(err as Error).message}. Allow camera access or open with ?sim.`);
-        return;
+        setLoading('');cameraStarting.current=false;startAt.current=0;return;
       }
     }
     setPlayers(chosen.teamMode === 'coop-doubles' ? 2 : 1);
-    if (quick && chosen.hand) void startPlay(chosen);
-    else setScreen({ at: 'setup' });
+    cameraStarting.current=false;
+    if ((quick||selected)&&chosen.hand) void startPlay(chosen);
+    else {setLoading('');setScreen({ at:'setup' });startAt.current=0;}
   };
 
   useEffect(() => {
@@ -139,9 +160,13 @@ function App() {
       if (!cal) {
         setStatus('Step into view — keep shoulders and racket hand visible.');
         setLegsStatus('Waiting for player silhouette…');
-        setRaisePct({ hand: null, pct: 0 });
+        setRaisePct({ hand: null, pct: 0 });setCalibrationPose({ready:false,handX:0,handY:0});
         return;
       }
+      const wr=p.body[settings.hand==='left'?15:16];
+      const ready=!!wr&&wr[2]>.35;
+      setCalibrationPose({ready,handX:ready?Math.max(-1,Math.min(1,(wr[0]-(p.body[11][0]+p.body[12][0])/2)/cal.shoulderSpan)):0,
+        handY:ready?Math.max(-1,Math.min(1,((p.body[11][1]+p.body[12][1])/2+cal.torsoHeight*.45-wr[1])/cal.torsoHeight)):0});
       const kidNote = cal.scale >= 1.25 ? 'Kid-size reach boost active' : 'Full-body scale locked';
       setLegsStatus(cal.legsVisible ? `Full body ready · ${kidNote}` : `Upper-body assist ready · ${kidNote}`);
       const raised = detectHandRaise(p.body);
@@ -177,6 +202,9 @@ function App() {
           rival: settings.rival,
           hand: settings.hand,
           paused,
+          startupElapsed,
+          cameraReadyMs,
+          loading,
           ...(snap ? { play: snap } : {}),
         });
       },
@@ -184,7 +212,7 @@ function App() {
     return () => {
       delete (window as Window & { render_game_to_text?: () => string }).render_game_to_text;
     };
-  }, [screen.at, settings, paused]);
+  }, [screen.at, settings, paused, startupElapsed, cameraReadyMs, loading]);
 
   const activeSurface = TENNIS_SURFACES[settings.surface];
   const hero = athleteOf(settings.hero);
@@ -193,6 +221,12 @@ function App() {
   return (
     <Shell.Provider value={shell}>
       <video className="mirror" ref={video} muted playsInline />
+      {loading && <div className="lt-loading" role="status" aria-live="polite">
+        <div className="lt-loading-card"><span className="lt-loading-spinner"/><small>LAWN TENNIS</small>
+          <h2>{loading==='camera'?'Connecting your camera':'Preparing your court'}</h2>
+          <p>{loading==='camera'?'Allow camera access if asked. The pose tracker is starting.':'Loading selected court and athletes. Your game starts as soon as they are ready.'}</p>
+        </div>
+      </div>}
 
       {screen.at === 'lobby' && (
         <main
@@ -216,6 +250,7 @@ function App() {
               <div className="lt-quick">
                 <button type="button" className="primary giant" onClick={() => void openSetup(true)}>Quick Play ↗</button>
                 <span>Singles · Chill · 3 warm-up returns · first to 7</span>
+                <button type="button" className="lt-play-selected" onClick={()=>void openSetup(false,true)}>Play selected match</button>
               </div>
               {error && <p className="error" role="alert">{error}</p>}
               <fieldset className="lt-group">
@@ -430,8 +465,12 @@ function App() {
             </div>
 
             <aside className="setup-instructions">
-              <h2>Full-body ready check</h2>
-              <p>Keep arm’s-length space around walls and TV. Kids &amp; adults auto-scale automatically — no real racket needed!</p>
+              <h2>Ready check</h2>
+              <p>Leave arm’s-length space. Hold your racket hand out, then bring it across your chest. The marker should move with you.</p>
+              <div className="lt-hand-check" aria-label="Live racket hand calibration">
+                <div className="lt-hand-track"><span>LEFT</span><i style={{left:`${50+calibrationPose.handX*42}%`,top:`${50-calibrationPose.handY*36}%`,opacity:calibrationPose.ready?1:.25}}/><span>RIGHT</span></div>
+                <small>{calibrationPose.ready?'Racket hand detected · try both sides':'Show shoulders and racket hand'}</small>
+              </div>
 
               <div className="lt-hand-grid">
                 <button type="button" data-hand="left" aria-pressed={settings.hand === 'left'} onClick={() => update({ hand: 'left' })}>
@@ -461,6 +500,10 @@ function App() {
           <div className="moon-game" data-game="tennis">
             <LawnTennisPlay
               key={screen.roundId}
+              onStartup={(phase)=>{
+                if(phase==='ready'){setStartupElapsed(startAt.current?Math.round(performance.now()-startAt.current):null);startAt.current=0;setLoading('');}
+                else if(phase==='error'){startAt.current=0;setLoading('');setError('Court failed to load. Check your connection or reload and try again.');setScreen({at:'lobby'});}
+              }}
               n={settings.teamMode === 'coop-doubles' ? 2 : 1}
               stage={1}
               mode={settings.pace}

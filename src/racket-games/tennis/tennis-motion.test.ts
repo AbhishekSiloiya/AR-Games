@@ -255,3 +255,13 @@ assert.equal(held.speed,0);assert.equal(held.fresh,false);
 assert.equal(stalePeak.read(sample1,'right',adultCal,9270).valid,false);
 const resumed = stalePeak.read({...sample1,sequence:92,capturedAt:9300,receivedAt:9305},'right',adultCal,9310);
 assert.equal(resumed.speed,0,'reacquisition does not create a stroke');
+
+// Stable body centre when hips leave/re-enter the image during a stationary stroke.
+const hipTransition = tennisMotionTracker();
+const hipsVisible=poseBody({cx:.52});
+hipsVisible[23][0]-=.06;hipsVisible[24][0]-=.06;
+const t0=hipTransition.read({present:true,body:hipsVisible,aspect:16/9,sequence:101,capturedAt:10000,receivedAt:10005},'right',adultCal,10010);
+const hipsMissing=poseBody({cx:.52,legs:false});hipsMissing[23][2]=0;hipsMissing[24][2]=0;
+const t1=hipTransition.read({present:true,body:hipsMissing,aspect:16/9,sequence:102,capturedAt:10050,receivedAt:10055},'right',adultCal,10060);
+assert.ok(Math.abs(t1.moveX-t0.moveX)<.24,'occlusion must not send the athlete across court');
+assert.ok(Number.isFinite(t1.offHx+t1.handDepth));

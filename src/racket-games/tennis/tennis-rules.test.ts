@@ -142,10 +142,11 @@ assistS.nearPlayers[0].x = -1.5;
 assistS.ball.x = 3.2;
 assistS.targetX = 3.2;
 assistS.ball.z = 5.0;
+assistS.ball.y=1.2;assistS.ball.vz=2.0;assistS.legalLanding=true;
 for (let i = 0; i < 20; i++) {
   assistC.step(assistS, 1 / 60, [{ slot: 0, x: 0, hx: 0, hy: 0, vx: 0, vy: 0, speed: 0, jumping: false, tossUp: false, aimBias: 0, on: true }]);
 }
-assert.ok(assistS.nearPlayers[0].x > -0.2, `hybrid assist should glide player toward ball line, got ${assistS.nearPlayers[0].x}`);
+assert.ok(assistS.nearPlayers[0].x > -0.9 && assistS.nearPlayers[0].x < 2.5, `acceleration-limited assist moves toward ball line without snapping, got ${assistS.nearPlayers[0].x}`);
 
 // 10. Direction-first backhand: centered swing pushing left-to-right MUST classify as backhand!
 const bhCenter = setupRally();
