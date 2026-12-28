@@ -20,6 +20,8 @@ try{
    });
    await page.goto(base+'/racket-games/tennis.html');
    await page.getByRole('button',{name:hand==='right'?'Right':'Left',exact:true}).click();
+   const footwork=hand==='right'?'assisted':'body-led';
+   await page.getByRole('button',{name:hand==='right'?'Assisted':'Body-led',exact:true}).click();
    const start=Date.now();
    await page.getByRole('button',{name:'Play selected match',exact:true}).click();
    await page.getByText('Connecting your camera',{exact:true}).waitFor({timeout:3000});
@@ -29,6 +31,7 @@ try{
    await page.waitForFunction(()=>!window.__tennis.snapshot().recovering&&!!window.__tennis.snapshot().racketHeads[0]);
    await page.locator('.lt-loading').waitFor({state:'hidden'});
    const readyMs=Date.now()-start;
+   assert.equal(await page.evaluate(()=>window.__tennis.snapshot().footwork),footwork);
    // Capture the actual rendered racket/hand on the same held stance, no state writes.
    // Hold each position long enough to get multiple genuine camera fixture frames.
    const settle=async(x,y=0)=>{

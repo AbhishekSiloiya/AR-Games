@@ -48,3 +48,12 @@ const aceCtrl=createTennisController(ace);ace.phase='toStrike';ace.legalLanding=
 ace.ball={x:0,y:.165,z:8,vx:0,vy:-2,vz:1,spinX:0,spinY:0,bouncesNear:1,bouncesFar:0,netHit:false};
 const aceEvent=aceCtrl.step(ace,1/60,[]);
 assert.equal(aceEvent?.kind,'point');assert.equal(ace.lastPointWinner,'opponent');
+
+// Body-led mode lets a deliberate body move outweigh interception assist.
+const assisted=newTennisState({surface:'grass',pace:'club',hand:'right',format:'quick',teamMode:'singles'});
+const bodyLed=newTennisState({surface:'grass',pace:'club',hand:'right',format:'quick',teamMode:'singles',footwork:'body-led'});
+const ac=createTennisController(assisted),bc=createTennisController(bodyLed);
+for(const s of [assisted,bodyLed]){s.phase='toBounce';s.ball={x:2,y:2,z:-5,vx:.1,vy:1,vz:8,spinX:0,spinY:0,bouncesNear:0,bouncesFar:0,netHit:false};s.targetX=2;s.targetZ=5;}
+const steer:PlayerSwingInput={slot:0,hand:'right',x:-3,hx:.3,hy:0,vx:0,vy:0,speed:0,jumping:false,tossUp:false,aimBias:0,on:true};
+for(let i=0;i<30;i++){ac.step(assisted,1/60,[steer]);bc.step(bodyLed,1/60,[steer]);}
+assert.ok(bodyLed.nearPlayers[0].x<assisted.nearPlayers[0].x-1,'body-led respects body direction more strongly');

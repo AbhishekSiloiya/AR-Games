@@ -123,7 +123,7 @@ function App() {
     startAt.current=performance.now();setStartupElapsed(null);setCameraReadyMs(cameraReady?0:null);
     setLoading(cameraReady?'court':'camera');
     setError('');
-    const chosen = quick ? saveTennisSettings({format: 'rally', teamMode: 'singles', pace:'chill'}) : settings;
+    const chosen = quick ? saveTennisSettings({format: 'rally', teamMode: 'singles', pace:'chill', footwork:'assisted'}) : settings;
     if (quick) setSettings(chosen);
     prewarm(chosen);
     void setAudioPaused(false);
@@ -198,6 +198,7 @@ function App() {
           pace: settings.pace,
           format: settings.format,
           teamMode: settings.teamMode,
+          footwork:settings.footwork,
           hero: settings.hero,
           rival: settings.rival,
           hand: settings.hand,
@@ -373,6 +374,14 @@ function App() {
                 </div>
               </fieldset>
 
+              <fieldset>
+                <legend>Footwork</legend>
+                <div className="seg">
+                  <button type="button" aria-pressed={settings.footwork==='assisted'} onClick={()=>update({footwork:'assisted'})}>Assisted</button>
+                  <button type="button" aria-pressed={settings.footwork==='body-led'} onClick={()=>update({footwork:'body-led'})}>Body-led</button>
+                </div>
+                <p className="dim">{settings.footwork==='assisted'?'Helps position your feet for each return.':'More lateral control from your lean and sidesteps.'}</p>
+              </fieldset>
               <fieldset>
                 <legend>Match format</legend>
                 <div className="seg">

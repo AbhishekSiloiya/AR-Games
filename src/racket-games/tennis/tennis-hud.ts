@@ -159,7 +159,7 @@ export function createTennisHud(
       } else if (s.phase === 'toStrike' || s.phase === 'toBounce') {
         put(cueLabel, `RALLY ${s.rallyHits} · ${s.receiveWing.toUpperCase()}`);
         put(cueTitle, s.contactReady ? 'SWING NOW!' : s.contactSoon ? 'PREPARE SWING' : s.serveInFlight ? 'WATCH THE BOUNCE' : 'READ THE BALL');
-        put(cueHint,s.contactReady?'Meet the ball with the racket':s.contactSoon?'Swing as the ring lights up':s.legalLanding?'Lean gently · follow the strike ring':'Lean gently · follow the landing ring');
+        put(cueHint,s.contactReady?'Meet the ball with the racket':s.contactSoon?'Swing as the ring lights up':s.legalLanding?s.footwork==='body-led'?'Step or lean toward the strike ring':'Lean gently · follow the strike ring':'Lean gently · follow the landing ring');
       } else if (toastTimer > 0) {
         put(cueLabel, bigPt ? `${bigPt.toUpperCase()} POINT` : call);
         put(cueTitle, toastTitle);

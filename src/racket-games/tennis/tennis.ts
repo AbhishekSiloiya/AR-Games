@@ -85,6 +85,7 @@ export default async function lawnTennis({
     hand,
     format: cfg.format === 'rally' ? 'practice' : cfg.format,
     teamMode: cfg.teamMode,
+    footwork: cfg.footwork,
     finalSetSuperTiebreak: cfg.finalSetSuperTiebreak,
   });
   const ctrl = createTennisController(state);
@@ -271,6 +272,7 @@ export default async function lawnTennis({
     surface: state.surface,
     pace: state.pace,
     teamMode: state.teamMode,
+    footwork: state.footwork,
     format: state.match.format,
     phase: state.phase,
     paused: manual,

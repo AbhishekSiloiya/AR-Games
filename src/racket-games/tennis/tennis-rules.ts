@@ -6,6 +6,7 @@ import {
   type Handedness,
   type TennisMatchFormat,
   type TennisPace,
+  type TennisFootwork,
   type TennisTeamMode,
 } from './tennis-settings.ts';
 import { TENNIS_SURFACES, type TennisSurfaceId } from './tennis-surfaces.ts';
@@ -101,6 +102,7 @@ export type TennisState = {
   pace: TennisPace;
   hand: Handedness;
   teamMode: TennisTeamMode;
+  footwork: TennisFootwork;
   match: TennisMatchScore;
   phase: RallyPhase;
   phaseTimer: number;
@@ -421,6 +423,7 @@ export function newTennisState(opts: {
   format: TennisMatchFormat;
   teamMode: TennisTeamMode;
   finalSetSuperTiebreak?: boolean;
+  footwork?: TennisFootwork;
 }): TennisState {
   const match = createMatchScore(opts.format, opts.finalSetSuperTiebreak ?? true);
   const doubles = opts.teamMode !== 'singles';
@@ -429,6 +432,7 @@ export function newTennisState(opts: {
     pace: opts.pace,
     hand: opts.hand,
     teamMode: opts.teamMode,
+    footwork: opts.footwork??'assisted',
     match,
     phase: 'serveHold',
     phaseTimer: 0.4,
@@ -626,7 +630,7 @@ export function createTennisController(initial: TennisState) {
       // of the racket hand. Stable marks avoid chasing every camera noise sample.
       const activeHumanSlots = s.teamMode === 'coop-doubles' ? 2 : 1;
       const incoming = s.phase === 'toBounce' || s.phase === 'toStrike';
-      const assistFrac = s.pace === 'chill' ? .90 : s.pace === 'club' ? .79 : .43;
+      const assistFrac = s.footwork==='body-led' ? .22 : s.pace === 'chill' ? .90 : s.pace === 'club' ? .79 : .43;
       let bestSwing: PlayerSwingInput | null = null;
       const serverSlot = s.teamMode === 'coop-doubles' ? s.match.serverSlot : 0;
       if(incoming){
