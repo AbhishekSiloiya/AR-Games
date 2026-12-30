@@ -96,6 +96,8 @@ export type BallisticStepResult = {
   bouncedFar: boolean;
   hitNet: boolean;
   passedFarLine: boolean;
+  /** True when the ball crossed farZ airborne (before any far-side bounce). */
+  passedFarBeforeBounce?: boolean;
   outOfBounds: boolean;
   landing?: { x: number; z: number };
 };
@@ -111,6 +113,7 @@ export function stepBallistics(
     bouncedFar: false,
     hitNet: false,
     passedFarLine: false,
+    passedFarBeforeBounce: false,
     outOfBounds: false,
   };
   if (dt <= 0) return result;
@@ -160,9 +163,13 @@ export function stepBallistics(
       b.z <= court.nearZ + 0.18;
 
     if ((onTable || court.fullCourtGround) && b.y <= floorY && b.vy < 0) {
+      const f = Math.max(0, Math.min(1, (prevY - floorY) / Math.max(1e-6, prevY - b.y)));
+      const bounceZ = prevZ + (b.z - prevZ) * f;
       if (court.fullCourtGround && !result.landing) {
-        const f = Math.max(0, Math.min(1, (prevY - floorY) / Math.max(1e-6, prevY - b.y)));
-        result.landing = { x: prevX + (b.x - prevX) * f, z: prevZ + (b.z - prevZ) * f };
+        result.landing = { x: prevX + (b.x - prevX) * f, z: bounceZ };
+      }
+      if (!court.fullCourtGround && !b.netHit && b.bouncesFar === 0 && !result.passedFarBeforeBounce && bounceZ <= court.farZ) {
+        result.passedFarBeforeBounce = true;
       }
       b.y = floorY;
       b.vy = -b.vy * profile.restitution;
@@ -183,6 +190,9 @@ export function stepBallistics(
     }
 
     if (b.z <= court.farZ && !b.netHit) {
+      if (!court.fullCourtGround && b.bouncesFar === 0) {
+        result.passedFarBeforeBounce = true;
+      }
       result.passedFarLine = true;
     }
     if (b.y < court.surfaceY - 1.5 || Math.abs(b.x) > court.halfW + 1.8) {

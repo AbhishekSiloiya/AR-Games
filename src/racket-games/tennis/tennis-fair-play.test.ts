@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { COURT, awardTennisPoint, createMatchScore, createTennisController, newTennisState,
-  racketContact, solveTennisFlight, type TennisState, type PlayerSwingInput } from './tennis-rules.ts';
+  racketContact, racketContactRadius, solveTennisFlight, type TennisState, type PlayerSwingInput } from './tennis-rules.ts';
 import { stepBallistics, type BallisticState } from '../../sport-physics.ts';
 import { TENNIS_SURFACES, type TennisSurfaceId } from './tennis-surfaces.ts';
 import type { TennisPace, TennisTeamMode } from './tennis-settings.ts';
@@ -104,6 +104,11 @@ for(const hz of [30,60,120]) {
 assert.equal(racketContact({x:0,y:1,z:0},{x:0,y:1,z:0},{x:-0.5,y:1,z:0},{x:.5,y:1,z:0},'pro'),true);
 assert.equal(racketContact({x:0,y:1,z:0},{x:0,y:1,z:0},{x:-3,y:1,z:0},{x:3,y:1,z:0},'pro'),false,'rebase cannot sweep across room');
 assert.equal(racketContact({x:0,y:4,z:0},{x:0,y:4,z:0},{x:0,y:1,z:0},{x:.5,y:1,z:0},'chill'),false);
+for (const [pace, expected] of [['chill', 0.915], ['club', 0.755], ['pro', 0.555]] as const) {
+  assert.ok(Math.abs(racketContactRadius(pace) - expected) < 1e-6, `${pace} contact radius`);
+  assert.equal(racketContact({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }, { x: expected - 0.01, y: 1, z: 0 }, { x: expected - 0.01, y: 1, z: 0 }, pace), true);
+  assert.equal(racketContact({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }, { x: expected + 0.01, y: 1, z: 0 }, { x: expected + 0.01, y: 1, z: 0 }, pace), false);
+}
 const quick=createMatchScore('rally');
 for(let i=0;i<6;i++){awardTennisPoint(quick,'player');awardTennisPoint(quick,'opponent');}
 assert.equal(awardTennisPoint(quick,'player').matchWon,false);

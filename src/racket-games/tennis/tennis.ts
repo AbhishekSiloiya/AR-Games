@@ -13,9 +13,10 @@ import {
   createMatchScore,
   type CourtPoint,
   newTennisState,
+  racketContactRadius,
   type PlayerSwingInput,
 } from './tennis-rules.ts';
-import { dominantHandIndex, tennisSettings, type TennisSettings } from './tennis-settings.ts';
+import { activeTennisSettings, dominantHandIndex, type TennisSettings } from './tennis-settings.ts';
 import { TENNIS_SURFACES } from './tennis-surfaces.ts';
 
 export const view = {
@@ -48,7 +49,7 @@ export default async function lawnTennis({
     setPlayers(1);
   });
 
-  const cfg = tennisSettings();
+  const cfg = activeTennisSettings();
   const hand = cfg.hand ?? 'right';
   const surface = TENNIS_SURFACES[cfg.surface];
   const doubles = cfg.teamMode !== 'singles';
@@ -113,6 +114,8 @@ export default async function lawnTennis({
   let ended = false;
   let celebrateTimer = 0;
   let jumpAirSec = 0;
+  let lostSince: number | null = null;
+  const RECOVERY_BANNER_MS = 300;
   let recovering = false;
   let recoveryReason = 'Step into view';
   let simSeq = 0;
@@ -166,7 +169,7 @@ export default async function lawnTennis({
       simSeq++;
       const spd = Math.hypot(h.vx, h.vy);
       return {
-        anyValid: h.seen,
+        anyValid: true,
         upperBodyOnly: false,
         reason: '',
         livePose: [{ hx: h.x, hy: h.y, offHy: offH.y, offHx: offH.x, depth: 0 }],
@@ -179,11 +182,11 @@ export default async function lawnTennis({
             hy: h.y,
             vx: Math.max(-14,Math.min(14,h.vx)),
             vy: Math.max(-14,Math.min(14,h.vy)),
-            speed: Math.min(spd,14),
+            speed: h.seen ? Math.min(spd,14) : 0,
             jumping: false,
             tossUp: offH.y > 0.65,
             aimBias: Math.max(-1, Math.min(1, h.vx / 4.0 * 0.7 + h.x * 0.3)),
-            on: h.seen,
+            on: true,
           },
         ],
       };
@@ -329,13 +332,17 @@ export default async function lawnTennis({
 
     const { inputs, livePose, anyValid, upperBodyOnly, reason } = buildInputs(now);
     if (!anyValid) {
+      // Freeze physics & rebase contact heads immediately so a dropped frame can never invent a swing or score.
+      // Debounce only the visible pause banner + rig trail reset so a single slow frame doesn't flicker.
+      lostSince ??= now;
       recoveryReason = reason;
-      recovering = true;
+      recovering = now - lostSince >= RECOVERY_BANNER_MS;
       resetInput();
-      hud.update(state,0,{paused:false,recovering:true,reason:recoveryReason,upperBodyOnly});
+      hud.update(state, 0, { paused: false, recovering, reason: recoveryReason, upperBodyOnly });
       return;
     } else {
-      if(recovering){heroRig.reset();partnerRig?.reset();}
+      if (recovering) { heroRig.reset(); partnerRig?.reset(); }
+      lostSince = null;
       recovering = false;
     }
 
@@ -456,9 +463,10 @@ export default async function lawnTennis({
     }
 
     const canReceive = !recovering && !state.serveInFlight && (state.phase==='toStrike' || state.phase==='toBounce');
-    state.contactReady = canReceive && inputs.some(i => i.racket && Math.hypot(i.racket.x-state.ball.x,i.racket.y-state.ball.y,i.racket.z-state.ball.z)<.95);
+    const hitRadius = racketContactRadius(state.pace);
+    state.contactReady = canReceive && inputs.some(i => i.racket && Math.hypot(i.racket.x-state.ball.x,i.racket.y-state.ball.y,i.racket.z-state.ball.z)<=hitRadius);
     state.contactSoon = canReceive && inputs.some(i=>i.racket && Math.hypot(i.racket.x-state.ball.x-state.ball.vx*.15,
-      i.racket.y-state.ball.y-state.ball.vy*.15+.11,i.racket.z-state.ball.z-state.ball.vz*.15)<1.25);
+      i.racket.y-state.ball.y-state.ball.vy*.15+.11,i.racket.z-state.ball.z-state.ball.vz*.15)<=hitRadius+0.3);
     if (warmingUp && state.practiceHits >= 3) beginMatch();
     hud.setWarmup(warmingUp, state.practiceHits);
     if (state.match.winner) {
@@ -476,8 +484,8 @@ export default async function lawnTennis({
   return Object.assign(update, {
     onPauseChange(change: PauseChange) {
       manual = change.paused;
+      if (change.paused) { lostSince = null; recovering = false; arena.resetTrail(); }
       resetInput();
-      if (change.paused) arena.resetTrail();
     },
   });
 }

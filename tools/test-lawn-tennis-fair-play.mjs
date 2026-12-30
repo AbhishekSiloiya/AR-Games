@@ -21,9 +21,19 @@ try {
   page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('/assets/music/')) errors.push(m.text());});
   await page.goto(base+'/racket-games/tennis.html?sim');
   await page.getByRole('button',{name:'Right',exact:true}).click();
+  await page.getByRole('button',{name:'Pro ⚡',exact:true}).click();
+  await page.getByRole('button',{name:'Body-led',exact:true}).click();
+  await page.getByRole('button',{name:'Best of 3',exact:true}).click();
   await page.getByRole('button',{name:'Quick Play',exact:false}).click();
   await page.locator('.lt-hud').waitFor({timeout:20000});
   await page.getByText('0 / 3 legal returns',{exact:true}).waitFor();
+  // #6: Simulator must start ready (not TRACKING PAUSED) before any mouse movement.
+  assert.equal(await page.evaluate(()=>window.__tennis.snapshot().recovering),false,'simulator starts ready before first pointer move');
+  // #5: Quick Play must NOT overwrite saved preferences in localStorage.
+  const savedAfterQuick=await page.evaluate(()=>JSON.parse(localStorage.getItem('air.racket.tennis.settings.v1')||'null'));
+  assert.equal(savedAfterQuick?.pace,'pro','Quick Play leaves saved pace intact');
+  assert.equal(savedAfterQuick?.footwork,'body-led','Quick Play leaves saved footwork intact');
+  assert.equal(savedAfterQuick?.format,'bo3','Quick Play leaves saved format intact');
   await page.screenshot({path:out+'/01-quick-warmup.png'});
 
   // Use actual simulator pointer events and live rendered racket/ball snapshots.
@@ -93,7 +103,15 @@ try {
   await camera.locator('.lt-hud').waitFor({timeout:20000});
   await camera.waitForFunction(()=>!window.__tennis.snapshot().recovering);
   await camera.evaluate(()=>{window.__ttFixture.present=false;window.__ttPushPose();});
-  await camera.waitForFunction(()=>window.__tennis.snapshot().recovering);
+  // #4: A brief loss stays frozen silently without flashing TRACKING PAUSED immediately.
+  const earlyLoss=await camera.evaluate(()=>{
+    const g=window.__tennis,b=g.snapshot();
+    g.advance(100);const a=g.snapshot();
+    return {recovering:a.recovering,before:b.ball,after:a.ball};
+  });
+  assert.equal(earlyLoss.recovering,false,'brief loss must not immediately flicker banner');
+  assert.deepEqual(earlyLoss.before,earlyLoss.after,'brief loss still freezes ball physics immediately');
+  await camera.waitForFunction(()=>window.__tennis.snapshot().recovering,{},{timeout:2000});
   const frozen=await camera.evaluate(()=>{
     const g=window.__tennis,b=g.snapshot();
     g.advance(1000);const a=g.snapshot();
@@ -103,12 +121,28 @@ try {
   await camera.screenshot({path:out+'/04-camera-recovery.png'});
   await camera.evaluate(()=>{window.__ttFixture.present=true;window.__ttPushPose();});
   await camera.waitForFunction(()=>!window.__tennis.snapshot().recovering);
-  // Synthetic pose stream deliberately raises off hand, lowers it, then swings.
+  // #1: Pump continuous fresh pose frames during toss wind-up and serve sweep so
+  // headless CI timer jitter never creates a >125ms gap that resets the tracker.
   await camera.evaluate(()=>{window.__ttFixture.left.raised=true;window.__ttPushPose();});
   await camera.waitForFunction(()=>window.__tennis.snapshot().phase==='tossFlight');
-  await camera.evaluate(()=>{window.__ttFixture.left.raised=false;window.__ttFixture.right.x=.75;window.__ttPushPose();});
-  await camera.waitForTimeout(260);
-  await camera.evaluate(()=>{window.__ttFixture.right.x=-.75;window.__ttFixture.right.y=.3;window.__ttPushPose();});
+  await camera.evaluate(async()=>{
+    const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+    const fx=window.__ttFixture;
+    fx.left.raised=false;
+    fx.right.x=0.75;fx.right.y=0.05;
+    for(let i=0;i<7;i++){
+      window.__ttPushPose();
+      window.__tennis.advance(40);
+      await sleep(40);
+    }
+    for(const [x,y] of [[0.45,0.12],[0.05,0.20],[-0.45,0.27],[-0.82,0.32]]){
+      fx.right.x=x;fx.right.y=y;
+      window.__ttPushPose();
+      window.__tennis.advance(40);
+      if(window.__tennis.snapshot().rallyHits>=1)break;
+      await sleep(40);
+    }
+  });
   await camera.waitForFunction(()=>window.__tennis.snapshot().rallyHits>=1,{},{timeout:7000});
   await camera.screenshot({path:out+'/05-camera-fixture-serve.png'});
   await camera.close();

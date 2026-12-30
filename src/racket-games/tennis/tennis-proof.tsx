@@ -14,11 +14,13 @@ import { calibrateBodyProportions, detectHandRaise } from './tennis-motion.ts';
 import { RACKET_SKINS, selectTennisSkin, tennisProgress, type RacketSkinId } from './tennis-progression.ts';
 import {
   saveTennisSettings,
+  setSessionTennisSettings,
   tennisSettings,
   type Handedness,
   type TennisMatchFormat,
   type TennisMusicChoice,
   type TennisPace,
+  type TennisSettings,
   type TennisTeamMode,
 } from './tennis-settings.ts';
 import { TENNIS_SURFACE_LIST, TENNIS_SURFACES, type TennisSurfaceId } from './tennis-surfaces.ts';
@@ -34,6 +36,7 @@ type Screen =
 function App() {
   const video = useRef<HTMLVideoElement>(null);
   const [settings, setSettings] = useState(tennisSettings);
+  const [activeConfig, setActiveConfig] = useState<TennisSettings | null>(null);
   const [progress, setProgress] = useState(tennisProgress);
   const [screen, setScreen] = useState<Screen>({ at: 'lobby' });
   const [paused, setPaused] = useState(false);
@@ -99,7 +102,7 @@ function App() {
   }, [screen.at, shell]);
 
   const starting = useRef(false);
-  const startPlay = async (chosen = settings) => {
+  const startPlay = async (chosen = activeConfig ?? settings) => {
     if (starting.current || !chosen.hand) return;
     starting.current = true;
     if(!startAt.current)startAt.current=performance.now();
@@ -113,6 +116,7 @@ function App() {
       setScreen({ at: 'play', roundId: ++roundCounter.current });
     } catch {
       setError('3D graphics could not start. Enable hardware acceleration in a WebGL2-capable browser and retry.');
+      setSessionTennisSettings(null);setActiveConfig(null);
       setScreen({ at: 'lobby' });setLoading('');startAt.current=0;
     } finally { starting.current = false; }
   };
@@ -123,8 +127,12 @@ function App() {
     startAt.current=performance.now();setStartupElapsed(null);setCameraReadyMs(cameraReady?0:null);
     setLoading(cameraReady?'court':'camera');
     setError('');
-    const chosen = quick ? saveTennisSettings({format: 'rally', teamMode: 'singles', pace:'chill', footwork:'assisted'}) : settings;
-    if (quick) setSettings(chosen);
+    // Quick Play uses a session-only preset so saved preferences (Club/Pro, BO3/BO5, doubles, Body-led) stay intact.
+    const chosen = quick
+      ? { ...settings, format: 'rally' as const, teamMode: 'singles' as const, pace: 'chill' as const, footwork: 'assisted' as const }
+      : settings;
+    setSessionTennisSettings(quick ? chosen : null);
+    setActiveConfig(quick ? chosen : null);
     prewarm(chosen);
     void setAudioPaused(false);
     void loadAudio();
@@ -215,9 +223,11 @@ function App() {
     };
   }, [screen.at, settings, paused, startupElapsed, cameraReadyMs, loading]);
 
-  const activeSurface = TENNIS_SURFACES[settings.surface];
-  const hero = athleteOf(settings.hero);
-  const rival = athleteOf(settings.rival);
+  const shownSettings = activeConfig ?? settings;
+  const activeSurface = TENNIS_SURFACES[shownSettings.surface];
+  const hero = athleteOf(shownSettings.hero);
+  const rival = athleteOf(shownSettings.rival);
+  const clearSessionPreset = () => { setSessionTennisSettings(null); setActiveConfig(null); };
 
   return (
     <Shell.Provider value={shell}>
@@ -492,7 +502,7 @@ function App() {
                 </button>
               </div>
 
-              <button type="button" className="primary" disabled={!settings.hand} onClick={() => void startPlay()}>
+              <button type="button" className="primary" disabled={!settings.hand} onClick={() => void startPlay(activeConfig ? { ...activeConfig, hand: settings.hand } : settings)}>
                 Start {activeSurface.shortName} Match
               </button>
             </aside>
@@ -500,23 +510,23 @@ function App() {
         </main>
       )}
 
-      {screen.at === 'play' && settings.hand && (
+      {screen.at === 'play' && shownSettings.hand && (
         <>
           {!sim ? <div className="player-inset">
-            <CameraView game="tennis" n={settings.teamMode === 'coop-doubles' ? 2 : 1} guide compact />
-            <span>{hero.name} vs {rival.name} · {settings.pace.toUpperCase()}</span>
+            <CameraView game="tennis" n={shownSettings.teamMode === 'coop-doubles' ? 2 : 1} guide compact />
+            <span>{hero.name} vs {rival.name} · {shownSettings.pace.toUpperCase()}</span>
           </div> : <div className="lt-simulator-guide">SIMULATOR · Mouse to swing · A to toss</div>}
           <div className="moon-game" data-game="tennis">
             <LawnTennisPlay
               key={screen.roundId}
               onStartup={(phase)=>{
                 if(phase==='ready'){setStartupElapsed(startAt.current?Math.round(performance.now()-startAt.current):null);startAt.current=0;setLoading('');}
-                else if(phase==='error'){startAt.current=0;setLoading('');setError('Court failed to load. Check your connection or reload and try again.');setScreen({at:'lobby'});}
+                else if(phase==='error'){startAt.current=0;setLoading('');clearSessionPreset();setError('Court failed to load. Check your connection or reload and try again.');setScreen({at:'lobby'});}
               }}
-              n={settings.teamMode === 'coop-doubles' ? 2 : 1}
+              n={shownSettings.teamMode === 'coop-doubles' ? 2 : 1}
               stage={1}
-              mode={settings.pace}
-              team={settings.teamMode !== 'singles'}
+              mode={shownSettings.pace}
+              team={shownSettings.teamMode !== 'singles'}
               best={progress.bestRally}
               onEnd={(scores, notes) => {
                 setPaused(false);
@@ -529,11 +539,11 @@ function App() {
             <div className="pause">
               <div className="panel">
                 <h1>Match Paused</h1>
-                <p className="muted">{activeSurface.name} · {settings.teamMode.replace('-', ' ')}</p>
+                <p className="muted">{activeSurface.name} · {shownSettings.teamMode.replace('-', ' ')}</p>
                 <div className="row" style={{ justifyContent: 'center' }}>
                   <button type="button" className="primary" onClick={resume}>Resume match</button>
-                  <button type="button" onClick={() => { resume(); setScreen({ at: 'setup' }); }}>Setup / hand</button>
-                  <button type="button" onClick={() => { resume(); setScreen({ at: 'lobby' }); }}>Change court</button>
+                  <button type="button" onClick={() => { resume(); clearSessionPreset(); setScreen({ at: 'setup' }); }}>Setup / hand</button>
+                  <button type="button" onClick={() => { resume(); clearSessionPreset(); setScreen({ at: 'lobby' }); }}>Change court</button>
                 </div>
               </div>
             </div>
@@ -546,14 +556,14 @@ function App() {
           <p className="moon-eyebrow">{activeSurface.name.toUpperCase()} · MATCH COMPLETE</p>
           <h1>{hero.name} vs {rival.name}</h1>
           <div className="panel result" style={{ textAlign: 'center', minWidth: 'min(480px, 92vw)' }}>
-            <p className="score num">{settings.format === 'rally' ? (screen.notes.find(line=>line.startsWith('Score: '))?.slice(7) ?? screen.score) : screen.score}</p>
+            <p className="score num">{shownSettings.format === 'rally' ? (screen.notes.find(line=>line.startsWith('Score: '))?.slice(7) ?? screen.score) : screen.score}</p>
             <ul className="lt-result-notes">
-              {screen.notes.filter(line=>settings.format!=='rally'||!line.startsWith('Score: ')).map((line) => <li key={line}>{line}</li>)}
+              {screen.notes.filter(line=>shownSettings.format!=='rally'||!line.startsWith('Score: ')).map((line) => <li key={line}>{line}</li>)}
             </ul>
           </div>
           <div className="row" style={{ justifyContent: 'center' }}>
-            <button type="button" className="primary" onClick={() => void startPlay()}>↻ Rematch</button>
-            <button type="button" onClick={() => setScreen({ at: 'lobby' })}>Switch court / cast</button>
+            <button type="button" className="primary" onClick={() => void startPlay(shownSettings)}>↻ Rematch</button>
+            <button type="button" onClick={() => { clearSessionPreset(); setScreen({ at: 'lobby' }); }}>Switch court / cast</button>
           </div>
         </main>
       )}

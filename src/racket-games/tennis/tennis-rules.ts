@@ -384,6 +384,11 @@ export function solveTennisFlight(from: CourtPoint, targetX: number, targetZ: nu
   return candidate;
 }
 
+/** Single source of truth for the spherical swept contact radius across physics and HUD cues. */
+export function racketContactRadius(pace: TennisPace): number {
+  return 0.275 + SPORT_BALL_RADIUS + (pace === 'chill' ? 0.48 : pace === 'club' ? 0.32 : 0.12);
+}
+
 /** Swept sphere around the actual rendered racket head. Assist is explicitly bounded. */
 export function racketContactFraction(ballBefore: CourtPoint, ballAfter: CourtPoint,
   headBefore: CourtPoint, headAfter: CourtPoint, pace: TennisPace): number | null {
@@ -394,7 +399,7 @@ export function racketContactFraction(ballBefore: CourtPoint, ballAfter: CourtPo
   const dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z;
   const len = dx*dx+dy*dy+dz*dz;
   const t = len > 1e-9 ? clamp(-(a.x*dx+a.y*dy+a.z*dz)/len,0,1) : 0;
-  const radius = 0.275 + SPORT_BALL_RADIUS + (pace === 'chill' ? 0.48 : pace === 'club' ? 0.32 : 0.12);
+  const radius = racketContactRadius(pace);
   return Math.hypot(a.x+dx*t,a.y+dy*t,a.z+dz*t) <= radius ? t : null;
 }
 const SPORT_BALL_RADIUS = 0.16;

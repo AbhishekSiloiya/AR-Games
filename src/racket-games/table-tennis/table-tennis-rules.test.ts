@@ -161,6 +161,19 @@ for (const hz of [30, 60, 120]) {
   assert.equal(out.pendingPoints, 0);
   stepTableTennis(out, 1 / hz, 8, true, idlePaddle());
   assert.equal(out.opponentPoints, 1, 'one fault cannot score twice');
+
+  // Regression (PR #21 Codex P2): ball crossing far line airborne and bouncing inside the 0.18 edge allowance
+  // must resolve identically as OUT at 30, 60 and 120 Hz.
+  const edgeOut = outgoing({ x: 0.4, y: TABLE.topY + TABLE.ballRadius + 0.04, z: TABLE.farZ + 0.02, vy: -3.2, vz: -8 });
+  const edgeEvents = resolveOutgoing(edgeOut, hz);
+  assert.equal(edgeEvents.at(-1)?.kind, 'miss', `airborne far-line crossing before edge bounce must be OUT at ${hz}Hz`);
+  assert.equal(edgeOut.score, 0);
+  assert.equal(edgeOut.opponentPoints, 1);
+
+  // Legal bounce just inside the far line (then crossing past it) stays legal at 30, 60 and 120 Hz.
+  const edgeIn = outgoing({ x: 0.4, y: TABLE.topY + TABLE.ballRadius + 0.015, z: TABLE.farZ + 0.14, vy: -3.5, vz: -7 });
+  const inEvents = resolveOutgoing(edgeIn, hz);
+  assert.equal(inEvents[0]?.kind, 'opponent-bounce', `legal bounce before far line must credit bounce at ${hz}Hz`);
 }
 {
   const wrongSide=outgoing({x:0,y:TABLE.topY+TABLE.ballRadius+.02,z:TABLE.netZ+1,vz:-1,vy:-4});
