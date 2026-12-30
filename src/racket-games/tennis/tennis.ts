@@ -65,17 +65,17 @@ export default async function lawnTennis({
 
   const [arena, heroRig, rivalRig, partnerRig, rival2Rig] = await Promise.all([
     createTennisArena(scene, cfg.surface, doubles, view),
-    createTennisAthlete(scene, heroProfile, skin, hand, true, surface.racketTrailHex),
-    createTennisAthlete(scene, rivalProfile, skin, rivalProfile.handDefault, false, surface.racketTrailHex),
-    doubles ? createTennisAthlete(scene, partnerProfile, skin, cfg.p2Hand, true, surface.racketTrailHex) : Promise.resolve(null),
-    doubles ? createTennisAthlete(scene, rival2Profile, skin, rival2Profile.handDefault, false, surface.racketTrailHex) : Promise.resolve(null),
+    createTennisAthlete(scene, heroProfile, skin, hand, true, surface.racketTrailHex, doubles ? '#fde047' : undefined),
+    createTennisAthlete(scene, rivalProfile, skin, rivalProfile.handDefault, false, surface.racketTrailHex, doubles ? '#fb7185' : undefined),
+    doubles ? createTennisAthlete(scene, partnerProfile, skin, cfg.p2Hand, true, surface.racketTrailHex, '#38bdf8') : Promise.resolve(null),
+    doubles ? createTennisAthlete(scene, rival2Profile, skin, rival2Profile.handDefault, false, surface.racketTrailHex, '#f97316') : Promise.resolve(null),
   ]);
   if (disposed || !arena || !heroRig || !rivalRig) return () => {};
 
   const stageEl = document.querySelector<HTMLElement>('.stage')!;
   const hud = createTennisHud(
     stageEl,
-    doubles ? `${heroProfile.name} & ${partnerProfile.name}` : heroProfile.name,
+    doubles ? (coop ? `${heroProfile.name} (P1) & ${partnerProfile.name} (P2)` : `${heroProfile.name} & ${partnerProfile.name}`) : heroProfile.name,
     doubles ? `${rivalProfile.name} & ${rival2Profile.name}` : rivalProfile.name,
     onPauseToggle,
   );
@@ -309,7 +309,12 @@ export default async function lawnTennis({
     targetZ: state.targetZ,
     ball: { x: state.ball.x, y: state.ball.y, z: state.ball.z },
     hero: { x: state.nearPlayers[0].x, z: state.nearPlayers[0].z, swing: state.nearPlayers[0].swing, id: cfg.hero },
+    partner: doubles ? { x: state.nearPlayers[1].x, z: state.nearPlayers[1].z, id: cfg.partner } : null,
     rival: { x: state.farPlayers[0].x, z: state.farPlayers[0].z, swing: state.farPlayers[0].swing, id: cfg.rival },
+    rival2: doubles ? { x: state.farPlayers[1].x, z: state.farPlayers[1].z, id: cfg.rival2 } : null,
+    activeReceiverSlot: state.activeReceiverSlot,
+    activeRivalSlot: state.activeRivalSlot,
+    serverSlot: state.match.serverSlot,
   });
   Object.assign(window, { __tennis: { state, snapshot, advance }, advanceTime: advance });
 

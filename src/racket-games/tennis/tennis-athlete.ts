@@ -177,6 +177,7 @@ export async function createTennisAthlete(
   handedness: 'right' | 'left',
   facingAway: boolean,
   trailHexOverride?: string,
+  ringHex?: string,
 ) {
   let disposed = false;
   scene.cleanup(() => {
@@ -190,6 +191,9 @@ export async function createTennisAthlete(
   const shadow = node(scene.root, shapes.circle(0.68, 24), flat('#07101d', { opacity: 0.26, fog: false }));
   shadow.setLocalEulerAngles(-90, 0, 0);
   node(shadow, shapes.circle(0.42, 20), flat('#07101d', { opacity: 0.22, fog: false }), [0, 0, 0.002]);
+  if (ringHex) {
+    node(shadow, shapes.ring(0.58, 0.72, 28), flat(ringHex, { opacity: 0.92, fog: false }), [0, 0, 0.004]);
+  }
 
   const frameMat = lit(skin.frameHex || profile.racketHex, { emissive: profile.racketHex, glow: 0.48, twoSided: true, fog: false });
   const stringMat = flat(skin.stringHex, { opacity: 0.3, fog: false, twoSided: true });
@@ -324,6 +328,12 @@ export async function createTennisAthlete(
       const dx = prevX===null ? 0 : st.x-prevX, dz = prevZ===null ? 0 : st.z-prevZ;
       const discontinuity = Math.hypot(dx,dz)>1.3;
       prevX=st.x;prevZ=st.z;
+      if (discontinuity) {
+        smoothVelX = 0;
+        smoothVelZ = 0;
+        trailPrimed = false;
+        show(trail.entity, false);
+      }
       const rawX=dt>0&&!discontinuity?dx/dt:0,rawZ=dt>0&&!discontinuity?dz/dt:0;
       const alpha=1-Math.exp(-dt*14);
       smoothVelX+=(rawX-smoothVelX)*alpha;smoothVelZ+=(rawZ-smoothVelZ)*alpha;

@@ -9,7 +9,7 @@ import { toggleFullscreen } from '../../fullscreen.ts';
 import { players, setPlayers, sim, startPose } from '../../pose.ts';
 import { CameraView } from '../../setup.tsx';
 import { Shell, play } from '../../stage.tsx';
-import { TENNIS_CAST, athleteOf, defaultPartnerFor, defaultRivalsFor, type TennisAthleteId } from './tennis-cast.ts';
+import { TENNIS_CAST, assignCastSlot, athleteOf, type CastSlot, type TennisAthleteId } from './tennis-cast.ts';
 import { calibrateBodyProportions, detectHandRaise } from './tennis-motion.ts';
 import { RACKET_SKINS, selectTennisSkin, tennisProgress, type RacketSkinId } from './tennis-progression.ts';
 import {
@@ -37,6 +37,7 @@ function App() {
   const video = useRef<HTMLVideoElement>(null);
   const [settings, setSettings] = useState(tennisSettings);
   const [activeConfig, setActiveConfig] = useState<TennisSettings | null>(null);
+  const [activeCastSlot, setActiveCastSlot] = useState<CastSlot>('hero');
   const [progress, setProgress] = useState(tennisProgress);
   const [screen, setScreen] = useState<Screen>({ at: 'lobby' });
   const [paused, setPaused] = useState(false);
@@ -57,11 +58,11 @@ function App() {
   const roundCounter = useRef(1);
 
   const update = (patch: Parameters<typeof saveTennisSettings>[0]) => setSettings(saveTennisSettings(patch));
-  const chooseHero = (hero: TennisAthleteId) => {
-    const partner = settings.partner === hero ? defaultPartnerFor(hero) : settings.partner;
-    const [rival, rival2] = settings.rival === hero ? defaultRivalsFor(hero, partner) : [settings.rival, settings.rival2];
-    update({ hero, partner, rival, rival2 });
+  const assignSlot = (slot: CastSlot, id: TennisAthleteId) => {
+    const next = assignCastSlot(settings, slot, id);
+    update(next);
   };
+  const chooseHero = (hero: TennisAthleteId) => assignSlot('hero', hero);
   const equipSkin = (id: RacketSkinId) => setProgress(selectTennisSkin(id));
 
   useEffect(() => {
@@ -230,7 +231,9 @@ function App() {
   const shownSettings = activeConfig ? { ...activeConfig, hand: settings.hand, p2Hand: settings.p2Hand } : settings;
   const activeSurface = TENNIS_SURFACES[shownSettings.surface];
   const hero = athleteOf(shownSettings.hero);
+  const partner = athleteOf(shownSettings.partner);
   const rival = athleteOf(shownSettings.rival);
+  const rival2 = athleteOf(shownSettings.rival2);
   const clearSessionPreset = () => { setSessionTennisSettings(null); setActiveConfig(null); };
 
   return (
@@ -292,43 +295,130 @@ function App() {
               </fieldset>
 
               <fieldset className="lt-group">
-                <legend>Choose your player ({hero.name})</legend>
-                <div className="lt-cast-grid">
-                  {TENNIS_CAST.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      className="lt-cast-btn"
-                      data-hero={a.id}
-                      aria-pressed={settings.hero === a.id}
-                      onClick={() => chooseHero(a.id)}
-                    >
-                      <img className="lt-avatar-img" src={a.portraitUrl} alt={a.name} style={{ borderColor: a.trimHex }} />
-                      <div>
-                        <strong>{a.name}</strong>
-                        <small>{a.gender === 'boy' ? 'Boy' : 'Girl'} · {a.styleTag}</small>
-                      </div>
+                <legend>Players &amp; mode</legend>
+                <div className="seg">
+                  {([
+                    ['singles', 'Singles 1v1'],
+                    ['solo-doubles', 'Doubles (AI Partner)'],
+                    ['coop-doubles', 'Doubles (2 Humans)'],
+                  ] as [TennisTeamMode, string][]).map(([m, label]) => (
+                    <button key={m} type="button" aria-pressed={settings.teamMode === m} onClick={() => { update({ teamMode: m }); if (m === 'singles' && (activeCastSlot === 'partner' || activeCastSlot === 'rival2')) setActiveCastSlot('hero'); }}>
+                      {label}
                     </button>
                   ))}
                 </div>
               </fieldset>
 
-              <fieldset className="lt-group">
-                <legend>Choose rival ({rival.name})</legend>
-                <div className="seg">
-                  {TENNIS_CAST.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      data-rival={a.id}
-                      aria-pressed={settings.rival === a.id}
-                      onClick={() => update({ rival: a.id })}
-                    >
-                      {a.name}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
+              {settings.teamMode === 'singles' ? (
+                <>
+                  <fieldset className="lt-group">
+                    <legend>Choose your player ({hero.name})</legend>
+                    <div className="lt-cast-grid">
+                      {TENNIS_CAST.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          className="lt-cast-btn"
+                          data-hero={a.id}
+                          aria-pressed={settings.hero === a.id}
+                          onClick={() => chooseHero(a.id)}
+                        >
+                          <img className="lt-avatar-img" src={a.portraitUrl} alt={a.name} style={{ borderColor: a.trimHex }} />
+                          <div>
+                            <strong>{a.name}</strong>
+                            <small>{a.gender === 'boy' ? 'Boy' : 'Girl'} · {a.styleTag}</small>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="lt-group">
+                    <legend>Choose rival ({rival.name})</legend>
+                    <div className="seg">
+                      {TENNIS_CAST.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          data-rival={a.id}
+                          aria-pressed={settings.rival === a.id}
+                          onClick={() => assignSlot('rival', a.id)}
+                        >
+                          {a.name}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </>
+              ) : (
+                <fieldset className="lt-group lt-doubles-picker">
+                  <legend>
+                    Doubles teams · tap a slot, then pick a character
+                  </legend>
+                  <div className="lt-teams-row">
+                    <div className="lt-team-box lt-team-you">
+                      <span className="lt-team-title">YOUR TEAM</span>
+                      <div className="lt-team-slots">
+                        <button type="button" className="lt-slot-chip" data-slot="hero" data-color="gold" aria-pressed={activeCastSlot === 'hero'} onClick={() => setActiveCastSlot('hero')}>
+                          <img src={athleteOf(settings.hero).portraitUrl} alt={athleteOf(settings.hero).name} />
+                          <span><strong>{athleteOf(settings.hero).name}</strong><small>{settings.teamMode === 'coop-doubles' ? 'P1 · Left lane' : 'You · Back'}</small></span>
+                        </button>
+                        <button type="button" className="lt-slot-chip" data-slot="partner" data-color="cyan" aria-pressed={activeCastSlot === 'partner'} onClick={() => setActiveCastSlot('partner')}>
+                          <img src={athleteOf(settings.partner).portraitUrl} alt={athleteOf(settings.partner).name} />
+                          <span><strong>{athleteOf(settings.partner).name}</strong><small>{settings.teamMode === 'coop-doubles' ? 'P2 · Right lane' : 'AI · Net'}</small></span>
+                        </button>
+                      </div>
+                    </div>
+                    <span className="lt-vs-badge">VS</span>
+                    <div className="lt-team-box lt-team-opp">
+                      <span className="lt-team-title">RIVAL TEAM</span>
+                      <div className="lt-team-slots">
+                        <button type="button" className="lt-slot-chip" data-slot="rival" data-color="coral" aria-pressed={activeCastSlot === 'rival'} onClick={() => setActiveCastSlot('rival')}>
+                          <img src={athleteOf(settings.rival).portraitUrl} alt={athleteOf(settings.rival).name} />
+                          <span><strong>{athleteOf(settings.rival).name}</strong><small>Left lane</small></span>
+                        </button>
+                        <button type="button" className="lt-slot-chip" data-slot="rival2" data-color="orange" aria-pressed={activeCastSlot === 'rival2'} onClick={() => setActiveCastSlot('rival2')}>
+                          <img src={athleteOf(settings.rival2).portraitUrl} alt={athleteOf(settings.rival2).name} />
+                          <span><strong>{athleteOf(settings.rival2).name}</strong><small>Net lane</small></span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="lt-cast-grid">
+                    {TENNIS_CAST.map((a) => {
+                      const roleLabel =
+                        settings.hero === a.id ? (settings.teamMode === 'coop-doubles' ? 'P1 · Left' : 'You')
+                          : settings.partner === a.id ? (settings.teamMode === 'coop-doubles' ? 'P2 · Right' : 'AI Partner')
+                            : settings.rival === a.id ? 'Rival 1' : 'Rival 2';
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          className="lt-cast-btn"
+                          data-hero={a.id}
+                          aria-pressed={settings[activeCastSlot] === a.id}
+                          onClick={() => assignSlot(activeCastSlot, a.id)}
+                        >
+                          <img className="lt-avatar-img" src={a.portraitUrl} alt={a.name} style={{ borderColor: a.trimHex }} />
+                          <div>
+                            <strong>{a.name}</strong>
+                            <small>{roleLabel} · swaps if taken</small>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {settings.teamMode === 'coop-doubles' && (
+                    <div className="lt-coop-note">
+                      <small>Experimental 2-player camera mode: stand side-by-side (P1 Left half, P2 Right half).</small>
+                      <div className="seg">
+                        <button type="button" aria-pressed={settings.p2Hand === 'left'} onClick={() => update({ p2Hand: 'left' })}>P2 Left hand</button>
+                        <button type="button" aria-pressed={settings.p2Hand === 'right'} onClick={() => update({ p2Hand: 'right' })}>P2 Right hand</button>
+                      </div>
+                    </div>
+                  )}
+                </fieldset>
+              )}
 
               <div className="lt-actions">
                 <button type="button" className="primary giant" onClick={() => void openSetup()}>
@@ -353,26 +443,6 @@ function App() {
             <aside className="panel lt-options">
               <h2>Match settings</h2>
 
-              <fieldset>
-                <legend>Players &amp; mode</legend>
-                <div className="seg">
-                  {([
-                    ['singles', 'Singles 1v1'],
-                    ['solo-doubles', 'Doubles (AI Partner)'],
-                    ['coop-doubles', 'Doubles (2 Humans)'],
-                  ] as [TennisTeamMode, string][]).map(([m, label]) => (
-                    <button key={m} type="button" aria-pressed={settings.teamMode === m} onClick={() => update({ teamMode: m })}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-
-              {settings.teamMode === 'coop-doubles' && <p className="dim">Experimental: both players must stay in their own camera lanes.</p>}
-              {settings.teamMode === 'coop-doubles' && <fieldset><legend>Player 2 racket hand</legend><div className="seg">
-              <button type="button" aria-pressed={settings.p2Hand==='left'} onClick={() => update({p2Hand:'left'})}>P2 Left</button>
-              <button type="button" aria-pressed={settings.p2Hand==='right'} onClick={() => update({p2Hand:'right'})}>P2 Right</button>
-              </div></fieldset>}
               <fieldset>
                 <legend>Speed &amp; skill</legend>
                 <div className="seg">
@@ -518,7 +588,7 @@ function App() {
         <>
           {!sim ? <div className="player-inset">
             <CameraView game="tennis" n={shownSettings.teamMode === 'coop-doubles' ? 2 : 1} guide compact />
-            <span>{hero.name} vs {rival.name} · {shownSettings.pace.toUpperCase()}</span>
+            <span>{shownSettings.teamMode === 'singles' ? `${hero.name} vs ${rival.name}` : `${hero.name} & ${partner.name} vs ${rival.name} & ${rival2.name}`} · {shownSettings.pace.toUpperCase()}</span>
           </div> : <div className="lt-simulator-guide">SIMULATOR · Mouse to swing · A to toss</div>}
           <div className="moon-game" data-game="tennis">
             <LawnTennisPlay

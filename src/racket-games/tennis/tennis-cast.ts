@@ -118,3 +118,42 @@ export function defaultRivalsFor(hero: TennisAthleteId, partner?: TennisAthleteI
   const pool = TENNIS_CAST.map((a) => a.id).filter((id) => id !== hero && id !== partner);
   return [pool[0] ?? 'kai', pool[1] ?? 'zoe'];
 }
+
+export type CastSlot = 'hero' | 'partner' | 'rival' | 'rival2';
+export type CastLineup = {
+  hero: TennisAthleteId;
+  partner: TennisAthleteId;
+  rival: TennisAthleteId;
+  rival2: TennisAthleteId;
+};
+
+/** Assigns `id` to `slot` while keeping all 4 cast members unique by cleanly swapping duplicates. */
+export function assignCastSlot(lineup: CastLineup, slot: CastSlot, id: TennisAthleteId): CastLineup {
+  const prev = lineup[slot];
+  if (prev === id) return lineup;
+  const next: CastLineup = { ...lineup, [slot]: id };
+  for (const other of ['hero', 'partner', 'rival', 'rival2'] as const) {
+    if (other !== slot && next[other] === id) next[other] = prev;
+  }
+  return next;
+}
+
+/** Repairs any persisted lineup that has duplicate characters (e.g. older saved Leo vs Leo). */
+export function ensureUniqueLineup(lineup: CastLineup): CastLineup {
+  const used = new Set<TennisAthleteId>([lineup.hero]);
+  const pick = (preferred: TennisAthleteId) => {
+    if (!used.has(preferred)) {
+      used.add(preferred);
+      return preferred;
+    }
+    const free = TENNIS_CAST.find((a) => !used.has(a.id))!.id;
+    used.add(free);
+    return free;
+  };
+  return {
+    hero: lineup.hero,
+    partner: pick(lineup.partner),
+    rival: pick(lineup.rival),
+    rival2: pick(lineup.rival2),
+  };
+}
