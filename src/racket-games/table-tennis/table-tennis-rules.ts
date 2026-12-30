@@ -381,6 +381,7 @@ function launchPlayerShot(
       for (let frame = 0; frame < 240; frame++) {
         const ev = stepBallistics(b, 1 / 120, SPORT_PHYSICS.tabletennis, court);
         if (ev.hitNet || b.bouncesNear > (nearBounce ? 1 : 0)) return false;
+        if (ev.passedFarBeforeBounce) return false;
         if (ev.bouncedFar) return !nearBounce || b.bouncesNear === 1;
         if (ev.passedFarLine || ev.outOfBounds || b.y < TABLE.topY - 0.18) return false;
       }
@@ -751,6 +752,9 @@ export function stepTableTennis(
     if (serve && !s.nearBounced && step.bouncedNear) {
       s.nearBounced = true;
       return { kind: 'bounce', x: s.ball.x, z: s.ball.z };
+    }
+    if (!s.opponentBounced && step.passedFarBeforeBounce) {
+      return fault(serve ? 'SERVE FAULT' : 'OUT!');
     }
     if (!s.opponentBounced && step.bouncedFar) {
       if (serve && !s.nearBounced) return fault('SERVE FAULT');

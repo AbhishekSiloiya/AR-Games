@@ -109,6 +109,17 @@ export function tennisSettings(): TennisSettings {
   }
 }
 
+let sessionSettingsOverride: TennisSettings | null = null;
+
+/** Temporary in-memory override (e.g. Quick Play) that never mutates persisted preferences. */
+export function setSessionTennisSettings(override: TennisSettings | null) {
+  sessionSettingsOverride = override;
+}
+
+export function activeTennisSettings(): TennisSettings {
+  return sessionSettingsOverride ?? tennisSettings();
+}
+
 export function saveTennisSettings(patch: Partial<TennisSettings>): TennisSettings {
   const next = { ...tennisSettings(), ...patch };
   try {
