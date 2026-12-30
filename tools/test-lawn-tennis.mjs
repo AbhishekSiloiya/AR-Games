@@ -40,9 +40,16 @@ let page;
 async function startCourtInSim(page, opts) {
   await page.goto(new URL('/racket-games/tennis.html?sim=1', baseUrl).href);
   await page.locator(`.lt-court-card[data-court="${opts.surface}"]`).click();
-  await page.locator(`.lt-cast-btn[data-hero="${opts.hero}"]`).click();
-  await page.locator(`button[data-rival="${opts.rival}"]`).click();
   await page.getByRole('button', { name: opts.modeLabel, exact: true }).click();
+  if (opts.modeLabel === 'Singles 1v1') {
+    await page.locator(`.lt-cast-btn[data-hero="${opts.hero}"]`).click();
+    await page.locator(`button[data-rival="${opts.rival}"]`).click();
+  } else {
+    await page.locator('.lt-slot-chip[data-slot="hero"]').click();
+    await page.locator(`.lt-cast-btn[data-hero="${opts.hero}"]`).click();
+    await page.locator('.lt-slot-chip[data-slot="rival"]').click();
+    await page.locator(`.lt-cast-btn[data-hero="${opts.rival}"]`).click();
+  }
   await page.getByRole('button', { name: opts.paceLabel, exact: true }).click();
   await page.getByRole('button', { name: 'Right', exact: true }).click();
   await page.getByRole('button', { name: 'Play in Simulator', exact: true }).click();
@@ -120,7 +127,16 @@ try {
   const claySnap = await page.evaluate(() => window.__tennis.snapshot());
   assert.equal(claySnap.surface, 'clay');
   assert.equal(claySnap.teamMode, 'solo-doubles');
+  assert.ok(claySnap.partner && claySnap.rival2, 'doubles snapshot exposes partner & rival2');
+  assert.ok(Math.abs(claySnap.partner.x - claySnap.hero.x) >= 1.7, `near pair separated: ${claySnap.hero.x} vs ${claySnap.partner.x}`);
+  assert.ok(Math.abs(claySnap.rival2.x - claySnap.rival.x) >= 1.7, `far pair separated: ${claySnap.rival.x} vs ${claySnap.rival2.x}`);
   await page.screenshot({ path: `${OUT}/03-clay-doubles-play.png` });
+
+  // Capture the redesigned Doubles (2 Humans) team picker lobby for visual verification.
+  await page.goto(new URL('/racket-games/tennis.html?sim=1', baseUrl).href);
+  await page.getByRole('button', { name: 'Doubles (2 Humans)', exact: true }).click();
+  await page.locator('.lt-doubles-picker').waitFor();
+  await page.screenshot({ path: `${OUT}/01b-lobby-doubles.png` });
 
   // 4. Blue Hard Court Singles (Kai vs Maya).
   await startCourtInSim(page, {

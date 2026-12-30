@@ -1,4 +1,4 @@
-import { defaultPartnerFor, defaultRivalsFor, type TennisAthleteId } from './tennis-cast.ts';
+import { defaultPartnerFor, defaultRivalsFor, ensureUniqueLineup, type TennisAthleteId } from './tennis-cast.ts';
 import type { TennisSurfaceId } from './tennis-surfaces.ts';
 
 export type Handedness = 'left' | 'right';
@@ -83,10 +83,14 @@ export function tennisSettings(): TennisSettings {
     const raw = JSON.parse(localStorage.getItem(TENNIS_SETTINGS_KEY) || 'null');
     if (!raw || typeof raw !== 'object') return fallback;
     const hero = isAthlete(raw.hero) ? raw.hero : fallback.hero;
-    const partner = isAthlete(raw.partner) && raw.partner !== hero ? raw.partner : defaultPartnerFor(hero);
-    const [defR1, defR2] = defaultRivalsFor(hero, partner);
-    const rival = isAthlete(raw.rival) ? raw.rival : defR1;
-    const rival2 = isAthlete(raw.rival2) ? raw.rival2 : defR2;
+    const rawPartner = isAthlete(raw.partner) ? raw.partner : defaultPartnerFor(hero);
+    const [defR1, defR2] = defaultRivalsFor(hero, rawPartner);
+    const lineup = ensureUniqueLineup({
+      hero,
+      partner: rawPartner,
+      rival: isAthlete(raw.rival) ? raw.rival : defR1,
+      rival2: isAthlete(raw.rival2) ? raw.rival2 : defR2,
+    });
     return {
       hand: raw.hand === 'left' || raw.hand === 'right' ? raw.hand : null,
       p2Hand: raw.p2Hand === 'left' || raw.p2Hand === 'right' ? raw.p2Hand : 'right',
@@ -95,10 +99,7 @@ export function tennisSettings(): TennisSettings {
       format: isFormat(raw.format) ? raw.format : fallback.format,
       teamMode: isTeamMode(raw.teamMode) ? raw.teamMode : fallback.teamMode,
       footwork: raw.footwork === 'body-led' ? 'body-led' : 'assisted',
-      hero,
-      partner,
-      rival,
-      rival2,
+      ...lineup,
       music: isMusic(raw.music) ? raw.music : fallback.music,
       targetGuides: typeof raw.targetGuides === 'boolean' ? raw.targetGuides : fallback.targetGuides,
       finalSetSuperTiebreak:

@@ -7,11 +7,11 @@
   --lt-t-micro: 12px;
   --lt-t-body: 15px;
   --lt-t-head: 20px;
-  --lt-t-hero: clamp(32px, 3.8vw, 48px);
+  --lt-t-hero: clamp(28px, 3.2vw, 40px);
   min-height: 100svh;
   animation: none;
   opacity: 1;
-  padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+  padding: 10px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
   background:
     linear-gradient(100deg, rgba(9, 16, 30, 0.90) 0%, rgba(9, 16, 30, 0.72) 55%, rgba(9, 16, 30, 0.88) 100%),
     var(--lt-hero-art, none) center / cover no-repeat,
@@ -138,7 +138,7 @@
 }
 .lt-court-thumb {
   width: 100%;
-  aspect-ratio: 16 / 7;
+  aspect-ratio: 16 / 6;
   object-fit: cover;
   display: block;
 }
@@ -276,8 +276,8 @@
   .lt-cast-btn:hover { transform: none; }
 }
 
-.lt-quick { display:flex; align-items:center; gap:12px; margin:12px 0 18px; }
-.lt-quick .primary { min-height:52px; padding-inline:22px; background:#e8db9f; color:#14261c; border:1px solid #f4edc6; }
+.lt-quick { display:flex; align-items:center; gap:10px; margin:6px 0 10px; }
+.lt-quick .primary { min-height:46px; padding-inline:20px; background:#e8db9f; color:#14261c; border:1px solid #f4edc6; }
 .lt-quick span { color:#d3ded0; font-size:13px; line-height:1.35; }
 @media(max-width:600px) { .lt-quick { align-items:flex-start; flex-direction:column; gap:5px; margin:10px 0 16px; } }
 
@@ -302,3 +302,25 @@
 .lt-hand-track span{font-size:10px;letter-spacing:.12em;color:#b5c7b6;}
 .lt-hand-track i{position:absolute; width:14px; height:14px; border:2px solid #fff3b3; border-radius:50%; transform:translate(-50%,-50%); background:#d0ad44; box-shadow:0 0 12px #e6ce72;transition:opacity .2s;}
 .lt-hand-check small { font-size:12px; display:block; padding-top:7px; }
+
+/* Clear 2-team doubles selector matching underfoot gold/cyan/coral/orange court rings. */
+.lt-teams-row { display:grid; grid-template-columns:1fr auto 1fr; gap:6px; align-items:center; margin-bottom:6px; }
+.lt-team-box { border:1px solid rgba(255,255,255,.18); border-radius:10px; padding:6px; background:rgba(11,18,32,.86); }
+.lt-team-you { border-color:rgba(253,224,71,.45); }
+.lt-team-opp { border-color:rgba(251,113,133,.45); }
+.lt-team-title { display:block; font-size:11px; font-weight:800; letter-spacing:.08em; color:#fde047; margin-bottom:4px; }
+.lt-team-opp .lt-team-title { color:#fda4af; }
+.lt-team-slots { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.lt-slot-chip { display:flex; align-items:center; gap:5px; padding:3px 5px; min-height:40px; border-radius:8px; border:2px solid rgba(255,255,255,.2); background:rgba(15,23,42,.92); color:#f8fafc; text-align:left; cursor:pointer; }
+.lt-slot-chip img { width:30px; height:30px; border-radius:6px; object-fit:cover; object-position:center top; border:2px solid transparent; flex:none; }
+.lt-slot-chip[data-color='gold'] img { border-color:#fde047; }
+.lt-slot-chip[data-color='cyan'] img { border-color:#38bdf8; }
+.lt-slot-chip[data-color='coral'] img { border-color:#fb7185; }
+.lt-slot-chip[data-color='orange'] img { border-color:#f97316; }
+.lt-slot-chip[aria-pressed='true'] { border-color:#fde047; box-shadow:0 0 0 2px rgba(253,224,71,.35); }
+.lt-slot-chip strong { display:block; font-size:13px; line-height:1.1; }
+.lt-slot-chip small { display:block; font-size:11px; color:#cbd5e1; line-height:1.15; }
+.lt-vs-badge { font-size:12px; font-weight:900; color:#fde047; letter-spacing:.08em; }
+.lt-coop-note { display:grid; gap:6px; margin-top:8px; padding:8px 10px; border-radius:10px; border:1px solid rgba(56,189,248,.4); background:rgba(12,24,42,.78); color:#e0f2fe; }
+.lt-coop-note small { font-size:12px; line-height:1.35; }
+@media (max-width: 720px) { .lt-teams-row { grid-template-columns:1fr; } .lt-vs-badge { justify-self:center; } }

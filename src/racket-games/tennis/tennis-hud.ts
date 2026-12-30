@@ -157,7 +157,17 @@ export function createTennisHud(
         put(cueTitle, 'FINDING PLAYER');
         put(cueHint, opts.reason || 'Step back into view');
       } else if (s.phase === 'toStrike' || s.phase === 'toBounce') {
-        put(cueLabel, `RALLY ${s.rallyHits} · ${s.receiveWing.toUpperCase()}`);
+        const who =
+          s.teamMode === 'coop-doubles'
+            ? s.activeReceiverSlot === 0
+              ? 'P1 (LEFT)'
+              : 'P2 (RIGHT)'
+            : s.teamMode === 'solo-doubles'
+              ? s.activeReceiverSlot === 1
+                ? 'PARTNER NET'
+                : 'YOUR BALL'
+              : s.receiveWing.toUpperCase();
+        put(cueLabel, `RALLY ${s.rallyHits} · ${who}`);
         put(cueTitle, s.contactReady ? 'SWING NOW!' : s.contactSoon ? 'PREPARE SWING' : s.serveInFlight ? 'WATCH THE BOUNCE' : 'READ THE BALL');
         put(cueHint,s.contactReady?'Meet the ball with the racket':s.contactSoon?'Swing as the ring lights up':s.legalLanding?s.footwork==='body-led'?'Step or lean toward the strike ring':'Lean gently · follow the strike ring':'Lean gently · follow the landing ring');
       } else if (toastTimer > 0) {
@@ -166,8 +176,9 @@ export function createTennisHud(
         put(cueHint, toastSub);
       } else if (s.phase === 'serveHold') {
         const srv = m.server === 'player' && m.format !== 'practice';
+        const pTag = s.teamMode === 'coop-doubles' ? `P${m.serverSlot + 1} ` : '';
         put(cueLabel, `${s.serveCourt.toUpperCase()} COURT`);
-        put(cueTitle, srv ? 'TOSS TO SERVE!' : 'READY TO RETURN');
+        put(cueTitle, srv ? `${pTag}TOSS TO SERVE!` : 'READY TO RETURN');
         put(cueHint, srv ? 'Lean/step to aim · swing or raise hand' : 'Watch the ball toss');
       } else if (s.phase === 'tossFlight') {
         put(cueLabel, s.serveQuality === 'perfect' ? 'GOLDEN PEAK' : 'BALL IN THE AIR');

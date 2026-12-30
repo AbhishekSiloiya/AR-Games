@@ -218,9 +218,10 @@ export async function createTennisArena(
         serveHaloMat.update();
       }
 
-      // Power-scaled flowing ball motion streak.
+      // Power-scaled flowing ball motion streak (reset on teleport jumps so resets never slash across court).
       if (show(ballTrail.entity, motionFx && st.ballVisible && (st.phase === 'toOpponent' || st.phase === 'toBounce' || st.phase === 'toStrike'))) {
-        if (!trailOn) {
+        const jumped = trailOn && Math.hypot(st.ball.x - bPts[0], st.ball.y - bPts[1], st.ball.z - bPts[2]) > 4.5;
+        if (!trailOn || jumped) {
           for (let k = 0; k < BALL_TRAIL; k++) bPts.set([st.ball.x, st.ball.y, st.ball.z], k * 3);
           trailOn = true;
         } else {

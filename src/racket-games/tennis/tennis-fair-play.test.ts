@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { COURT, awardTennisPoint, createMatchScore, createTennisController, newTennisState,
+import { COURT, DOUBLES_MIN_SEP, awardTennisPoint, createMatchScore, createTennisController, newTennisState,
   racketContact, racketContactRadius, solveTennisFlight, type TennisState, type PlayerSwingInput } from './tennis-rules.ts';
+import { assignCastSlot, ensureUniqueLineup } from './tennis-cast.ts';
 import { stepBallistics, type BallisticState } from '../../sport-physics.ts';
 import { TENNIS_SURFACES, type TennisSurfaceId } from './tennis-surfaces.ts';
 import type { TennisPace, TennisTeamMode } from './tennis-settings.ts';
@@ -114,4 +115,77 @@ for(let i=0;i<6;i++){awardTennisPoint(quick,'player');awardTennisPoint(quick,'op
 assert.equal(awardTennisPoint(quick,'player').matchWon,false);
 assert.equal(awardTennisPoint(quick,'player').matchWon,true);
 assert.deepEqual(quick.points,[8,6]);
-console.log(`PASS ${cases} fair-play scenarios at 30/60/120Hz across surfaces/skill/modes, geometry, legal serves, fault/out, co-op slot and exact launch continuity.`);
+
+// Doubles cast uniqueness & clean slot swapping (no duplicate Leo vs Leo or player on both teams).
+{
+  const repaired = ensureUniqueLineup({ hero: 'leo', partner: 'leo', rival: 'leo', rival2: 'kai' });
+  assert.equal(new Set(Object.values(repaired)).size, 4, 'repair guarantees 4 unique players');
+  const swapped = assignCastSlot({ hero: 'leo', partner: 'maya', rival: 'kai', rival2: 'zoe' }, 'partner', 'kai');
+  assert.deepEqual(swapped, { hero: 'leo', partner: 'kai', rival: 'maya', rival2: 'zoe' });
+  assert.equal(new Set(Object.values(swapped)).size, 4);
+}
+
+// Singles center-line hysteresis: tiny sway around ball X must NOT snap stanceX or flip forehand/backhand.
+{
+  const { s, c } = make('grass', 'club', 'singles');
+  s.phase = 'toBounce';
+  s.targetX = 0;
+  s.targetZ = 6;
+  s.ball = ball(0, 2, -2, 0, 1, 8);
+  c.step(s, 1 / 60, [swing({ slot: 0, x: -0.02, speed: 0 })]);
+  const firstWing = s.receiveWing;
+  c.step(s, 1 / 60, [swing({ slot: 0, x: 0.03, speed: 0 })]);
+  assert.equal(s.receiveWing, firstWing, 'small center sway must not flip receiveWing');
+}
+
+// Coop doubles: P1 (left) and P2 (right) own distinct lanes and never collapse onto the same spot.
+{
+  const { s, c } = make('grass', 'chill', 'coop-doubles');
+  s.phase = 'toBounce';
+  s.targetX = -1.8;
+  s.targetZ = 6.2;
+  s.ball = ball(-1.5, 2.0, -2, -0.4, 1, 8);
+  for (let i = 0; i < 90; i++) {
+    c.step(s, 1 / 60, [
+      swing({ slot: 0, x: 0, speed: 0 }),
+      swing({ slot: 1, x: 0, hand: 'right', speed: 0 }),
+    ]);
+    assert.ok(
+      Math.abs(s.nearPlayers[1].x - s.nearPlayers[0].x) >= DOUBLES_MIN_SEP - 0.02,
+      `coop teammates overlapped: ${s.nearPlayers[0].x.toFixed(2)} vs ${s.nearPlayers[1].x.toFixed(2)}`,
+    );
+  }
+  assert.equal(s.activeReceiverSlot, 0, 'ball on left half belongs to P1');
+  assert.ok(s.nearPlayers[0].x < 0 && s.nearPlayers[1].x > 0.3, 'coop teammates stay on left/right halves');
+}
+
+// Solo doubles: AI partner stays at the net opposite the human (never retreats to baseline spot), and rivals stay separated.
+{
+  const { s, c } = make('clay', 'club', 'solo-doubles');
+  s.phase = 'toBounce';
+  s.targetX = 1.6;
+  s.targetZ = 8.4;
+  s.ball = ball(1.0, 2.0, -2, 0.5, 1, 9);
+  for (let i = 0; i < 90; i++) {
+    c.step(s, 1 / 60, [swing({ slot: 0, x: 1.5, speed: 0 })]);
+    assert.ok(s.nearPlayers[1].z <= 5.0, `AI partner retreated into baseline: z=${s.nearPlayers[1].z.toFixed(2)}`);
+    assert.ok(
+      Math.abs(s.nearPlayers[1].x - s.nearPlayers[0].x) >= DOUBLES_MIN_SEP - 0.02,
+      `solo doubles pair overlapped: ${s.nearPlayers[0].x.toFixed(2)} vs ${s.nearPlayers[1].x.toFixed(2)}`,
+    );
+  }
+  s.phase = 'toOpponent';
+  s.targetX = 2.2;
+  s.targetZ = -7.0;
+  s.ball = ball(1.4, 2.0, 2, 0.8, 1, -10);
+  for (let i = 0; i < 90; i++) {
+    c.step(s, 1 / 60, []);
+    assert.ok(
+      Math.abs(s.farPlayers[1].x - s.farPlayers[0].x) >= DOUBLES_MIN_SEP - 0.02,
+      `far rival pair overlapped: ${s.farPlayers[0].x.toFixed(2)} vs ${s.farPlayers[1].x.toFixed(2)}`,
+    );
+  }
+  assert.equal(s.activeRivalSlot, 1, 'outgoing ball to right belongs to rival 2');
+}
+
+console.log(`PASS ${cases} fair-play scenarios at 30/60/120Hz across surfaces/skill/modes, geometry, legal serves, fault/out, co-op slot, doubles separation and exact launch continuity.`);
