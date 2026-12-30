@@ -161,5 +161,29 @@ try {
   assert.equal(await noGpu.locator('.lt-lobby').count(),1);
   await noGpu.screenshot({path:out+'/06-no-webgl-mobile.png'});
   await noGpu.close();
-  console.log('PASS Lawn Tennis browser: actual simulator legal warm-up and rival return, injected first-to-7 scoring/HUD, camera fixture loss/recovery and serve, mobile Quick Play, no-WebGL fallback.');
+
+  // First-time user (no saved hand) clicking Quick Play -> Setup -> select Left -> Start Grass Match
+  // must mount LawnTennisPlay instead of hanging on "Preparing your court".
+  const firstRun=await browser.newPage({viewport:{width:1280,height:720}});
+  const firstRunErrors=[];
+  firstRun.on('pageerror',err=>firstRunErrors.push(err.message));
+  await firstRun.goto(base+'/racket-games/tennis.html?sim');
+  await firstRun.getByRole('button',{name:'Quick Play',exact:false}).click();
+  await firstRun.locator('.lt-setup').waitFor({timeout:10000});
+  await firstRun.locator('button[data-hand="left"]').click();
+  await firstRun.getByRole('button',{name:/Start Grass Match/i}).click();
+  await firstRun.locator('.lt-hud').waitFor({timeout:20000});
+  await firstRun.locator('.lt-loading').waitFor({state:'hidden'});
+  const firstSnap=await firstRun.evaluate(()=>({
+    snap:window.__tennis.snapshot(),
+    saved:JSON.parse(localStorage.getItem('air.racket.tennis.settings.v1')||'null'),
+  }));
+  assert.equal(firstSnap.snap.warmingUp,true,'first-time Quick Play enters 3-return warm-up');
+  assert.equal(firstSnap.snap.pace,'chill','first-time Quick Play uses chill preset');
+  assert.equal(firstSnap.saved?.hand,'left','chosen hand is persisted');
+  assert.equal(firstSnap.saved?.pace,'club','first-time Quick Play does not overwrite default pace');
+  assert.equal(firstSnap.saved?.format,'quick','first-time Quick Play does not overwrite default format');
+  assert.deepEqual(firstRunErrors,[]);
+  await firstRun.close();
+  console.log('PASS Lawn Tennis browser: actual simulator legal warm-up and rival return, injected first-to-7 scoring/HUD, camera fixture loss/recovery and serve, mobile Quick Play, no-WebGL fallback, first-time Quick Play.');
 } finally {await browser.close();}

@@ -102,9 +102,13 @@ function App() {
   }, [screen.at, shell]);
 
   const starting = useRef(false);
-  const startPlay = async (chosen = activeConfig ?? settings) => {
+  const startPlay = async (chosen = activeConfig ? { ...activeConfig, hand: settings.hand, p2Hand: settings.p2Hand } : settings) => {
     if (starting.current || !chosen.hand) return;
     starting.current = true;
+    if (activeConfig) {
+      setSessionTennisSettings(chosen);
+      setActiveConfig(chosen);
+    }
     if(!startAt.current)startAt.current=performance.now();
     setLoading('court');prewarm(chosen);
     try {
@@ -223,7 +227,7 @@ function App() {
     };
   }, [screen.at, settings, paused, startupElapsed, cameraReadyMs, loading]);
 
-  const shownSettings = activeConfig ?? settings;
+  const shownSettings = activeConfig ? { ...activeConfig, hand: settings.hand, p2Hand: settings.p2Hand } : settings;
   const activeSurface = TENNIS_SURFACES[shownSettings.surface];
   const hero = athleteOf(shownSettings.hero);
   const rival = athleteOf(shownSettings.rival);
@@ -470,12 +474,12 @@ function App() {
           <header className="moon-masthead">
             <a className="logo" href="/">AIR GAMES</a>
             <span className="moon-eyebrow">BODY SETUP · {activeSurface.shortName.toUpperCase()}</span>
-            <button type="button" className="ghost" onClick={() => setScreen({ at: 'lobby' })}>← Back</button>
+            <button type="button" className="ghost" onClick={() => { clearSessionPreset(); setScreen({ at: 'lobby' }); }}>← Back</button>
           </header>
 
           <div className="setup-workspace">
             <div className="setup-camera">
-              <CameraView game="tennis" n={settings.teamMode === 'coop-doubles' ? 2 : 1} guide />
+              <CameraView game="tennis" n={shownSettings.teamMode === 'coop-doubles' ? 2 : 1} guide />
               <span className="camera-label">{sim ? 'SIMULATOR' : 'LIVE CAMERA · stays on your device'}</span>
               <div className="setup-prompt" role="status" aria-live="polite">
                 <strong>{status}</strong>
